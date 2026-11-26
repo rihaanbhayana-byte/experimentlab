@@ -1,0 +1,127 @@
+// Thin fetch wrapper for the ExperimentLab API. Reads are public; writes send the admin
+// token, which the user pastes into the Admin dialog. It lives in sessionStorage only
+// (D-027), so it is gone when the tab closes and is never written to disk by the app.
+import type {
+  Calibration,
+  Experiment,
+  ExperimentSummary,
+  Memo,
+  Metric,
+  OfflineEval,
+  PlanOut,
+  PreRegistration,
+  Results,
+  Variant,
+} from './types'
+
+export const API_URL: string = (import.meta.env.VITE_API_URL as string | undefined) ?? 'http://localhost:8000'
+
+const TOKEN_KEY = 'experimentlab_admin_token'
+
+export function getAdminToken(): string | null {
+  try {
+    return sessionStorage.getItem(TOKEN_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function setAdminToken(token: string | null): void {
+  try {
+    if (token) sessionStorage.setItem(TOKEN_KEY, token)
+    else sessionStorage.removeItem(TOKEN_KEY)
+  } catch {
+    /* storage blocked: writes will fail with a clear 401 */
+  }
+  window.dispatchEvent(new Event('experimentlab-token'))
+}
+
+export class ApiError extends Error {
+  readonly status: number
+  readonly details: string[]
+
+  constructor(status: number, message: string, details: string[] = []) {
+    super(message)
+    this.status = status
+    this.details = details
+  }
+}
+
+interface ValidationIssue {
+  loc?: (string | number)[]
+  msg?: string
+}
+
+function describe(status: number, body: unknown): ApiError {
+  const detail = (body as { detail?: unknown } | null)?.detail
+  if (Array.isArray(detail)) {
+    const issues = (detail as ValidationIssue[]).map((d) => {
+      const where = (d.loc ?? []).filter((p) => p !== 'body').join('.')
+      const msg = (d.msg ?? 'invalid').replace(/^Value error, /, '')
+      return where ? `${where}: ${msg}` : msg
+    })
+    return new ApiError(status, issues[0] ?? 'Invalid input', issues)
+  }
+  if (typeof detail === 'string') return new ApiError(status, detail)
+  if (status === 401) return new ApiError(status, 'Missing or invalid admin token')
+  return new ApiError(status, `Request failed (${status})`)
+}
+
+async function request<T>(method: string, path: string, body?: unknown, write = false): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (write) {
+    const token = getAdminToken()
+    if (token) headers.Authorization = `Bearer ${token}`
+  }
+  let res: Response
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiError(0, `Can't reach the API at ${API_URL}. Is it running?`)
+  }
+  const text = await res.text()
+  const parsed: unknown = text ? JSON.parse(text) : null
+  if (!res.ok) throw describe(res.status, parsed)
+  return parsed as T
+}
+
+const enc = encodeURIComponent
+
+export const api = {
+  listExperiments: () => request<ExperimentSummary[]>('GET', '/experiments'),
+  getExperiment: (key: string) => request<Experiment>('GET', `/experiments/${enc(key)}`),
+  createExperiment: (body: {
+    key: string
+    name: string
+    variants: Variant[]
+    preregistration: PreRegistration
+    is_simulated: boolean
+  }) => request<Experiment>('POST', '/experiments', body, true),
+  updateDraft: (key: string, prereg: PreRegistration) =>
+    request<Experiment>('PUT', `/experiments/${enc(key)}/preregistration`, prereg, true),
+  lock: (key: string) => request<Experiment>('POST', `/experiments/${enc(key)}/preregistration/lock`, undefined, true),
+  amend: (key: string, reason: string, preregistration: PreRegistration) =>
+    request<Experiment>('POST', `/experiments/${enc(key)}/preregistration/amendments`, { reason, preregistration }, true),
+  start: (key: string) => request<Experiment>('POST', `/experiments/${enc(key)}/start`, undefined, true),
+  stop: (key: string) => request<Experiment>('POST', `/experiments/${enc(key)}/stop`, undefined, true),
+  plan: (body: {
+    variants: Variant[]
+    primary_metric: Metric
+    mde: number
+    alpha: number
+    power: number
+    planned_total_units?: number | null
+    daily_units?: number | null
+  }) => request<PlanOut>('POST', '/plan', body),
+  results: (key: string) => request<Results>('GET', `/experiments/${enc(key)}/results`),
+  memo: (key: string) => request<Memo>('GET', `/experiments/${enc(key)}/memo`),
+  offlineEvals: (key: string) => request<OfflineEval[]>('GET', `/experiments/${enc(key)}/offline-evals`),
+  addOfflineEval: (key: string, body: Omit<OfflineEval, 'created_at'>) =>
+    request<OfflineEval>('POST', `/experiments/${enc(key)}/offline-evals`, body, true),
+  calibration: () => request<Calibration>('GET', '/offline-online'),
+}

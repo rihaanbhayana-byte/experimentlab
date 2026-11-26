@@ -24,6 +24,18 @@ class ProportionTestResult(Serializable):
     alpha: float
 
 
+def proportion_diff_se(x_control: int, n_control: int, x_treatment: int, n_treatment: int) -> float:
+    """Unpooled (Wald) standard error of p_t - p_c: the SE behind the CI in D-002."""
+    n_c = check_int("n_control", n_control, minimum=1)
+    n_t = check_int("n_treatment", n_treatment, minimum=1)
+    x_c = check_int("x_control", x_control)
+    x_t = check_int("x_treatment", x_treatment)
+    if x_c > n_c or x_t > n_t:
+        raise ValueError("successes cannot exceed the number of units")
+    p_c, p_t = x_c / n_c, x_t / n_t
+    return math.sqrt(p_c * (1.0 - p_c) / n_c + p_t * (1.0 - p_t) / n_t)
+
+
 def two_proportion_ztest(
     x_control: int, n_control: int, x_treatment: int, n_treatment: int, alpha: float = 0.05
 ) -> ProportionTestResult:

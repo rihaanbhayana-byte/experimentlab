@@ -1,0 +1,281 @@
+// Types mirroring the FastAPI response models (api/app/schemas.py, api/app/results.py).
+// The UI displays these numbers as-is; it never computes statistics (CLAUDE.md rule 1).
+
+export type ExperimentStatus = 'draft' | 'locked' | 'running' | 'stopped'
+export type MetricType = 'proportion' | 'mean' | 'ratio' | 'quantile'
+export type Direction = 'increase' | 'decrease'
+export type EventField = 'count' | 'value' | 'latency_ms' | 'cost_usd' | 'quality_score'
+export type Dimension = 'behavior' | 'quality' | 'latency' | 'cost'
+export type CheckStatus = 'pass' | 'warn' | 'fail' | 'insufficient_data'
+export type Verdict =
+  | 'ship'
+  | 'tradeoff'
+  | 'inconclusive'
+  | 'dont_ship'
+  | 'keep_running'
+  | 'invalid'
+  | 'not_started'
+  | 'error'
+export type Interval = [number | null, number | null]
+
+export interface MetricSource {
+  event: string
+  field?: EventField
+  denominator?: { event: string; field?: EventField }
+}
+
+export interface Metric {
+  key: string
+  type: MetricType
+  direction: Direction
+  baseline?: number | null
+  sigma?: number | null
+  quantile?: number | null
+  source?: MetricSource
+}
+
+export interface Guardrail {
+  metric_key: string
+  type: MetricType
+  worse_direction: Direction
+  max_degradation: number
+  quantile?: number | null
+  source?: MetricSource
+}
+
+export interface PreRegistration {
+  hypothesis: string
+  primary_metric: Metric
+  secondary_metrics: Metric[]
+  guardrails: Guardrail[]
+  mde: number
+  alpha: number
+  power: number
+  analysis_method: 'fixed_horizon' | 'sequential'
+  multiple_comparison: 'holm' | 'benjamini_hochberg'
+  decision_rule: string
+  planned_total_units?: number | null
+}
+
+export interface Variant {
+  key: string
+  weight: number
+}
+
+export interface Amendment {
+  seq: number
+  reason: string
+  sha256: string
+  previous_sha256: string
+  created_at: string
+}
+
+export interface PlannedSampleSize {
+  method: 'computed' | 'provided'
+  total_units: number
+  per_variant: Record<string, number>
+  control_variant: string
+}
+
+export interface PreRegistrationOut {
+  status: 'draft' | 'locked'
+  document: PreRegistration
+  planned_sample_size: PlannedSampleSize | null
+  locked_at: string | null
+  sha256: string | null
+  current_sha256: string | null
+  integrity: 'draft' | 'verified' | 'failed'
+  amendments: Amendment[]
+}
+
+export interface Experiment {
+  key: string
+  name: string
+  is_simulated: boolean
+  created_at: string
+  status: ExperimentStatus
+  started_at: string | null
+  stopped_at: string | null
+  variants: Variant[]
+  preregistration: PreRegistrationOut
+}
+
+export interface ExperimentSummary {
+  key: string
+  name: string
+  is_simulated: boolean
+  created_at: string
+  status: ExperimentStatus
+  primary_metric: { key: string; type: MetricType; direction: Direction }
+  amended: boolean
+  n_units: number | null
+  planned_units: number | null
+  progress: number | null
+  days_running: number | null
+  verdict: Verdict
+  verdict_variant: string | null
+  headline: string
+}
+
+export interface PlanOut extends PlannedSampleSize {
+  daily_units: number | null
+  estimated_days: number | null
+}
+
+export interface OfflineEval {
+  variant: string
+  metric_key: string
+  eval_name: string
+  offline_delta: number
+  offline_se: number
+  same_scale: boolean
+  created_at: string
+}
+
+export interface GuardrailOut {
+  status: CheckStatus
+  harm: number | null
+  harm_ci: Interval
+  max_degradation: number
+  worse_direction: Direction
+  message: string
+}
+
+export interface MetricResult {
+  key: string
+  role: 'primary' | 'secondary' | 'guardrail'
+  type: MetricType
+  dimension: Dimension
+  direction: Direction | null
+  quantile: number | null
+  source: {
+    event: string
+    field: EventField
+    denominator_event: string | null
+    denominator_field: string | null
+  } | null
+  status: 'ok' | 'no_source' | 'insufficient_data'
+  message: string | null
+  method: string | null
+  n_control: number | null
+  n_treatment: number | null
+  control_value: number | null
+  treatment_value: number | null
+  diff: number | null
+  ci: Interval | null
+  se: number | null
+  relative_lift: number | null
+  relative_ci: Interval | null
+  p_value: number | null
+  adjusted_p_value: number | null
+  significant: boolean | null
+  always_valid: { method: 'msprt'; p_value: number | null; ci: Interval; tau: number } | null
+  guardrail: GuardrailOut | null
+}
+
+export interface Check {
+  name: string
+  status: CheckStatus
+  message: string
+  details: Record<string, unknown>
+}
+
+export interface DailyEffect {
+  day: number
+  effect: number
+  se: number
+  ci: [number, number]
+}
+
+export interface OfflineOnline {
+  eval_name: string
+  metric_key: string
+  is_primary: boolean
+  same_scale: boolean
+  offline_delta: number
+  offline_se: number
+  online_delta: number | null
+  online_se: number | null
+  direction_agrees: boolean | null
+  gap: number | null
+  gap_se: number | null
+  p_value: number | null
+  gap_significant: boolean | null
+  message: string | null
+}
+
+export interface Comparison {
+  variant: string
+  primary: MetricResult
+  secondaries: MetricResult[]
+  guardrails: MetricResult[]
+  probability_of_improvement: {
+    probability: number
+    method: 'beta_binomial' | 'normal_flat_prior'
+    prior: [number, number] | null
+  } | null
+  power: Check | null
+  novelty: Check | null
+  daily_effects: DailyEffect[]
+  decision: { verdict: Verdict; reasons: string[] }
+  offline_online: OfflineOnline[]
+}
+
+export interface Results {
+  experiment_key: string
+  name: string
+  is_simulated: boolean
+  status: ExperimentStatus
+  analysis_method: 'fixed_horizon' | 'sequential'
+  alpha: number
+  multiple_comparison: string
+  control_variant: string
+  n_units: number
+  planned_units: number | null
+  progress: number | null
+  collecting: boolean
+  days_running: number | null
+  data_window: [string, string] | null
+  arms: { variant: string; weight: number; n_units: number }[]
+  srm: Check
+  peeking: Check
+  comparisons: Comparison[]
+  verdict: Verdict
+  verdict_variant: string | null
+  headline: string
+  preregistration_sha256: string | null
+  amended: boolean
+}
+
+export interface Memo {
+  experiment_key: string
+  is_simulated: boolean
+  filename: string
+  markdown: string
+}
+
+export interface Calibration {
+  is_simulated: boolean
+  rows: {
+    experiment_key: string
+    name: string
+    is_simulated: boolean
+    variant: string
+    eval_name: string
+    metric_key: string
+    offline_delta: number
+    online_delta: number | null
+    direction_agrees: boolean | null
+  }[]
+  calibration: {
+    status: 'ok' | 'insufficient_data'
+    n: number
+    sign_agreement_rate: number | null
+    pearson_r: number | null
+    pearson_p: number | null
+    spearman_rho: number | null
+    spearman_p: number | null
+    slope: number | null
+    intercept: number | null
+  }
+}

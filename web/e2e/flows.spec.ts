@@ -1,0 +1,157 @@
+// Main flows against the real local stack, seeded with SIMULATED experiments.
+import { expect, test, type Page } from '@playwright/test'
+import { ADMIN_TOKEN } from './stack.ts'
+
+async function setAdminToken(page: Page): Promise<void> {
+  await page.getByRole('button', { name: /Admin token/ }).click()
+  const dialog = page.getByRole('dialog', { name: 'Admin token' })
+  await dialog.getByLabel('Token').fill(ADMIN_TOKEN)
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('button', { name: 'Admin: on' })).toBeVisible()
+}
+
+test('experiments list shows status, verdict and the Simulated label', async ({ page }) => {
+  await page.goto('/')
+  const table = page.getByRole('table', { name: 'Experiments' })
+  await expect(table.locator('tbody tr')).toHaveCount(3)
+  const row = (key: string) => table.locator(`tr[data-key="${key}"]`)
+  await expect(row('ai-onboarding-tips').locator('[data-verdict="ship"]')).toBeVisible()
+  await expect(row('ai-product-recs').locator('[data-verdict="tradeoff"]')).toBeVisible()
+  await expect(row('support-model-upgrade').locator('[data-verdict="inconclusive"]')).toBeVisible()
+  await expect(row('ai-product-recs').locator('[data-experiment-status="running"]')).toBeVisible()
+  for (const key of ['ai-onboarding-tips', 'ai-product-recs', 'support-model-upgrade']) {
+    await expect(row(key).getByText('Simulated')).toBeVisible()
+    await expect(row(key).getByText(/\d+(\.\d)? days/)).toBeVisible()
+  }
+})
+
+test('results: clear win leads with the verdict and a passing trust panel', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'AI-written onboarding tips' }).click()
+  await expect(page).toHaveURL(/ai-onboarding-tips\/results$/)
+  const verdict = page.getByRole('region', { name: 'Verdict' })
+  await expect(verdict.getByRole('heading', { name: 'Ship treatment' })).toBeVisible()
+  await expect(page.getByText(/This experiment uses simulated users/)).toBeVisible()
+  const trust = page.getByRole('complementary', { name: 'Can I trust this?' })
+  for (const name of ['sample_ratio_mismatch', 'peeking', 'novelty_effect', 'power']) {
+    await expect(trust.locator(`[data-check="${name}"] [data-status="pass"]`)).toBeVisible()
+  }
+  await expect(page.getByTestId('prob-improvement')).toHaveText('>99.9%')
+  await expect(page.getByTestId('primary-diff')).toHaveText(/^\+\d\.\d\d pp$/)
+  await expect(page.getByRole('region', { name: 'Scorecard' }).locator('[data-dimension]')).toHaveCount(4)
+})
+
+test('results: tradeoff shows the breached returns guardrail', async ({ page }) => {
+  await page.goto('/experiments/ai-product-recs/results')
+  await expect(page.getByRole('region', { name: 'Verdict' })).toHaveAttribute('data-verdict', 'tradeoff')
+  const returned = page.getByRole('region', { name: 'Guardrails' }).locator('tr[data-guardrail="returned"]')
+  await expect(returned).toHaveAttribute('data-status', 'fail')
+  await expect(returned.getByText(/Breached/)).toBeVisible()
+})
+
+test('results: under-powered experiment explains why it is inconclusive', async ({ page }) => {
+  await page.goto('/experiments/support-model-upgrade/results')
+  const verdict = page.getByRole('region', { name: 'Verdict' })
+  await expect(verdict).toHaveAttribute('data-verdict', 'inconclusive')
+  await expect(verdict.getByText(/Under-powered/)).toBeVisible()
+  const trust = page.getByRole('complementary', { name: 'Can I trust this?' })
+  await expect(trust.locator('[data-check="power"] [data-status="warn"]')).toBeVisible()
+  await expect(trust.locator('[data-check="peeking"] [data-status="warn"]')).toBeVisible()
+  await expect(trust.getByText(/doesn't mean "no effect"/)).toBeVisible()
+})
+
+test('studio: design, lock with a hash, then amend append-only', async ({ page }) => {
+  await page.goto('/')
+  await setAdminToken(page)
+  await page.getByRole('link', { name: 'New experiment' }).click()
+
+  await page.getByLabel('Name').fill('Smart reply suggestions')
+  await page.getByLabel('Experiment key').fill('smart-replies')
+  await page.getByRole('checkbox', { name: /Simulated experiment/ }).check()
+  await page.getByLabel('Hypothesis').fill('Suggested replies written by the model raise the share of conversations that get a reply.')
+  await page.getByLabel('Primary key').fill('replied')
+  await page.getByLabel('Primary baseline').fill('0.30')
+  await page.getByLabel('MDE').fill('0.03')
+  await page.getByRole('button', { name: 'Guardrail', exact: true }).click()
+  await page.getByLabel('Guardrail 1 key').fill('latency_p95')
+  await page.getByLabel('Guardrail 1 max degradation').fill('250')
+  await page.getByLabel('Decision rule').fill('Ship if replies rise significantly and p95 latency stays within +250 ms.')
+
+  // Designer: sample size and duration come from the stats engine.
+  await expect(page.getByTestId('designer-total')).toHaveText(/^\d{1,3}(,\d{3})+$/)
+  const total = await page.getByTestId('designer-total').innerText()
+  await page.getByLabel('Expected units per day').fill('500')
+  await expect(page.getByTestId('designer-days')).toHaveText(/^\d+ days$/)
+
+  await page.getByRole('button', { name: 'Create draft' }).click()
+  await expect(page).toHaveURL(/\/experiments\/smart-replies$/)
+  await expect(page.getByText('Draft').first()).toBeVisible()
+  await expect(page.getByText(/This experiment uses simulated users/)).toBeVisible()
+
+  await page.getByRole('button', { name: /Lock pre-registration/ }).click()
+  const confirm = page.getByRole('dialog', { name: 'Lock the pre-registration?' })
+  await confirm.getByRole('button', { name: 'Lock pre-registration' }).click()
+
+  const hash = page.getByTestId('prereg-hash')
+  await expect(hash).toHaveText(/^[0-9a-f]{64}$/)
+  const sha = await hash.innerText()
+  await expect(page.getByTestId('integrity')).toHaveText('hash chain verified')
+  await expect(page.getByText(`fixed at lock: ${total}`, { exact: false })).toBeVisible()
+  // Read-only: no editable plan fields remain.
+  await expect(page.getByLabel('Hypothesis')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /Lock pre-registration/ })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Propose amendment' }).click()
+  await page.getByLabel('Guardrail 1 max degradation').fill('300')
+  await page.getByLabel('Amendment reason').fill('Infra team confirmed +300 ms is acceptable at p95.')
+  await page.getByRole('button', { name: 'Record amendment' }).click()
+
+  const history = page.getByRole('region', { name: 'Amendment history' })
+  await expect(history.locator('[data-amendment="1"]')).toContainText('Infra team confirmed')
+  await expect(hash).toHaveText(sha) // the original hash never changes
+  await expect(page.getByText('Pre-registration (as amended, #1)')).toBeVisible()
+  await expect(page.getByText(/must not increase by more than 300/)).toBeVisible()
+
+  await page.goto('/')
+  const row = page.locator('tr[data-key="smart-replies"]')
+  await expect(row.getByText('Amended')).toBeVisible()
+  await expect(row.locator('[data-experiment-status="locked"]')).toBeVisible()
+})
+
+test('studio: writes without the admin token are refused with a clear message', async ({ page }) => {
+  await page.goto('/new')
+  await page.getByLabel('Name').fill('No token')
+  await page.getByLabel('Experiment key').fill('no-token')
+  await page.getByRole('button', { name: 'Create draft' }).click()
+  await expect(page.getByRole('alert')).toContainText('Set the admin token')
+})
+
+test('decision memo renders and downloads as Markdown', async ({ page }) => {
+  await page.goto('/experiments/ai-product-recs/results')
+  await page.getByRole('link', { name: 'Decision memo' }).click()
+  const memo = page.getByRole('article', { name: 'Decision memo' })
+  await expect(memo.getByRole('heading', { level: 1 })).toHaveText('Decision memo: LLM product recommendations')
+  await expect(memo.getByText(/Every number in this memo comes from simulated users/)).toBeVisible()
+  await expect(memo.getByText('Verdict: Tradeoff.')).toBeVisible()
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download .md/ }).click()])
+  expect(download.suggestedFilename()).toBe('decision-memo-ai-product-recs-SIMULATED.md')
+})
+
+test('offline vs online compares predictions across experiments', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Offline vs online' }).click()
+  await expect(page.getByRole('img', { name: /3 experiments/ })).toBeVisible()
+  const cal = page.getByRole('complementary', { name: 'Calibration' })
+  await expect(cal.getByText('Direction agreement', { exact: true })).toBeVisible()
+  await expect(page.getByText(/At least one experiment in this comparison uses simulated users/)).toBeVisible()
+})
+
+test('dark mode toggles and persists', async ({ page }) => {
+  await page.goto('/')
+  await page.getByRole('button', { name: /Switch to dark mode/ }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.reload()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
+  expect(bg).toBe('rgb(15, 15, 15)')
+})

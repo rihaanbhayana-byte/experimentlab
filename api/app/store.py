@@ -31,6 +31,8 @@ from app.schemas import (
     ConfigOut,
     ExperimentCreate,
     ExperimentOut,
+    OfflineEvalCreate,
+    OfflineEvalOut,
     PreRegistration,
     PreRegistrationOut,
     VariantOut,
@@ -48,17 +50,25 @@ class ConflictError(Exception):
     pass
 
 
+class UnprocessableError(Exception):
+    pass
+
+
 def _new_salt() -> str:
     return secrets.token_hex(8)
 
 
-def create_experiment(conn: Connection, data: ExperimentCreate) -> ExperimentOut:
+def create_experiment(
+    conn: Connection, data: ExperimentCreate, *, salt: str | None = None
+) -> ExperimentOut:
+    """Create an experiment with a draft pre-registration. `salt` is for seed scripts and
+    tests that need reproducible assignment; the API always generates a random one."""
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         try:
             cur.execute(
                 "insert into experiments (key, name, salt, is_simulated)"
                 " values (%s, %s, %s, %s) returning id",
-                (data.key, data.name, _new_salt(), data.is_simulated),
+                (data.key, data.name, salt or _new_salt(), data.is_simulated),
             )
         except psycopg.errors.UniqueViolation:
             raise ConflictError(f"experiment {data.key!r} already exists") from None
@@ -262,3 +272,77 @@ def get_config(conn: Connection, key: str) -> ConfigOut:
         variants=[VariantOut(**v) for v in experiment["variants"]],
         preregistration_sha256=row["sha256"],
     )
+
+
+def list_experiment_keys(conn: Connection) -> list[str]:
+    """All experiment keys, newest first."""
+    return [
+        r[0]
+        for r in conn.execute(
+            "select e.key from experiments e join preregistrations p on p.experiment_id = e.id"
+            " order by e.created_at desc, e.id desc"
+        )
+    ]
+
+
+# --- Result views (peeking log, D-025) ---------------------------------------------------
+
+
+def record_view(conn: Connection, key: str, n_units: int) -> None:
+    """Log that results were viewed at `n_units`. Only running experiments log views."""
+    conn.execute(
+        "insert into result_views (experiment_id, n_units)"
+        " select id, %s from experiments where key = %s",
+        (n_units, key),
+    )
+
+
+def view_ns(conn: Connection, key: str) -> list[int]:
+    return [
+        r[0]
+        for r in conn.execute(
+            "select v.n_units from result_views v join experiments e on e.id = v.experiment_id"
+            " where e.key = %s order by v.id",
+            (key,),
+        )
+    ]
+
+
+# --- Offline evals (D-025) ---------------------------------------------------------------
+
+
+def add_offline_eval(conn: Connection, key: str, data: OfflineEvalCreate) -> OfflineEvalOut:
+    with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+        row = _load(cur, key, for_update=True)
+        if row["status"] not in ("draft", "locked"):
+            raise ConflictError(
+                f"offline evals can only be added before the experiment starts (status: "
+                f"{row['status']})"
+            )
+        variants = [v.key for v in row["variants"]]
+        if data.variant not in variants[1:]:
+            raise UnprocessableError(
+                f"variant must be a treatment variant ({', '.join(variants[1:])}); offline "
+                "deltas are treatment minus control"
+            )
+        cur.execute(
+            "insert into offline_evals (experiment_id, variant, metric_key, eval_name,"
+            " offline_delta, offline_se, same_scale)"
+            " values (%s, %s, %s, %s, %s, %s, %s) returning created_at",
+            (row["id"], data.variant, data.metric_key, data.eval_name, data.offline_delta,
+             data.offline_se, data.same_scale),
+        )  # fmt: skip
+        created = cur.fetchone()
+        assert created is not None
+    return OfflineEvalOut(**data.model_dump(), created_at=created["created_at"])
+
+
+def list_offline_evals(conn: Connection, key: str) -> list[OfflineEvalOut]:
+    with conn.cursor(row_factory=dict_row) as cur:
+        row = _load(cur, key)
+        cur.execute(
+            "select variant, metric_key, eval_name, offline_delta, offline_se, same_scale,"
+            " created_at from offline_evals where experiment_id = %s order by id",
+            (row["id"],),
+        )
+        return [OfflineEvalOut(**r) for r in cur.fetchall()]

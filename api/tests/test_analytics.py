@@ -233,3 +233,70 @@ def test_unit_in_two_variants_is_an_integrity_error() -> None:
 
 def test_tables_constant_matches_views_created() -> None:
     assert analytics.TABLES == ("experiments", "variants", "experiment_lifecycle", "events")
+
+
+# --- cohorts and data window -----------------------------------------------------------
+
+
+def _cohort_world() -> World:
+    w = World()
+    # Day 0: 3 control (1 converts), 2 treatment (2 convert). Day 1: 2 control (0), 2 treatment (1).
+    plan = [
+        ("c0", "control", 0, True), ("c1", "control", 0, False), ("c2", "control", 0, False),
+        ("t0", "treatment", 0, True), ("t1", "treatment", 0, True),
+        ("c3", "control", 1, False), ("c4", "control", 1, False),
+        ("t2", "treatment", 1, True), ("t3", "treatment", 1, False),
+    ]  # fmt: skip
+    for unit, variant, day, converted in plan:
+        at = T0 + timedelta(days=day, hours=3)
+        w.expose(unit, variant, at=at)
+        w.track(unit, "visit", at=at + timedelta(minutes=1), value=2.0 + day)
+        w.track(unit, "visit", at=at + timedelta(minutes=2), value=1.0)
+        if converted:
+            # Converting days later still counts for the cohort of first exposure.
+            w.track(unit, "signup", at=at + timedelta(days=2))
+    w.expose("c0", "control", at=T0 + timedelta(days=1, hours=5))  # repeat: still cohort 0
+    return w
+
+
+def test_cohort_conversion_counts() -> None:
+    w = _cohort_world()
+    exp = load_experiment(w.con, "exp")
+    assert analytics.cohort_conversion_counts(w.con, exp, "signup") == {
+        0: {"control": (1, 3), "treatment": (2, 2)},
+        1: {"control": (0, 2), "treatment": (1, 2)},
+    }
+
+
+def test_cohort_mean_stats() -> None:
+    w = _cohort_world()
+    exp = load_experiment(w.con, "exp")
+    out = analytics.cohort_mean_stats(w.con, exp, "visit")
+    # Every unit's total is 3.0 on day 0 and 4.0 on day 1.
+    assert out[0]["control"].n == 3 and out[0]["control"].mean == pytest.approx(3.0)
+    assert out[0]["control"].variance == 0.0
+    assert out[1]["treatment"].mean == pytest.approx(4.0)
+    assert set(out) == {0, 1}
+
+
+def test_data_window() -> None:
+    w = _cohort_world()
+    exp = load_experiment(w.con, "exp")
+    first, last = analytics.data_window(w.con, exp)  # type: ignore[misc]
+    assert first == T0 + timedelta(hours=3)
+    assert last == T0 + timedelta(days=3, hours=3)  # day-1 signup, two days later
+    empty = World()
+    assert analytics.data_window(empty.con, load_experiment(empty.con, "exp")) is None
+
+
+def test_float_aggregates_are_bit_identical_across_thread_counts(world: World) -> None:
+    exp = load_experiment(world.con, "exp")
+    results = []
+    for threads in (1, 4, 1, 8):
+        world.con.execute(f"SET threads = {threads}")
+        results.append((
+            mean_stats(world.con, exp, "ai_response", "cost_usd"),
+            ratio_stats(world.con, exp, ("ai_response", "cost_usd"), ("ai_response", "count")),
+            analytics.cohort_mean_stats(world.con, exp, "ai_response", "latency_ms"),
+        ))  # fmt: skip
+    assert all(r == results[0] for r in results)  # exact equality, not approx

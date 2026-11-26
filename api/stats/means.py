@@ -53,6 +53,11 @@ class WelchTestResult(Serializable):
     alpha: float
 
 
+def welch_se(control: SampleStats, treatment: SampleStats) -> float:
+    """Standard error of mean_t - mean_c with unequal variances."""
+    return math.sqrt(control.variance / control.n + treatment.variance / treatment.n)
+
+
 def welch_ttest(
     control: SampleStats, treatment: SampleStats, alpha: float = 0.05
 ) -> WelchTestResult:

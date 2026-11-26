@@ -95,7 +95,11 @@ def _field_sql(field: str) -> str:
     if field not in FIELDS:
         raise ValueError(f"field must be one of {sorted(FIELDS)}, got {field!r}")
     column = FIELDS[field]
-    return "COUNT(t.event_id)" if column is None else f"COALESCE(SUM(t.{column}), 0)"
+    # Floating-point sums run in a fixed order (by event id), so totals are bit-identical
+    # however DuckDB parallelises the query: same events, same numbers (D-026).
+    if column is None:
+        return "COUNT(t.event_id)"
+    return f"COALESCE(SUM(t.{column} ORDER BY t.event_id), 0)"
 
 
 _EXPOSED = """
@@ -169,7 +173,8 @@ def mean_stats(
     _check_exposures(con, exp)
     rows = con.execute(
         f"WITH {_EXPOSED}, {_per_unit('per_unit', 'name', field)}"
-        " SELECT variant, COUNT(*), AVG(total), VAR_SAMP(total) FROM per_unit GROUP BY variant",
+        " SELECT variant, COUNT(*), AVG(total ORDER BY unit_id), VAR_SAMP(total ORDER BY unit_id)"
+        " FROM per_unit GROUP BY variant",
         {"exp": exp.id, "name": metric},
     ).fetchall()
     found = {r[0]: SampleStats(int(r[1]), float(r[2]), _variance(r[3], int(r[1]))) for r in rows}
@@ -191,8 +196,10 @@ def ratio_stats(
     rows = con.execute(
         f"WITH {_EXPOSED}, {_per_unit('num', 'num_name', numerator[1])},"
         f" {_per_unit('den', 'den_name', denominator[1])}"
-        " SELECT num.variant, COUNT(*), AVG(num.total), AVG(den.total),"
-        "        VAR_SAMP(num.total), VAR_SAMP(den.total), COVAR_SAMP(num.total, den.total)"
+        " SELECT num.variant, COUNT(*), AVG(num.total ORDER BY unit_id),"
+        "        AVG(den.total ORDER BY unit_id), VAR_SAMP(num.total ORDER BY unit_id),"
+        "        VAR_SAMP(den.total ORDER BY unit_id),"
+        "        COVAR_SAMP(num.total, den.total ORDER BY unit_id)"
         " FROM num JOIN den USING (unit_id)"
         " GROUP BY num.variant",
         {"exp": exp.id, "num_name": numerator[0], "den_name": denominator[0]},
@@ -239,3 +246,65 @@ def request_values(
                 np.array([x[1] for x in vals]),
             )
     return out
+
+
+# --- Cohorts (novelty check) and data window ----------------------------------------------
+
+# Whole days since the experiment's first exposure.
+_COHORT_DAY = "CAST(FLOOR((EPOCH(x.first_seen) - EPOCH(b.t0)) / 86400) AS INTEGER)"
+
+
+def cohort_conversion_counts(
+    con: duckdb.DuckDBPyConnection, exp: ExperimentRef, metric: str
+) -> dict[int, dict[str, tuple[int, int]]]:
+    """Per cohort (day of first exposure, 0-based), per variant: (converted, exposed)."""
+    _check_exposures(con, exp)
+    rows = con.execute(
+        f"WITH {_EXPOSED}, {_per_unit('per_unit', 'name', 'count')},"
+        " base AS (SELECT MIN(first_seen) AS t0 FROM exposed)"
+        f" SELECT {_COHORT_DAY} AS day, p.variant,"
+        "        COUNT(*) FILTER (WHERE p.total > 0), COUNT(*)"
+        " FROM per_unit p JOIN exposed x USING (unit_id) CROSS JOIN base b"
+        " GROUP BY day, p.variant ORDER BY day, p.variant",
+        {"exp": exp.id, "name": metric},
+    ).fetchall()
+    out: dict[int, dict[str, tuple[int, int]]] = {}
+    for day, variant, x, n in rows:
+        out.setdefault(int(day), {})[variant] = (int(x), int(n))
+    return out
+
+
+def cohort_mean_stats(
+    con: duckdb.DuckDBPyConnection, exp: ExperimentRef, metric: str, field: str = "value"
+) -> dict[int, dict[str, SampleStats]]:
+    """Per cohort (day of first exposure, 0-based), per variant: per-unit SampleStats."""
+    _check_exposures(con, exp)
+    rows = con.execute(
+        f"WITH {_EXPOSED}, {_per_unit('per_unit', 'name', field)},"
+        " base AS (SELECT MIN(first_seen) AS t0 FROM exposed)"
+        f" SELECT {_COHORT_DAY} AS day, p.variant, COUNT(*), AVG(p.total ORDER BY p.unit_id),"
+        "        VAR_SAMP(p.total ORDER BY p.unit_id)"
+        " FROM per_unit p JOIN exposed x USING (unit_id) CROSS JOIN base b"
+        " GROUP BY day, p.variant ORDER BY day, p.variant",
+        {"exp": exp.id, "name": metric},
+    ).fetchall()
+    out: dict[int, dict[str, SampleStats]] = {}
+    for day, variant, n, mean, var in rows:
+        out.setdefault(int(day), {})[variant] = SampleStats(
+            int(n), float(mean), _variance(var, int(n))
+        )
+    return out
+
+
+def data_window(
+    con: duckdb.DuckDBPyConnection, exp: ExperimentRef
+) -> tuple[datetime, datetime] | None:
+    """(first exposure, last event) by client clock, or None before any exposure."""
+    row = con.execute(
+        "SELECT MIN(client_ts) FILTER (WHERE type = 'exposure'), MAX(client_ts)"
+        " FROM events WHERE experiment_id = ?",
+        [exp.id],
+    ).fetchone()
+    if row is None or row[0] is None:
+        return None
+    return row[0], row[1]

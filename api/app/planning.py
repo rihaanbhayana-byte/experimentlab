@@ -14,7 +14,7 @@ from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
-from app.schemas import PreRegistration
+from app.schemas import Metric, PreRegistration
 from assignment import BUCKETS, Variant
 from stats.power import sample_size_means, sample_size_proportions
 
@@ -31,12 +31,34 @@ class PlannedSampleSize:
 
 
 def plan_sample_size(prereg: PreRegistration, variants: Sequence[Variant]) -> PlannedSampleSize:
+    return plan_for(
+        prereg.primary_metric,
+        prereg.mde,
+        prereg.alpha,
+        prereg.power,
+        prereg.planned_total_units,
+        variants,
+    )
+
+
+def estimated_days(total_units: int, daily_units: int | None) -> int | None:
+    """Whole days of traffic needed to reach `total_units` at `daily_units` per day."""
+    return None if daily_units is None else math.ceil(total_units / daily_units)
+
+
+def plan_for(
+    metric: Metric,
+    mde: float,
+    alpha: float,
+    power: float,
+    planned_total_units: int | None,
+    variants: Sequence[Variant],
+) -> PlannedSampleSize:
     control, treatments = variants[0], variants[1:]
-    metric = prereg.primary_metric
 
     if metric.type in ("ratio", "quantile"):
-        assert prereg.planned_total_units is not None  # guaranteed by PreRegistration
-        total = prereg.planned_total_units
+        assert planned_total_units is not None  # guaranteed by schema validation
+        total = planned_total_units
         method: Literal["computed", "provided"] = "provided"
     else:
         totals = []
@@ -44,12 +66,10 @@ def plan_sample_size(prereg: PreRegistration, variants: Sequence[Variant]) -> Pl
             ratio = t.weight / control.weight
             if metric.type == "proportion":
                 assert metric.baseline is not None
-                r = sample_size_proportions(
-                    metric.baseline, prereg.mde, prereg.alpha, prereg.power, ratio
-                )
+                r = sample_size_proportions(metric.baseline, mde, alpha, power, ratio)
             else:
                 assert metric.sigma is not None
-                r = sample_size_means(metric.sigma, prereg.mde, prereg.alpha, prereg.power, ratio)
+                r = sample_size_means(metric.sigma, mde, alpha, power, ratio)
             totals.append(
                 max(
                     math.ceil(r.n_control * BUCKETS / control.weight),

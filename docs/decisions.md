@@ -220,3 +220,74 @@ Record of significant technical and product decisions. Add new entries at the bo
 - **Decision:** `api/tests/test_e2e_pipeline.py` (marker `e2e`) starts Docker Postgres, uvicorn and `wrangler dev` as real processes. `e2e/simulate_users.mjs` runs 4,000 seeded visitors through the built SDK. Faults are injected (unexposed visitors, duplicate sends, lost responses), along with effects: signup +0.04, cost +25%, quality +0.06, latency about +80 ms. The test creates the experiment in-process with a fixed, test-only salt, so assignment and every result are identical on every run. Start and stop go through the HTTP API.
 - **Alternatives considered:** A random salt via the API (assignment changes per run, so "p < 0.01" would fail roughly 1 run in 8). A salt parameter on the public API (a test-only backdoor in production code).
 - **Consequences:** The stored event count matches the simulation's ground truth exactly, aggregates match to 1e-9, and all injected effects are detected inside their confidence intervals. Run time is about 15 s.
+
+## D-022: Bayesian probability of improvement
+- **Date:** 2026-11-26
+- **Phase:** 4
+- **Status:** accepted
+- **Context:** The results view shows a Bayesian "probability of improvement" next to the frequentist CI. It has to come from the stats engine (CLAUDE.md rule 1).
+- **Decision:** `stats/bayes.py`. For proportions, independent Beta(1, 1) priors give Beta posteriors, and P(p_t > p_c) uses the exact closed-form sum (Evan Miller), computed in log space over whichever arm has fewer successes. For mean, ratio and quantile metrics it uses a normal approximation with a flat prior, Phi(diff / se). "Improvement" means a change in the pre-registered direction. The primary metric is the only one reported.
+- **Alternatives considered:** Monte Carlo draws from the posteriors (needs a seed, and is noisy in the tails). Numerical integration (slower, and it needs care with very peaked posteriors; the tests use it as the independent reference instead).
+- **Consequences:** Tests check against `scipy.integrate.quad` to 1e-8, against seeded Monte Carlo, and against the normal approximation at n = 1e6, plus symmetry and edge cases. This number is shown alongside the pre-registered test, which still decides the verdict; it doesn't replace it.
+
+## D-023: Guardrail rule and the verdict under the decision rule
+- **Date:** 2026-11-26
+- **Phase:** 4
+- **Status:** accepted
+- **Context:** The list's "quick verdict" and the results banner need a deterministic reading of the stats. The pre-registered decision rule is free text, so it can't be executed directly.
+- **Decision:** `stats/decision.py` holds pure rules with no inference of their own. A **guardrail** is a non-inferiority check on the (1 - alpha) two-sided CI of the change in the harmful direction ("harm"). It passes if the upper bound of harm is below `max_degradation`. It fails if harm is significant (lower bound > 0) and the estimate exceeds the limit. Otherwise it warns (inconclusive). The **verdict**, in order of precedence: `invalid` (SRM failed); `keep_running` (no data yet, or fixed-horizon and below the planned n while running); `ship` (primary significant in the expected direction and every guardrail passes); `tradeoff` (that, but a guardrail failed); `inconclusive` (a guardrail couldn't be cleared, or no significant effect while under-powered); `dont_ship` (the wrong direction, or no effect at adequate power). Guardrail breaches and novelty warnings always appear in the reasons. With several treatments, the experiment shows the highest-priority verdict and names the variant.
+- **Alternatives considered:** Executing the free-text rule (an LLM would be needed, which rule 2 forbids). A one-sided non-inferiority test at alpha (less conservative; the two-sided CI's upper bound is a one-sided alpha/2 test).
+- **Consequences:** The verdict is a mechanical reading of the plan's structured parts. The free-text rule is shown next to it in the memo, and the human decision is recorded separately (Phase 5).
+
+## D-024: Metrics declare their event source in the pre-registration
+- **Date:** 2026-11-26
+- **Phase:** 4
+- **Status:** accepted
+- **Context:** Results need to know which events feed each metric (e.g. `latency_p95` = p95 of `latency_ms` on `ai_response` events). That mapping is part of the analysis plan, so it belongs in the locked document.
+- **Decision:** `Metric` and `Guardrail` gain an optional `source: {event, field, denominator?}`. Validation: proportion sources count events; quantiles need a per-request field; only ratios take a denominator, and they require one. Defaults when it is omitted: proportion = any `key` event, mean = sum of `value` on `key` events. Ratio and quantile have no default and are reported as `no_source`. The scorecard dimension comes from the field: `latency_ms` is latency, `cost_usd` is cost, `quality_score` is quality, anything else is behavior. `source` is left out of the canonical JSON when unset (`exclude_if`), so every existing document hashes exactly as before.
+- **Alternatives considered:** A naming convention on metric keys (brittle, and invisible in the plan). A separate, mutable metric-definition table (the analysis could then change after locking).
+- **Consequences:** No change to any existing hash; the D-010 lock-hash test still passes unmodified. Changing a source after locking needs an amendment, like any other plan change.
+
+## D-025: Result-view log (peeking) and offline evals, both append-only
+- **Date:** 2026-11-26
+- **Phase:** 4
+- **Status:** accepted
+- **Context:** The peeking check needs the sample size at each look (spec: "log result views against planned horizon"). The offline-vs-online view needs offline eval results per experiment.
+- **Decision:** Migration 003. `result_views(experiment_id, n_units, viewed_at)`: append-only, the server sets the timestamp, and inserts are accepted only while the experiment is running. `GET /results` and `GET /memo` log a view first, so the current look counts; listing and the cross-experiment comparison don't. The list hides effects for a fixed-horizon experiment still collecting (its verdict is just "keep running"), so there is nothing to peek at. `offline_evals(variant, metric_key, eval_name, offline_delta, offline_se, same_scale)`: append-only, accepted only before the experiment starts, and the variant must be a treatment. The database triggers enforce this, and the API returns friendly 409/422 errors. `GET /offline-online` runs `offline_online_calibration` on the primary-metric pairs across experiments.
+- **Alternatives considered:** Counting views client-side (untrustworthy). Allowing offline evals after launch (predictions could be tuned to match the observed results).
+- **Consequences:** Any caller of the public `GET /results` counts as a look, which is the intended reading of "viewed". Offline evals can't be corrected after launch. A mistake stays visible next to its correction.
+
+## D-026: How results are assembled
+- **Date:** 2026-11-26
+- **Phase:** 4
+- **Status:** accepted
+- **Context:** `app/results.py` routes DuckDB aggregates into the stats engine for every metric, comparison and trust check.
+- **Decision:** (1) **Novelty** uses exposure cohorts: units grouped by whole days since the experiment's first exposure, one effect per cohort (`cohort_effects_*`, which drop cohorts with no information), then `novelty_check`. Only proportion and mean primaries are supported. (2) **Power** uses the primary metric's SE (`*_diff_se` helpers) and the pre-registered MDE (D-007). For quantiles the SE is taken from the bootstrap CI. (3) **Sequential** designs report the mSPRT for the current look with tau = |MDE|. A single look is conservative relative to the running minimum. (4) **Bootstrap** seeds come from SHA-256(experiment key, metric, variant), with 1,000 resamples. (5) **Determinism:** floating-point aggregates in DuckDB use `ORDER BY` inside the aggregates. Parallel summation had changed results in the last bits between identical requests. Results are now bit-identical whatever the thread count (tested). (6) Secondaries get the pre-registered Holm/BH correction per comparison.
+- **Alternatives considered:** Novelty by calendar day over all active units (mixes cohorts of different exposure age). Rounding outputs to hide float noise (hides rather than fixes).
+- **Consequences:** Results take about 0.4 to 0.8 s per experiment locally; the list computes each started experiment. A cache is the next step if that grows.
+
+## D-027: Dashboard stack, admin token and CORS
+- **Date:** 2026-11-26
+- **Phase:** 4
+- **Status:** accepted
+- **Context:** Phase 4 builds the `/web` dashboard. Everything must be free and must show only API-computed numbers.
+- **Decision:** Vite + React 19 + TypeScript (strict), `react-router-dom`, and `react-markdown` + `remark-gfm` for the memo (it renders no raw HTML, so user-entered plan text can't inject markup). All open source; no hosted services. Charts are hand-built SVG: they only position API numbers, and pixel scales and ticks are the only arithmetic. Plain CSS with light and dark token sets (OS preference, overridable with the toggle; the choice is stored in localStorage). Writes need the admin token (D-011): the user pastes it into a dialog, and it is kept in `sessionStorage` only, never in a file or `VITE_` variable. CORS allows only the origins in `EXPERIMENTLAB_DASHBOARD_ORIGIN` (default `http://localhost:5173`; comma-separated; wildcards rejected at startup), with methods GET/POST/PUT and headers Authorization/Content-Type, and no credentials.
+- **Alternatives considered:** A charting library (heavier, and harder to keep to "display only"). A Vite proxy that injects the token server-side (no CORS needed, but it diverges from the deployed setup and D-014 asks for explicit CORS). A CSS framework (unneeded at this size).
+- **Consequences:** Phase 6 adds the landing-page origin to the same setting. The token lasts for one browser tab session.
+
+## D-028: Seed data and the Playwright stack
+- **Date:** 2026-11-26
+- **Phase:** 4
+- **Status:** accepted
+- **Context:** The exit criterion is that the full flow works against seeded data, with Playwright tests and screenshots.
+- **Decision:** `api/scripts/seed_demo.py` creates three **simulated** experiments (`is_simulated = true`) through the store functions, so every database trigger applies: a clear win (stopped), a returns-guardrail tradeoff (running, above the planned n) and an under-powered test (stopped at about 32% of plan, with two simulated interim looks). Salts and the RNG seed are fixed, so the numbers are reproducible. Client timestamps are backdated so cohorts span days. `store.create_experiment` takes an optional `salt` for this; the HTTP API still never accepts one (D-021). The Playwright global setup starts a throwaway `postgres:17-alpine` container, migrates, seeds, and runs uvicorn (port 18765) and Vite (port 18766, `--bypass-lock` so it can run beside a dev server) on different origins, so every call goes through CORS. Teardown waits for the servers to exit, then removes the container.
+- **Alternatives considered:** Mocked API responses in Playwright (wouldn't test CORS, the triggers or real numbers). A shared dev database (state would leak between runs).
+- **Consequences:** Docker must be running for `npm run e2e` and `npm run screenshots`. Component tests (Vitest) use recorded responses from the seeded API as fixtures.
+
+## D-029: Phase 4 scope notes
+- **Date:** 2026-11-26
+- **Phase:** 4
+- **Status:** accepted
+- **Context:** CLAUDE.md rule 6 (current phase only).
+- **Decision:** Built: everything in the Phase 4 spec bullets, plus the user-requested Designer (sample size and duration via `POST /plan`) and Bayesian probability. The Studio's start/stop buttons call the Phase 3 endpoints. Offline evals got an entry endpoint and form, because the offline-vs-online view needs data. Not built: conclude, recording a decision, and the analyst's narrative (Phase 5; the memo leaves those sections empty and labeled); deployment and the landing-page CORS origin (Phase 6).
+- **Consequences:** None beyond the above.

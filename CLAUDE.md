@@ -108,6 +108,7 @@ uv run pytest -m "not db"               # everything that doesn't need Docker
 uv run --env-file ../.env python -m app.migrate                       # apply DB migrations
 uv run --env-file ../.env uvicorn app.main:create_app --factory --reload   # run the API locally
 uv run python -m scripts.generate_assignment_vectors                  # regenerate testdata/assignment_vectors.json
+uv run --env-file ../.env python -m scripts.seed_demo                 # seed the 3 SIMULATED example experiments (skips existing)
 ```
 
 Tests marked `db` start a throwaway `postgres:17-alpine` container, so **Docker Desktop must be running**. They fail loudly, rather than skip, if it isn't.
@@ -142,9 +143,20 @@ cd api && uv run pytest -m e2e -s   # Docker Postgres + uvicorn + wrangler dev +
 
 This needs Docker running and `npm install` done in `sdk/` and `ingest/`. It's part of the default `uv run pytest` run.
 
-### Web
+### Web (`/web`, React + TS + Vite)
 
-Not set up yet. Add these commands when Phase 4 (`/web`) sets up its tooling.
+```bash
+cd web
+npm install
+npx playwright install chromium   # first time only, for the Playwright suite
+npm run dev            # http://localhost:5173; set VITE_API_URL if the API isn't on :8000
+npm test               # vitest component tests (recorded API responses as fixtures)
+npm run check          # typecheck + tests with coverage (thresholds in vite.config.ts) + build
+npm run e2e            # Playwright: throwaway Docker Postgres + seed + uvicorn + vite (ports 18765/18766)
+npm run screenshots    # same stack; writes docs/screenshots/*.png (light and dark)
+```
+
+The API must allow the dashboard origin (`EXPERIMENTLAB_DASHBOARD_ORIGIN`, default `http://localhost:5173`). Writes in the UI need the admin token, which you paste into the Admin dialog (it stays in sessionStorage).
 
 ## Current status
 
@@ -167,4 +179,11 @@ Not set up yet. Add these commands when Phase 4 (`/web`) sets up its tooling.
 - **End-to-end test**: detects every injected effect, deterministically.
 - **Docs**: the event contract is in `docs/events.md`; decisions are D-016 to D-021.
 
-Next: **Phase 4, UI** (see `docs/spec.md`).
+**Phase 4 (UI) is complete.**
+- **Dashboard** (`web/`): experiments list with quick verdicts; Experiment Studio (draft form, Designer from `POST /plan`, lock with hash, append-only amendments, start/stop, offline evals); results (verdict first, primary CI, Bayesian probability, guardrails, four-dimension scorecard, "Can I trust this?" panel); decision memo (Markdown, download); offline vs online. Light and dark.
+- **API**: `GET /experiments`, `GET /experiments/{key}/results`, `GET /experiments/{key}/memo`, `POST /plan`, offline evals, `GET /offline-online`, and CORS for the dashboard origin only. Results are assembled in `app/results.py`, and every number comes from `stats` (new: `bayes.py`, `decision.py`).
+- **Postgres** (migration 003): append-only result views (peeking log, only while running) and offline evals (only before start).
+- **Seed**: `scripts/seed_demo.py`, three simulated experiments (clear win, returns tradeoff, under-powered).
+- **Docs**: decisions D-022 to D-029; screenshots in `docs/screenshots/`.
+
+Next: **Phase 5, AI analyst** (see `docs/spec.md`).

@@ -1,0 +1,155 @@
+// Display formatting only: units, rounding and signs for numbers the API returned.
+// Nothing here estimates, tests or combines values (CLAUDE.md rule 1).
+import type { EventField, Interval, MetricResult, MetricType, Verdict } from './api/types'
+
+export const DASH = '–'
+
+const int = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
+
+export function fmtInt(x: number | null | undefined): string {
+  return x == null ? DASH : int.format(x)
+}
+
+function sig(x: number, digits = 4): string {
+  if (x === 0) return '0'
+  const abs = Math.abs(x)
+  if (abs >= 1000) return int.format(x)
+  return Number(x.toPrecision(digits)).toString()
+}
+
+function signed(text: string, x: number): string {
+  return x > 0 ? `+${text}` : x < 0 ? `−${text.replace('-', '')}` : text
+}
+
+export function fmtPct(x: number | null | undefined, digits = 1): string {
+  return x == null ? DASH : `${(x * 100).toFixed(digits)}%`
+}
+
+export function fmtProgress(x: number | null | undefined): string {
+  return x == null ? DASH : `${Math.round(x * 100)}%`
+}
+
+export function fmtProb(x: number | null | undefined): string {
+  if (x == null) return DASH
+  if (x > 0.999) return '>99.9%'
+  if (x < 0.001) return '<0.1%'
+  return `${(x * 100).toFixed(1)}%`
+}
+
+/** "p = 0.03" or "p < 0.001". */
+export function pEq(p: number | null | undefined): string {
+  const s = fmtP(p)
+  return s.startsWith('<') ? `p ${s.replace('<', '< ')}` : `p = ${s}`
+}
+
+export function fmtP(p: number | null | undefined): string {
+  if (p == null) return DASH
+  if (p < 0.001) return '<0.001'
+  return Number(p.toPrecision(2)).toString()
+}
+
+export function fmtDays(d: number | null | undefined): string {
+  if (d == null) return DASH
+  return d < 1 ? '<1 day' : `${d.toFixed(1)} days`
+}
+
+export function shortHash(h: string | null | undefined, n = 12): string {
+  return h ? `${h.slice(0, n)}…` : DASH
+}
+
+export function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return DASH
+  return new Date(iso).toLocaleString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'UTC',
+    timeZoneName: 'short',
+  })
+}
+
+type Unit = 'pct' | 'ms' | 'usd' | 'plain'
+
+function unitFor(type: MetricType, field: EventField | undefined | null): Unit {
+  if (type === 'proportion') return 'pct'
+  if (field === 'latency_ms') return 'ms'
+  if (field === 'cost_usd') return 'usd'
+  return 'plain'
+}
+
+export function metricUnit(m: Pick<MetricResult, 'type' | 'source'>): Unit {
+  return unitFor(m.type, m.source?.field)
+}
+
+function withUnit(x: number, unit: Unit): string {
+  switch (unit) {
+    case 'pct':
+      return `${(x * 100).toFixed(2)}%`
+    case 'ms':
+      return `${sig(x, 4)} ms`
+    case 'usd':
+      return `$${sig(x, 3)}`
+    default:
+      return sig(x, 4)
+  }
+}
+
+/** An arm's value (rate, mean, ratio or quantile) in the metric's unit. */
+export function fmtValue(m: Pick<MetricResult, 'type' | 'source'>, x: number | null | undefined): string {
+  return x == null ? DASH : withUnit(x, metricUnit(m))
+}
+
+/** A treatment − control difference: percentage points for rates, signed otherwise. */
+export function fmtDiff(m: Pick<MetricResult, 'type' | 'source'>, x: number | null | undefined): string {
+  if (x == null) return DASH
+  const unit = metricUnit(m)
+  if (unit === 'pct') return signed(`${(x * 100).toFixed(2)} pp`, x)
+  return signed(withUnit(Math.abs(x), unit), x)
+}
+
+export function fmtInterval(
+  m: Pick<MetricResult, 'type' | 'source'>,
+  ci: Interval | null | undefined,
+): string {
+  if (!ci || ci[0] == null || ci[1] == null) return DASH
+  return `${fmtDiff(m, ci[0])} to ${fmtDiff(m, ci[1])}`
+}
+
+export function fmtRelative(x: number | null | undefined): string {
+  return x == null ? DASH : signed(`${(Math.abs(x) * 100).toFixed(1)}%`, x)
+}
+
+export function fmtSigned(x: number | null | undefined): string {
+  return x == null ? DASH : signed(sig(Math.abs(x), 3), x)
+}
+
+export function metricLabel(m: Pick<MetricResult, 'key' | 'quantile'>): string {
+  return m.quantile != null ? `${m.key} (p${Math.round(m.quantile * 100)})` : m.key
+}
+
+export const VERDICT_LABEL: Record<Verdict, string> = {
+  ship: 'Ship',
+  tradeoff: 'Tradeoff',
+  inconclusive: 'Inconclusive',
+  dont_ship: "Don't ship",
+  keep_running: 'Keep running',
+  invalid: 'Invalid',
+  not_started: 'Not started',
+  error: 'Error',
+}
+
+export const CHECK_TITLE: Record<string, string> = {
+  sample_ratio_mismatch: 'Sample ratio mismatch',
+  peeking: 'Peeking',
+  novelty_effect: 'Novelty effect',
+  power: 'Power',
+}
+
+export const DIMENSION_LABEL = {
+  behavior: 'Behavior',
+  quality: 'Quality',
+  latency: 'Latency',
+  cost: 'Cost',
+} as const

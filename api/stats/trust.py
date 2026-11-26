@@ -23,7 +23,9 @@ from stats._validation import (
     check_open_unit,
     check_positive,
 )
+from stats.means import SampleStats, welch_se
 from stats.power import mde_from_se, power_from_se
+from stats.proportions import proportion_diff_se
 
 # --- Sample ratio mismatch --------------------------------------------------------------
 
@@ -137,6 +139,38 @@ class DailyEffect:
     day: float
     effect: float
     se: float
+
+
+def cohort_effects_proportions(
+    cohorts: Sequence[tuple[float, int, int, int, int]],
+) -> list[DailyEffect]:
+    """Per-cohort effects for the novelty check: (day, x_c, n_c, x_t, n_t) -> DailyEffect.
+
+    A cohort is the units first exposed on a given day. Cohorts with an empty arm, or with
+    zero variance in both arms (SE 0, no information), are dropped.
+    """
+    out: list[DailyEffect] = []
+    for day, x_c, n_c, x_t, n_t in cohorts:
+        if n_c < 1 or n_t < 1:
+            continue
+        se = proportion_diff_se(x_c, n_c, x_t, n_t)
+        if se > 0.0:
+            out.append(DailyEffect(day, x_t / n_t - x_c / n_c, se))
+    return out
+
+
+def cohort_effects_means(
+    cohorts: Sequence[tuple[float, SampleStats, SampleStats]],
+) -> list[DailyEffect]:
+    """Per-cohort effects for mean metrics; cohorts with n < 2 in an arm or SE 0 are dropped."""
+    out: list[DailyEffect] = []
+    for day, c, t in cohorts:
+        if c.n < 2 or t.n < 2:
+            continue
+        se = welch_se(c, t)
+        if se > 0.0:
+            out.append(DailyEffect(day, t.mean - c.mean, se))
+    return out
 
 
 def novelty_check(

@@ -15,11 +15,16 @@ import assignment
 import stats
 from stats import (
     DailyEffect,
+    PrimaryOutcome,
     RatioStats,
     SampleStats,
     benjamini_hochberg,
     bootstrap_quantile_diff,
+    cohort_effects_means,
+    cohort_effects_proportions,
     compare_offline_online,
+    decide,
+    guardrail_check,
     holm,
     latency_summary,
     mde_from_se,
@@ -27,19 +32,27 @@ from stats import (
     mde_proportions,
     msprt,
     msprt_sequence,
+    normal_ci,
     novelty_check,
     offline_online_calibration,
+    overall_verdict,
     peeking_check,
     power_check,
     power_from_se,
     power_means,
     power_proportions,
+    prob_improvement_beta,
+    prob_improvement_normal,
+    proportion_diff_se,
+    ratio_diff_se,
     ratio_diff_test,
     ratio_variance,
     sample_size_means,
     sample_size_proportions,
+    se_from_ci,
     srm_check,
     two_proportion_ztest,
+    welch_se,
     welch_ttest,
 )
 
@@ -79,6 +92,24 @@ CALLS: dict[str, Callable[[], Any]] = {
     "compare_offline_online": lambda: compare_offline_online(0.05, 0.01, 0.02, 0.01, True),
     "offline_online_calibration": lambda: offline_online_calibration(
         [(0.05, 0.02), (0.1, 0.03), (-0.02, -0.01), (0.03, 0.0)]
+    ),
+    "prob_improvement_beta": lambda: prob_improvement_beta(120, 1000, 145, 1000, "increase"),
+    "prob_improvement_normal": lambda: prob_improvement_normal(0.02, 0.01, "increase"),
+    "proportion_diff_se": lambda: proportion_diff_se(100, 1000, 120, 1000),
+    "welch_se": lambda: welch_se(SampleStats.from_array(_C), SampleStats.from_array(_T)),
+    "ratio_diff_se": lambda: ratio_diff_se(_RC, _RT),
+    "se_from_ci": lambda: se_from_ci((-0.01, 0.03), 0.05),
+    "normal_ci": lambda: normal_ci(0.01, 0.004, 0.05),
+    "guardrail_check": lambda: guardrail_check(0.02, (0.01, 0.03), "increase", 0.01),
+    "decide": lambda: decide(
+        PrimaryOutcome(True, True), {"g": "pass"}, "pass", "pass", "pass", False
+    ),
+    "overall_verdict": lambda: overall_verdict([("b", "ship"), ("c", "tradeoff")]),
+    "cohort_effects_proportions": lambda: cohort_effects_proportions(
+        [(0, 10, 100, 15, 100), (1, 12, 100, 14, 100)]
+    ),
+    "cohort_effects_means": lambda: cohort_effects_means(
+        [(0, SampleStats(20, 1.0, 1.0), SampleStats(20, 1.3, 1.2))]
     ),
 }
 

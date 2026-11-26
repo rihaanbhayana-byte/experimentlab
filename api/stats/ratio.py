@@ -97,6 +97,11 @@ class RatioTestResult(Serializable):
     alpha: float
 
 
+def ratio_diff_se(control: RatioStats, treatment: RatioStats) -> float:
+    """Delta-method standard error of ratio_t - ratio_c."""
+    return math.sqrt(ratio_variance(control) + ratio_variance(treatment))
+
+
 def ratio_diff_test(
     control: RatioStats, treatment: RatioStats, alpha: float = 0.05
 ) -> RatioTestResult:

@@ -48,6 +48,68 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False, frozen=True)
 
 
+# Event fields a metric can read (see analytics.FIELDS). "count" counts events.
+EventFieldName = Literal["count", "value", "latency_ms", "cost_usd", "quality_score"]
+Dimension = Literal["behavior", "quality", "latency", "cost"]
+
+_FIELD_DIMENSION: dict[str, Dimension] = {
+    "latency_ms": "latency",
+    "cost_usd": "cost",
+    "quality_score": "quality",
+}
+
+
+class EventField(StrictModel):
+    event: MetricKey  # event name, e.g. "ai_response"
+    field: EventFieldName = "count"
+
+
+class MetricSource(StrictModel):
+    """Which events feed a metric (D-024). Per-unit totals of `field` over events named
+    `event`; ratio metrics divide by the per-unit total of `denominator`."""
+
+    event: MetricKey
+    field: EventFieldName = "count"
+    denominator: EventField | None = Field(default=None, exclude_if=lambda v: v is None)
+
+    @property
+    def dimension(self) -> Dimension:
+        return _FIELD_DIMENSION.get(self.field, "behavior")
+
+
+def _check_source(metric_type: str, source: MetricSource | None) -> None:
+    if source is None:
+        return
+    if metric_type == "ratio":
+        if source.denominator is None:
+            raise ValueError("a ratio metric source needs a denominator")
+        return
+    if source.denominator is not None:
+        raise ValueError("only ratio metric sources take a denominator")
+    if metric_type == "proportion" and source.field != "count":
+        raise ValueError("a proportion metric source counts events; omit field or use 'count'")
+    if metric_type == "quantile" and source.field in ("count", "value"):
+        raise ValueError("a quantile metric source needs a per-request field such as latency_ms")
+
+
+def resolve_source(key: str, metric_type: str, source: MetricSource | None) -> MetricSource | None:
+    """The declared source, or the default: proportion -> any `key` event, mean -> sum of
+    `value` on `key` events. Ratio and quantile metrics have no default."""
+    if source is not None:
+        return source
+    if metric_type == "proportion":
+        return MetricSource(event=key)
+    if metric_type == "mean":
+        return MetricSource(event=key, field="value")
+    return None
+
+
+# Only written to the canonical form when set, so documents without sources hash exactly
+# as they did before D-024.
+def _source_field() -> Any:
+    return Field(default=None, exclude_if=lambda v: v is None)
+
+
 def _check_quantile(metric_type: str, quantile: float | None) -> None:
     if metric_type == "quantile":
         if quantile is None or not 0.0 < quantile < 1.0:
@@ -63,10 +125,12 @@ class Metric(StrictModel):
     baseline: float | None = None  # proportion metrics: baseline rate, for sample size
     sigma: float | None = None  # mean metrics: standard deviation, for sample size
     quantile: float | None = None  # quantile metrics, e.g. 0.95 for p95
+    source: MetricSource | None = _source_field()
 
     @model_validator(mode="after")
     def _check(self) -> Metric:
         _check_quantile(self.type, self.quantile)
+        _check_source(self.type, self.source)
         if self.baseline is not None:
             if self.type != "proportion":
                 raise ValueError("baseline is only allowed for proportion metrics")
@@ -86,10 +150,12 @@ class Guardrail(StrictModel):
     worse_direction: Direction  # which direction counts as harm
     max_degradation: float = Field(gt=0)  # absolute change in the worse direction
     quantile: float | None = None
+    source: MetricSource | None = _source_field()
 
     @model_validator(mode="after")
     def _check(self) -> Guardrail:
         _check_quantile(self.type, self.quantile)
+        _check_source(self.type, self.source)
         return self
 
 
@@ -113,26 +179,27 @@ class PreRegistration(StrictModel):
         keys = [self.primary_metric.key] + [m.key for m in self.secondary_metrics]
         if len(set(keys)) != len(keys):
             raise ValueError("metric keys must be unique")
-        m = self.primary_metric
-        if self.mde == 0.0:
-            raise ValueError("mde must be non-zero")
-        if (self.mde > 0) != (m.direction == "increase"):
-            raise ValueError("mde sign must match the primary metric's expected direction")
-        if m.type == "proportion":
-            if m.baseline is None:
-                raise ValueError("a proportion primary metric needs a baseline")
-            if not 0.0 < m.baseline + self.mde < 1.0:
-                raise ValueError("baseline + mde must be in (0, 1)")
-        if m.type == "mean" and m.sigma is None:
-            raise ValueError("a mean primary metric needs sigma")
-        if m.type in ("ratio", "quantile"):
-            if self.planned_total_units is None:
-                raise ValueError("ratio and quantile primary metrics need planned_total_units")
-        elif self.planned_total_units is not None:
-            raise ValueError(
-                "planned_total_units is computed for proportion and mean metrics; omit it"
-            )
+        _check_primary(self.primary_metric, self.mde, self.planned_total_units)
         return self
+
+
+def _check_primary(m: Metric, mde: float, planned_total_units: int | None) -> None:
+    if mde == 0.0:
+        raise ValueError("mde must be non-zero")
+    if (mde > 0) != (m.direction == "increase"):
+        raise ValueError("mde sign must match the primary metric's expected direction")
+    if m.type == "proportion":
+        if m.baseline is None:
+            raise ValueError("a proportion primary metric needs a baseline")
+        if not 0.0 < m.baseline + mde < 1.0:
+            raise ValueError("baseline + mde must be in (0, 1)")
+    if m.type == "mean" and m.sigma is None:
+        raise ValueError("a mean primary metric needs sigma")
+    if m.type in ("ratio", "quantile"):
+        if planned_total_units is None:
+            raise ValueError("ratio and quantile primary metrics need planned_total_units")
+    elif planned_total_units is not None:
+        raise ValueError("planned_total_units is computed for proportion and mean metrics; omit it")
 
 
 class VariantIn(StrictModel):
@@ -154,6 +221,36 @@ class ExperimentCreate(StrictModel):
         except AssignmentError as e:
             raise ValueError(str(e)) from None
         return self
+
+
+class PlanRequest(StrictModel):
+    """Designer input: just what the sample-size calculation needs, plus expected traffic."""
+
+    variants: list[VariantIn]
+    primary_metric: Metric
+    mde: float
+    alpha: float = Field(default=0.05, gt=0, lt=0.5)
+    power: float = Field(default=0.8, gt=0.5, lt=1)
+    planned_total_units: StrictInt | None = Field(default=None, ge=2, le=1_000_000_000)
+    daily_units: StrictInt | None = Field(default=None, ge=1, le=1_000_000_000)
+
+    @model_validator(mode="after")
+    def _check(self) -> PlanRequest:
+        try:
+            validate_variants([v.model_dump() for v in self.variants])
+        except AssignmentError as e:
+            raise ValueError(str(e)) from None
+        _check_primary(self.primary_metric, self.mde, self.planned_total_units)
+        return self
+
+
+class OfflineEvalCreate(StrictModel):
+    variant: str
+    metric_key: MetricKey
+    eval_name: _text(200)  # type: ignore[valid-type]
+    offline_delta: float
+    offline_se: float = Field(ge=0)
+    same_scale: bool
 
 
 class AmendmentCreate(StrictModel):
@@ -202,6 +299,48 @@ class ExperimentOut(BaseModel):
     stopped_at: datetime | None
     variants: list[VariantOut]
     preregistration: PreRegistrationOut
+
+
+class PlanOut(BaseModel):
+    method: Literal["computed", "provided"]
+    total_units: int
+    per_variant: dict[str, int]
+    control_variant: str
+    daily_units: int | None
+    estimated_days: int | None
+
+
+class OfflineEvalOut(BaseModel):
+    variant: str
+    metric_key: str
+    eval_name: str
+    offline_delta: float
+    offline_se: float
+    same_scale: bool
+    created_at: datetime
+
+
+class PrimaryMetricSummary(BaseModel):
+    key: str
+    type: MetricType
+    direction: Direction
+
+
+class ExperimentSummary(BaseModel):
+    key: str
+    name: str
+    is_simulated: bool
+    created_at: datetime
+    status: ExperimentStatus
+    primary_metric: PrimaryMetricSummary
+    amended: bool
+    n_units: int | None
+    planned_units: int | None
+    progress: float | None
+    days_running: float | None
+    verdict: str
+    verdict_variant: str | None
+    headline: str
 
 
 class ConfigOut(BaseModel):
