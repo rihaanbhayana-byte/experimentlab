@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "ExperimentLab API and deterministic stats engine"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "duckdb>=2.0.1",
     "fastapi>=0.165.0",
     "numpy>=2.5.5",
     "psycopg-pool>=3.3.3",
@@ -32,10 +33,11 @@ markers = [
     "simulation: Monte Carlo calibration tests (seeded, deterministic, slower)",
     "slow: long-running calibration (excluded by default; run with -m slow)",
     "db: needs Docker; runs against a throwaway postgres:17 container",
+    "e2e: full local stack (Docker Postgres + uvicorn + wrangler dev + Node SDK)",
 ]
 
 [tool.coverage.run]
-source = ["stats", "assignment", "app"]
+source = ["stats", "assignment", "app", "analytics"]
 branch = true
 
 [tool.coverage.report]

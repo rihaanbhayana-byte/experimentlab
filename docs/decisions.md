@@ -159,3 +159,64 @@ Record of significant technical and product decisions. Add new entries at the bo
 - **Decision:** `sdk/src/sha256.ts` wraps `sha256` from `@noble/hashes/sha2.js` (and `bytesToHex`). The package is pinned to an exact version (2.4.0). It has zero dependencies of its own and is synchronous, so assignment stays synchronous before first render.
 - **Alternatives considered:** Keeping the hand-written implementation (no dependency, but unaudited custom crypto to maintain). Web Crypto `subtle.digest` (async only, so assignment couldn't be synchronous). Node's `crypto` (not available in browsers).
 - **Consequences:** No change to any bucket or assignment. Every test is kept and now checks noble through the wrapper: the NIST vectors, `node:crypto` at every length from 0 to 300 bytes plus large inputs, and all shared assignment vectors (414 SDK tests pass). Dependency upgrades must be deliberate because of the exact pin, and the parity tests guard any upgrade.
+
+## D-016: Experiment lifecycle as an append-only log
+- **Date:** 2026-11-26
+- **Phase:** 3 (event pipeline)
+- **Status:** accepted
+- **Context:** D-014 puts start/stop in Phase 3, and ingest must accept events only for running experiments. Experiment rows are immutable (D-010), so their state can't be a column that gets updated.
+- **Decision:** An `experiment_lifecycle` table records at most one `started` and one `stopped` per experiment, timestamped with the server clock. A trigger allows `started` only after the pre-registration is locked, and `stopped` only after `started`. Rows can't be updated, deleted or truncated. `experimentlab_status()` derives the status: draft, locked, running or stopped. The API adds `POST /experiments/{key}/start` and `/stop` (admin only) and reports `status`, `started_at` and `stopped_at`. **Stopping is final**: there's no restart; Phase 5 adds conclude.
+- **Alternatives considered:** A mutable status column (contradicts D-010 and loses history). Allowing restarts (makes the analysis window ambiguous and invites peeking-by-pausing).
+- **Consequences:** `/config` stays available after stop, so assignment remains stable for already-assigned visitors. The SDK may keep sending events, and ingest rejects them as `experiment_not_running`.
+
+## D-017: Event integrity enforced in Postgres, including a SQL copy of the assignment algorithm
+- **Date:** 2026-11-26
+- **Phase:** 3
+- **Status:** accepted
+- **Context:** Raw events feed every result. As with pre-registrations (D-010), the guarantees shouldn't depend on the Worker alone being correct.
+- **Decision:** `events.event_id` (UUID) is the primary key and inserts use `ON CONFLICT DO NOTHING`, so re-sent events are stored once. A row trigger rejects events unless the experiment is running, rejects exposures whose variant differs from `experimentlab_assign()`, and overwrites `received_at` with `now()`. Check constraints enforce the event shape, reject NaN and Infinity, and require cost and latency ≥ 0. Events can't be updated; delete is allowed for future privacy requests. `experimentlab_bucket` and `experimentlab_assign` make SQL the **third implementation** of `docs/assignment.md`, tested on the shared vectors.
+- **Alternatives considered:** Worker-only checks (bypassable by a bug or a direct insert). Storing the client-sent variant without verification (lets a buggy or malicious client corrupt arm assignment).
+- **Consequences:** The vector test caught a real bug in the first SQL version. Postgres gives `<<` and `|` the same precedence, so the shifts were mis-grouped until parenthesized. Row triggers run before conflict checks, so a duplicate re-sent after stop is reported as `experiment_not_running`, not as a duplicate.
+
+## D-018: SDK event delivery model
+- **Date:** 2026-11-26
+- **Phase:** 3
+- **Status:** accepted
+- **Context:** The SDK must log exposures only when the variant is actually shown, deliver events reliably from browsers, and never double-count.
+- **Decision:**
+  - The wire format and its validation live in `sdk/src/events.ts`, which the Worker imports, so there's one definition.
+  - The visitor id is a random UUID v4 in `localStorage`, falling back to memory; no cookies.
+  - Exposure is explicit (`expose()`) or visibility-based (`exposeOnVisible()`, IntersectionObserver); reading the variant never logs.
+  - Batches of 20 or every 5 s. Retries with exponential backoff and jitter on network errors, 429 and 5xx, reusing event ids; no retry on other 4xx.
+  - On page hide, `sendBeacon` sends everything pending, including a mid-retry batch, since duplicates are harmless.
+  - Requests use `text/plain` so cross-origin sends need no preflight. Clock, timers, transport, storage and randomness are injectable for tests.
+  - Details: `docs/events.md`.
+- **Alternatives considered:** Auto-exposing on variant read (counts visitors who never saw the change and dilutes the effect). Cookies for the visitor id (send data on every request and need consent banners in more jurisdictions). Persisting the unsent queue in storage (adds complexity; the beacon covers the common case).
+- **Consequences:** Events that never get delivered before a tab closes are lost (documented). 472 SDK tests, 100% line coverage.
+
+## D-019: Ingest Worker: pg over TCP, one connection per request, no status cache
+- **Date:** 2026-11-26
+- **Phase:** 3
+- **Status:** accepted for local development; the production connection path is decided in Phase 6
+- **Context:** The Worker must check experiment status and insert batches into Postgres, and must stay on the Workers free tier.
+- **Decision:** `pg` (node-postgres) runs under `nodejs_compat` and connects over Workers TCP sockets. Each request opens one connection, makes one query to load the experiments in the batch and one batched `unnest` insert, then closes the connection via `waitUntil`. Status isn't cached, so a stop takes effect immediately. A coarse User-Agent bot filter applies. CORS uses an explicit `ALLOWED_ORIGINS` list, empty by default (dashboard origin in Phase 4, landing page in Phase 6, per D-014). Limits are 100 events and 256 KB per batch. Locally it runs under `wrangler dev`, with no account and no deploy.
+- **Alternatives considered:** Neon's serverless HTTP driver (Neon-only, and harder to test against Docker Postgres). Posting to the FastAPI app instead (adds a hop and a second always-on service). Caching status per isolate (a stop would take up to the TTL to apply). Cloudflare Queues for buffering (not needed at this volume).
+- **Consequences:** A new connection per request is fine locally (18k events in about 10 s in the e2e test). For production, Phase 6 should use Neon's pooled endpoint or Hyperdrive, after confirming the free-tier terms, and log that decision.
+
+## D-020: DuckDB attaches Postgres read-only for per-user aggregation
+- **Date:** 2026-11-26
+- **Phase:** 3
+- **Status:** accepted; resolves the spec's open question on how DuckDB reads from Neon
+- **Context:** The stats engine takes sufficient statistics (D-001), and ratio metrics need per-user totals (D-004).
+- **Decision:** `api/analytics` runs DuckDB's `postgres` extension and `ATTACH`es the database `READ_ONLY`, exposing the tables as plain views. The same SQL runs against in-memory tables in unit tests. Each query reduces events to one row per exposed unit (counting from first exposure, with zeros for units without events), then to per-variant `SampleStats` and `RatioStats`, or per-request values grouped by unit for quantiles. Details: `docs/events.md`.
+- **Alternatives considered:** Periodic Parquet export (needs storage; R2 is excluded). Aggregating in Postgres SQL directly (works, but the spec chose DuckDB for analytics, and DuckDB keeps heavy scans off the transactional database's code paths). Pulling raw events into Python (violates D-001).
+- **Consequences:** The `postgres` extension is downloaded once on first use and cached locally. Aggregates were checked against numpy on synthetic data, and against exact simulation ground truth end to end.
+
+## D-021: End-to-end test runs the real stack locally and is deterministic
+- **Date:** 2026-11-26
+- **Phase:** 3
+- **Status:** accepted
+- **Context:** The Phase 3 exit criterion is an end-to-end test with a known injected lift that the engine must detect. A flaky statistical test would be worse than none.
+- **Decision:** `api/tests/test_e2e_pipeline.py` (marker `e2e`) starts Docker Postgres, uvicorn and `wrangler dev` as real processes. `e2e/simulate_users.mjs` runs 4,000 seeded visitors through the built SDK. Faults are injected (unexposed visitors, duplicate sends, lost responses), along with effects: signup +0.04, cost +25%, quality +0.06, latency about +80 ms. The test creates the experiment in-process with a fixed, test-only salt, so assignment and every result are identical on every run. Start and stop go through the HTTP API.
+- **Alternatives considered:** A random salt via the API (assignment changes per run, so "p < 0.01" would fail roughly 1 run in 8). A salt parameter on the public API (a test-only backdoor in production code).
+- **Consequences:** The stored event count matches the simulation's ground truth exactly, aggregates match to 1e-9, and all injected effects are detected inside their confidence intervals. Run time is about 15 s.

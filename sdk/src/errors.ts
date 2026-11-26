@@ -7,6 +7,10 @@ export type ErrorCode =
   | "invalid_unit_id"
   | "invalid_variants"
   | "invalid_config"
+  | "invalid_event"
+  | "delivery_failed"
+  | "events_rejected"
+  | "queue_overflow"
   | "not_found"
   | "not_locked"
   | "fetch_failed";

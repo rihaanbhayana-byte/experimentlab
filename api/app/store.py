@@ -80,7 +80,12 @@ def _load(
 ) -> dict[str, Any]:
     cur.execute(
         "select e.id, e.key, e.name, e.salt, e.is_simulated, e.created_at,"
-        " p.draft, p.locked_at, p.canonical, p.sha256"
+        " p.draft, p.locked_at, p.canonical, p.sha256,"
+        " experimentlab_status(e.id) as status,"
+        " (select at from experiment_lifecycle l"
+        "   where l.experiment_id = e.id and l.event = 'started') as started_at,"
+        " (select at from experiment_lifecycle l"
+        "   where l.experiment_id = e.id and l.event = 'stopped') as stopped_at"
         " from experiments e join preregistrations p on p.experiment_id = e.id"
         " where e.key = %s" + (" for update of p" if for_update else ""),
         (key,),
@@ -147,9 +152,41 @@ def get_experiment(conn: Connection, key: str) -> ExperimentOut:
         name=row["name"],
         is_simulated=row["is_simulated"],
         created_at=row["created_at"],
+        status=row["status"],
+        started_at=row["started_at"],
+        stopped_at=row["stopped_at"],
         variants=[VariantOut(key=v.key, weight=v.weight) for v in row["variants"]],
         preregistration=prereg,
     )
+
+
+_TRANSITIONS = {
+    "started": ("locked", "only a locked, not-yet-started experiment can start"),
+    "stopped": ("running", "only a running experiment can stop"),
+}
+
+
+def _transition(conn: Connection, key: str, event: str) -> ExperimentOut:
+    required, message = _TRANSITIONS[event]
+    with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+        row = _load(cur, key, for_update=True)  # row lock serializes concurrent transitions
+        if row["status"] != required:
+            raise ConflictError(f"{message} (status: {row['status']})")
+        cur.execute(
+            "insert into experiment_lifecycle (experiment_id, event) values (%s, %s)",
+            (row["id"], event),
+        )
+    return get_experiment(conn, key)
+
+
+def start(conn: Connection, key: str) -> ExperimentOut:
+    """Start collecting events. Requires a locked pre-registration; happens once."""
+    return _transition(conn, key, "started")
+
+
+def stop(conn: Connection, key: str) -> ExperimentOut:
+    """Stop collecting events. Final: a stopped experiment cannot restart (D-016)."""
+    return _transition(conn, key, "stopped")
 
 
 def update_draft(conn: Connection, key: str, prereg: PreRegistration) -> ExperimentOut:

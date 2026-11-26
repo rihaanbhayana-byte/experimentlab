@@ -316,3 +316,47 @@ def test_integrity_failure_is_reported(client: TestClient, database_url: str) ->
         finally:
             c.execute("alter table preregistrations enable trigger preregistrations_guard_update")
     assert client.get(f"/experiments/{key}").json()["preregistration"]["integrity"] == "failed"
+
+
+# --- lifecycle (phase 3) ---------------------------------------------------------------
+
+
+def test_lifecycle_start_and_stop(client: TestClient) -> None:
+    key = _create(client)["key"]
+    body = client.get(f"/experiments/{key}").json()
+    assert (body["status"], body["started_at"], body["stopped_at"]) == ("draft", None, None)
+
+    r = client.post(f"/experiments/{key}/start", headers=AUTH)
+    assert r.status_code == 409
+    assert "status: draft" in r.json()["detail"]
+    r = client.post(f"/experiments/{key}/stop", headers=AUTH)
+    assert r.status_code == 409
+
+    assert _lock(client, key)["status"] == "locked"
+    r = client.post(f"/experiments/{key}/start", headers=AUTH)
+    assert r.status_code == 200
+    running = r.json()
+    assert running["status"] == "running"
+    assert running["started_at"] is not None and running["stopped_at"] is None
+    assert client.post(f"/experiments/{key}/start", headers=AUTH).status_code == 409
+
+    r = client.post(f"/experiments/{key}/stop", headers=AUTH)
+    assert r.status_code == 200
+    stopped = r.json()
+    assert stopped["status"] == "stopped"
+    assert stopped["stopped_at"] >= stopped["started_at"]
+    # Stopping is final: no restart, no second stop.
+    assert client.post(f"/experiments/{key}/start", headers=AUTH).status_code == 409
+    assert client.post(f"/experiments/{key}/stop", headers=AUTH).status_code == 409
+    # Config stays available (assignment is stable), and amendments are still allowed.
+    assert client.get(f"/experiments/{key}/config").status_code == 200
+
+
+def test_lifecycle_requires_admin_and_existing_experiment(client: TestClient) -> None:
+    key = _create(client)["key"]
+    _lock(client, key)
+    assert client.post(f"/experiments/{key}/start").status_code == 401
+    assert client.post(f"/experiments/{key}/stop").status_code == 401
+    missing = factories.new_key()
+    assert client.post(f"/experiments/{missing}/start", headers=AUTH).status_code == 404
+    assert client.get(f"/experiments/{key}").json()["status"] == "locked"

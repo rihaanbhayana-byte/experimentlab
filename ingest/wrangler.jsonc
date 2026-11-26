@@ -1,0 +1,16 @@
+{
+  // Local development only for now: `npm run dev` runs this Worker in workerd on your
+  // machine. Nothing here deploys or needs a Cloudflare account (deploy is Phase 6).
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "experimentlab-ingest",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // pg (node-postgres) needs Node compatibility; it connects over Workers TCP sockets.
+  "compatibility_flags": ["nodejs_compat"],
+  "vars": {
+    // Comma-separated browser origins allowed to send events (CORS). Empty = none.
+    "ALLOWED_ORIGINS": ""
+  }
+  // DATABASE_URL is a secret: put it in .dev.vars locally (gitignored), or pass
+  // --var DATABASE_URL:... to `wrangler dev`. Never put it in this file.
+}

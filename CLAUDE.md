@@ -32,12 +32,14 @@ Full product spec and build plan: `docs/spec.md`. Architecture and tooling decis
 /api        FastAPI app
   /api/app        FastAPI app, DB access, pre-registration hashing
   /api/assignment deterministic variant assignment (pure, mirrors /sdk)
+  /api/analytics  DuckDB per-user aggregation feeding the stats engine
   /api/migrations SQL migrations (immutability triggers live here)
   /api/stats      deterministic stats engine (pure functions, no I/O)
   /api/analyst    LLM analyst: prompts, tool definitions, provider clients
   /api/tests      Pytest suite
-/ingest     Cloudflare Worker for event collection
+/ingest     Cloudflare Worker for event collection (imports event schema + assignment from /sdk)
 /sdk        TS SDK: deterministic assignment + event tracking
+/e2e        end-to-end user simulation driven by api/tests/test_e2e_pipeline.py
 /docs       spec.md, decisions.md, calibration.md, assignment.md
 /testdata   shared cross-language test vectors (generated, never hand-edited)
 ```
@@ -119,9 +121,30 @@ npm test               # vitest, including the shared assignment vectors
 npm run check          # typecheck + tests with coverage (95% threshold) + build to dist/
 ```
 
-### Web and ingest
+### Ingest Worker (`/ingest`, Cloudflare Worker, local only)
 
-Not set up yet. Add these commands when Phase 3 (`/ingest`) and Phase 4 (`/web`) set up their tooling.
+```bash
+cd ingest
+npm install            # needs sdk/ built first: cd ../sdk && npm run build
+npm test               # vitest, handler logic with a fake store
+npm run check          # typecheck + tests with coverage (95% threshold)
+cp .dev.vars.example .dev.vars   # then set DATABASE_URL (gitignored)
+npm run dev            # wrangler dev: runs the Worker locally in workerd; no account, no deploy
+```
+
+**Never run `wrangler deploy` or `wrangler login`** until Phase 6, and only when the user asks.
+
+### End-to-end (`/e2e` + `api/tests/test_e2e_pipeline.py`)
+
+```bash
+cd api && uv run pytest -m e2e -s   # Docker Postgres + uvicorn + wrangler dev + SDK; prints [Simulated] results
+```
+
+This needs Docker running and `npm install` done in `sdk/` and `ingest/`. It's part of the default `uv run pytest` run.
+
+### Web
+
+Not set up yet. Add these commands when Phase 4 (`/web`) sets up its tooling.
 
 ## Current status
 
@@ -135,4 +158,13 @@ Not set up yet. Add these commands when Phase 3 (`/ingest`) and Phase 4 (`/web`)
 
 **Never change the assignment algorithm or hand-edit the vector file.** Changing either reassigns every unit.
 
-Next: **Phase 3, event pipeline** (see `docs/spec.md`).
+**Phase 3 (event pipeline) is complete.**
+- **Worker** (`ingest/`): validates, filters bots, rejects events for experiments that aren't running and exposures whose variant doesn't match the assignment, and dedupes on `event_id`.
+- **SDK** (`sdk/`): visitor ids, `expose()`/`exposeOnVisible()`, batching, retries, `sendBeacon`.
+- **API**: experiment start and stop. Stopping is final.
+- **Postgres** (migration 002): triggers enforce event integrity, and SQL is the third assignment implementation, checked against the shared vectors.
+- **Aggregation** (`api/analytics`): DuckDB reduces events to per-user totals and sufficient statistics.
+- **End-to-end test**: detects every injected effect, deterministically.
+- **Docs**: the event contract is in `docs/events.md`; decisions are D-016 to D-021.
+
+Next: **Phase 4, UI** (see `docs/spec.md`).

@@ -123,6 +123,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def add_amendment(key: ExperimentKeyPath, body: AmendmentCreate, conn: Conn) -> ExperimentOut:
         return store.add_amendment(conn, key, body)
 
+    @app.post("/experiments/{key}/start", dependencies=[Admin])
+    def start(key: ExperimentKeyPath, conn: Conn) -> ExperimentOut:
+        return store.start(conn, key)
+
+    @app.post("/experiments/{key}/stop", dependencies=[Admin])
+    def stop(key: ExperimentKeyPath, conn: Conn) -> ExperimentOut:
+        return store.stop(conn, key)
+
     @app.get("/experiments/{key}/config")
     def get_config(key: ExperimentKeyPath, conn: Conn) -> ConfigOut:
         return store.get_config(conn, key)

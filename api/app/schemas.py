@@ -189,11 +189,17 @@ class PreRegistrationOut(BaseModel):
     amendments: list[AmendmentOut]
 
 
+ExperimentStatus = Literal["draft", "locked", "running", "stopped"]
+
+
 class ExperimentOut(BaseModel):
     key: str
     name: str
     is_simulated: bool
     created_at: datetime
+    status: ExperimentStatus
+    started_at: datetime | None
+    stopped_at: datetime | None
     variants: list[VariantOut]
     preregistration: PreRegistrationOut
 

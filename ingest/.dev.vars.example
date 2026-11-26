@@ -1,0 +1,3 @@
+# Copy to .dev.vars for `npm run dev` (wrangler dev). .dev.vars is gitignored; never commit it.
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/experimentlab
+# ALLOWED_ORIGINS=http://localhost:5173
