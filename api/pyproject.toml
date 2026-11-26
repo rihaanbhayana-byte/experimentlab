@@ -19,9 +19,12 @@ dev = [
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers"
+# Slow tests are excluded by default. Run them with `-m slow`, or everything with
+# `-m "slow or not slow"`. A later -m on the command line overrides this one.
+addopts = "-ra --strict-markers -m 'not slow'"
 markers = [
     "simulation: Monte Carlo calibration tests (seeded, deterministic, slower)",
+    "slow: long-running calibration (excluded by default; run with -m slow)",
 ]
 
 [tool.coverage.run]

@@ -91,7 +91,10 @@ uv python pin 3.12          # first-time setup: writes .python-version
 uv sync                     # create .venv and install from pyproject.toml / uv.lock
 uv add <package>            # add a runtime dependency
 uv add --dev <package>      # add a dev dependency (pytest, ruff, ...)
-uv run pytest               # run the full test suite
+uv run pytest               # default suite (excludes tests marked slow)
+uv run pytest -m "not simulation"        # fast unit tests only
+uv run pytest -m slow                    # long-running calibration only
+uv run pytest -m "slow or not slow"      # everything, including slow (run before each phase commit)
 uv run pytest tests/test_x.py -k name   # run a subset
 uv run ruff check .         # lint
 uv run ruff format .        # format
@@ -104,6 +107,6 @@ Not set up yet. Add these commands when Phase 3 (`/ingest`) and Phase 4 (`/web`)
 
 ## Current status
 
-**Phase 1 (stats engine) is complete.** `api/stats` is a deterministic, fully tested stats engine (100% branch coverage, including A/A, coverage and power calibration simulations); methods are recorded in `docs/decisions.md` D-001 to D-007. `uv run pytest -m "not simulation"` runs the fast unit tests only.
+**Phase 1 (stats engine) is complete.** `api/stats` is a deterministic, fully tested stats engine (100% branch coverage, including A/A, coverage and power calibration simulations); methods are recorded in `docs/decisions.md` D-001 to D-007, and calibration results are in `docs/calibration.md`. Update that report whenever a calibration test or its result changes.
 
 Next: **Phase 2, assignment + SDK** (see `docs/spec.md`).

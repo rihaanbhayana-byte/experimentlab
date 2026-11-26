@@ -56,6 +56,30 @@ def test_aa_proportions() -> None:
     assert_rate(float(np.mean(p < ALPHA)), *FPR_BOUNDS, "A/A proportions FPR")
 
 
+def test_aa_proportions_validity_at_several_alphas() -> None:
+    """Validity check in place of a KS uniformity test.
+
+    z-test p-values from binomial counts are discrete, so a KS test against Uniform(0, 1)
+    rejects because of the discreteness, not miscalibration. What matters for a valid
+    test is P(p <= alpha) <= alpha under H0; this checks it at three levels with a
+    3-standard-error Monte Carlo tolerance.
+    """
+    rng = np.random.default_rng(1011)
+    x_c = rng.binomial(2000, 0.10, REPS)
+    x_t = rng.binomial(2000, 0.10, REPS)
+    p = np.array(
+        [two_proportion_ztest(c, 2000, t, 2000).p_value for c, t in zip(x_c, x_t, strict=True)]
+    )
+    for alpha in (0.01, 0.05, 0.10):
+        tolerance = 3.0 * math.sqrt(alpha * (1.0 - alpha) / REPS)
+        assert_rate(
+            float(np.mean(p <= alpha)),
+            0.0,
+            alpha + tolerance,
+            f"A/A proportions P(p <= {alpha:.2f})",
+        )
+
+
 def test_aa_welch_skewed() -> None:
     rng = np.random.default_rng(1002)
     c = rng.lognormal(0.0, 1.0, size=(REPS, 500))
@@ -117,9 +141,9 @@ def test_aa_bootstrap_median() -> None:
     assert_rate(float(np.mean(p < ALPHA)), 0.02, 0.09, "A/A bootstrap median FPR")
 
 
-def test_aa_cluster_bootstrap_vs_iid_with_correlated_requests() -> None:
-    rng = np.random.default_rng(1006)
-    reps = 200
+def _cluster_vs_iid_fpr(seed: int, reps: int) -> tuple[float, float]:
+    """A/A latency medians with correlated requests: (i.i.d. FPR, user-clustered FPR)."""
+    rng = np.random.default_rng(seed)
     iid_p, clu_p = [], []
     for i in range(reps):
         vc, cc = clustered_latency(rng, 60)
@@ -130,11 +154,28 @@ def test_aa_cluster_bootstrap_vs_iid_with_correlated_requests() -> None:
                 vc, vt, 0.5, seed=i, n_resamples=200, control_clusters=cc, treatment_clusters=ct
             ).p_value
         )
-    iid_fpr = float(np.mean(np.array(iid_p) < ALPHA))
-    clu_fpr = float(np.mean(np.array(clu_p) < ALPHA))
-    report("A/A i.i.d. bootstrap FPR on clustered data", iid_fpr)
+    return float(np.mean(np.array(iid_p) < ALPHA)), float(np.mean(np.array(clu_p) < ALPHA))
+
+
+def test_aa_cluster_bootstrap_vs_iid_with_correlated_requests() -> None:
+    """Default run: 200 simulations, so the bounds are wide (+/-3 SE ~ 0.046)."""
+    iid_fpr, clu_fpr = _cluster_vs_iid_fpr(seed=1006, reps=200)
+    report("A/A i.i.d. bootstrap FPR on clustered data (200 sims)", iid_fpr)
     assert iid_fpr > 0.08, f"i.i.d. bootstrap should be anti-conservative here, got {iid_fpr:.3f}"
-    assert_rate(clu_fpr, 0.01, 0.11, "A/A cluster bootstrap FPR")
+    assert_rate(clu_fpr, 0.01, 0.11, "A/A cluster bootstrap FPR (200 sims)")
+
+
+@pytest.mark.slow
+def test_aa_cluster_bootstrap_vs_iid_2000_simulations() -> None:
+    """Slow run: 2,000 simulations tighten the upper bound to alpha + 3 SE = 0.065.
+
+    The lower bound (0.02) only guards against a broken test that never rejects; being
+    somewhat conservative is acceptable, being anti-conservative is not.
+    """
+    iid_fpr, clu_fpr = _cluster_vs_iid_fpr(seed=1016, reps=2000)
+    report("A/A i.i.d. bootstrap FPR on clustered data (2000 sims)", iid_fpr)
+    assert iid_fpr > 0.10, f"i.i.d. bootstrap should be anti-conservative here, got {iid_fpr:.3f}"
+    assert_rate(clu_fpr, 0.02, 0.065, "A/A cluster bootstrap FPR (2000 sims)")
 
 
 def test_aa_srm_false_alarm_rate() -> None:
