@@ -104,4 +104,6 @@ Not set up yet. Add these commands when Phase 3 (`/ingest`) and Phase 4 (`/web`)
 
 ## Current status
 
-Phase 0: scaffolding docs only. No app code yet. Next: **Phase 1, stats engine** (see `docs/spec.md`).
+**Phase 1 (stats engine) is complete.** `api/stats` is a deterministic, fully tested stats engine (100% branch coverage, including A/A, coverage and power calibration simulations); methods are recorded in `docs/decisions.md` D-001 to D-007. `uv run pytest -m "not simulation"` runs the fast unit tests only.
+
+Next: **Phase 2, assignment + SDK** (see `docs/spec.md`).
