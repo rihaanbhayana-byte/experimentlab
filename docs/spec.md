@@ -131,6 +131,8 @@ Pure, deterministic Python in `/api/stats` with Pytest.
 - Cloudflare Worker in `/ingest`: schema validation, bot filtering, batching, write to Neon
 - Event schema covering behavior, quality, latency and cost fields
 - DuckDB aggregation layer producing sufficient statistics for the stats engine
+- SDK: anonymous visitor ids, plus exposure and event tracking (D-014)
+- Experiment start/stop; ingest accepts events only for running experiments (D-014)
 - **Exit:** end-to-end test: simulated events → Worker → DB → aggregates → stats result matches expected; Worker unit tests pass; stays within free-tier limits under expected load.
 
 ### Phase 4: UI
@@ -139,6 +141,7 @@ Pure, deterministic Python in `/api/stats` with Pytest.
 - "Can I trust this?" panel
 - Offline-vs-online comparison view
 - Decision memo generation and export (template-filled from stats outputs; narrative sections empty until Phase 5)
+- CORS on the API for the dashboard origin only (D-014)
 - **Exit:** component/integration tests pass; UI shows only API-provided numbers; full flow works against seeded data.
 
 ### Phase 5: AI analyst
@@ -147,11 +150,13 @@ Pure, deterministic Python in `/api/stats` with Pytest.
 - Skeptic system prompt; pre-registered vs exploratory separation
 - Number-provenance validator (every number in output must appear in a tool output)
 - Analyst fills the narrative sections of the decision memo
+- Conclude an experiment, recording the decision with its memo (D-014)
 - **Exit:** tests with mocked LLM responses cover tool routing, fallback, and the provenance validator (including rejecting made-up numbers); no test depends on a live LLM call.
 
 ### Phase 6: Live demo + deploy
 - Deploy web, API and Worker on free tiers
 - Landing page with the live experiment (pre-registered and locked before launch)
 - Public read-only results page with trust panel
+- CORS on the API for the landing-page origin (D-014)
 - Privacy review: no PII, anonymous IDs only
 - **Exit:** smoke tests against the deployed stack pass; live experiment receiving real events; everything confirmed to be on free tiers; README with setup instructions.

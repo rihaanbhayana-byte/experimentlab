@@ -137,3 +137,25 @@ Record of significant technical and product decisions. Add new entries at the bo
   - **Anonymous unit ids** (Phase 6): the SDK takes a `unitId` from the caller. Generating and persisting an anonymous id (cookie or localStorage) belongs to the landing-page work.
   - **Exposure and event tracking in the SDK** (Phase 3): depends on the ingest Worker.
   - **Experiment lifecycle beyond lock** (start, stop, conclude): needed once results exist (Phases 3-4).
+
+## D-014: Phase placement of the D-013 items
+- **Date:** 2026-11-26
+- **Phase:** 2
+- **Status:** accepted (decided by the user); resolves D-013
+- **Context:** D-013 listed later-phase needs noticed during Phase 2 and asked where each belongs.
+- **Decision:**
+  - **CORS:** the dashboard origin in **Phase 4** (UI), and the landing-page origin in **Phase 6** (live demo). There is no wildcard: each origin is added explicitly in its own phase.
+  - **Anonymous visitor ids** in the SDK: **Phase 3**. This moves them earlier than D-013 suggested, because exposure and event tracking need a stable unit id.
+  - **Exposure and event tracking** in the SDK: **Phase 3**, alongside the ingest Worker.
+  - **Experiment start and stop:** **Phase 3**. Ingest only accepts events for experiments that are running.
+  - **Conclude:** **Phase 5**, together with the decision memo.
+- **Consequences:** `docs/spec.md` phase bullets are updated to match, so the "current phase only" rule (CLAUDE.md rule 6) covers these items. Accepting events only for running experiments means the lifecycle state must be readable by the Worker.
+
+## D-015: SDK uses @noble/hashes for SHA-256 (supersedes the hand-written SHA-256 in D-008)
+- **Date:** 2026-11-26
+- **Phase:** 2
+- **Status:** accepted (requested by the user); supersedes the "SDK carries its own SHA-256" part of D-008, with the rest of D-008 unchanged
+- **Context:** D-008 shipped a hand-written synchronous SHA-256 to avoid a dependency. A widely used, audited implementation is lower risk than custom crypto code, even when that code is well tested.
+- **Decision:** `sdk/src/sha256.ts` wraps `sha256` from `@noble/hashes/sha2.js` (and `bytesToHex`). The package is pinned to an exact version (2.4.0). It has zero dependencies of its own and is synchronous, so assignment stays synchronous before first render.
+- **Alternatives considered:** Keeping the hand-written implementation (no dependency, but unaudited custom crypto to maintain). Web Crypto `subtle.digest` (async only, so assignment couldn't be synchronous). Node's `crypto` (not available in browsers).
+- **Consequences:** No change to any bucket or assignment. Every test is kept and now checks noble through the wrapper: the NIST vectors, `node:crypto` at every length from 0 to 300 bytes plus large inputs, and all shared assignment vectors (414 SDK tests pass). Dependency upgrades must be deliberate because of the exact pin, and the parity tests guard any upgrade.

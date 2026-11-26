@@ -131,7 +131,7 @@ Not set up yet. Add these commands when Phase 3 (`/ingest`) and Phase 4 (`/web`)
 - **Assignment** (`api/assignment` and `sdk/`): Python and TypeScript must reproduce `testdata/assignment_vectors.json`; the spec is in `docs/assignment.md`.
 - **Postgres**: triggers in `api/migrations/` enforce pre-registration immutability.
 - **FastAPI**: `api/app`. Writes need the admin token.
-- **Decisions**: D-008 to D-012. D-013 lists later-phase needs that were noted but not built.
+- **Decisions**: D-008 to D-012 and D-015 (the SDK uses @noble/hashes). D-014 places the later-phase items from D-013; they are now in the `docs/spec.md` phase lists.
 
 **Never change the assignment algorithm or hand-edit the vector file.** Changing either reassigns every unit.
 
