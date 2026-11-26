@@ -1,0 +1,107 @@
+# CLAUDE.md
+
+Guidance for Claude Code when working in this repository.
+
+## What this is
+
+**ExperimentLab** is an experimentation platform for AI features. It measures four things together for every variant: **user behavior**, **quality**, **latency** and **cost**. It also links **offline evaluations** (eval-set scores before launch) to **online A/B results** (what real users did), so a team can see whether its offline evals predict what happens in production.
+
+Full product spec and build plan: `docs/spec.md`. Architecture and tooling decisions: `docs/decisions.md`.
+
+## Stack
+
+| Area | Tech | Location |
+|---|---|---|
+| Frontend | React + TypeScript (Vite) | `/web` |
+| API | Python 3.12 + FastAPI, managed with uv (`pyproject.toml`) | `/api` |
+| Stats engine | Python, SciPy + Statsmodels (NumPy/pandas as needed) | `/api` (own package, see layout) |
+| Primary DB | Postgres on Neon (Cloudflare D1 only if needed for the Worker) | — |
+| Analytics | DuckDB (embedded in the API) | — |
+| Event ingest | Cloudflare Worker (TypeScript) | `/ingest` |
+| AI analyst | Groq (primary), Gemini (fallback) | `/api` |
+| Client SDK | TypeScript, assignment + event tracking | `/sdk` (planned, phase 2) |
+
+**Everything must run on free tiers.** Before adding any service, dependency or hosting choice, confirm it has a usable free tier, and log the choice in `docs/decisions.md`. Never add something that needs a credit card to work.
+
+**Storage:** don't use Cloudflare R2, because it may require a payment method on file. Store data in Neon Postgres. If the Worker needs storage it can reach directly, use Cloudflare D1, and log why in `docs/decisions.md`.
+
+## Planned layout
+
+```
+/web        React + TS (Vite) dashboard UI
+/api        FastAPI app
+  /api/stats      deterministic stats engine (pure functions, no I/O)
+  /api/analyst    LLM analyst: prompts, tool definitions, provider clients
+  /api/tests      Pytest suite
+/ingest     Cloudflare Worker for event collection
+/sdk        TS SDK: deterministic assignment + event tracking
+/docs       spec.md, decisions.md
+```
+
+The layout is a plan; directories are created in the phase that needs them.
+
+## Non-negotiable rules
+
+1. **All statistics are deterministic Python with Pytest tests.**
+   - Stats live in `/api/stats` as pure functions: same input, same output. No network, DB or clock access inside them.
+   - Any randomness (bootstrap, simulation) takes an explicit seed.
+   - Every statistical function has tests, including checks against known reference values (textbook examples, or SciPy/Statsmodels computed by hand) and edge cases (zero variance, empty arms, tiny samples).
+   - Don't do statistics in TypeScript, SQL views or the LLM. The frontend only shows numbers the API returns. DuckDB/SQL may aggregate (counts, sums, sums of squares) but inference happens in Python.
+
+2. **The LLM never computes numbers. It only interprets tool outputs.**
+   - The analyst gets results through tool calls into the stats engine. It does not do arithmetic, estimate p-values or make up figures.
+   - Every number in analyst output must trace back to a tool output. Enforce this in code (a check that compares numbers in the output against tool results), not just in the prompt.
+   - If a needed number isn't available from a tool, the analyst says so. It doesn't estimate.
+
+3. **Every phase ends with passing tests and a git commit.**
+   - A phase is done only when its exit criteria in `docs/spec.md` are met, the full test suite passes, and the work is committed.
+   - Don't start the next phase with failing tests.
+
+4. **Secrets go in `.env`, which is gitignored.**
+   - Never commit keys, connection strings or tokens. Never hardcode them, and never print them in logs or test output.
+   - Keep `.env.example` up to date with variable *names* and placeholder values only.
+   - Worker secrets use `wrangler secret`, not `wrangler.toml`.
+
+5. **Simulated data is always labeled "Simulated".**
+   - Anywhere simulated or seeded data appears (UI views, charts, tables, the trust panel, decision memos, exports), it carries a clear, visible **"Simulated"** label.
+   - Never present simulated data as real-user results. Tag data as simulated where it is stored (e.g. a field on the experiment or event source), so the label can't get lost between the database and the UI or memo.
+   - The AI analyst must say when it is interpreting simulated data.
+
+6. **Only work on the current phase.**
+   - Build only what the current phase in `docs/spec.md` calls for. Don't build features from later phases, even small ones.
+   - If something from a later phase seems needed, don't build it. Note it in `docs/decisions.md` and ask the user how to proceed.
+
+## Working conventions
+
+- **Decisions:** when making a non-obvious technical choice (a library, a statistical method, a hosting provider, a schema shape), add an entry to `docs/decisions.md` with context, the decision, alternatives considered and consequences.
+- **Assignment parity:** the TS SDK and the Python backend must assign units to variants identically. Both are tested against the same shared test-vector file.
+- **Pre-registrations are immutable once locked.** Code must never update a locked pre-registration in place. Amendments are new, append-only records.
+- **Python:** 3.12 (`requires-python = ">=3.12,<3.13"`, pinned via `.python-version`). Use **uv** for the environment and all dependencies, declared in `/api/pyproject.toml`; commit `uv.lock`. Don't use pip, poetry or requirements.txt. Type hints everywhere; format/lint with `ruff`.
+- **TypeScript:** `strict` mode; no `any` without a comment explaining why.
+- **Tests first for stats:** write the test with the expected reference value before writing the implementation.
+
+## Commands
+
+### API / stats engine (`/api`, uv + Python 3.12)
+
+Run all commands from `/api`:
+
+```bash
+uv python pin 3.12          # first-time setup: writes .python-version
+uv sync                     # create .venv and install from pyproject.toml / uv.lock
+uv add <package>            # add a runtime dependency
+uv add --dev <package>      # add a dev dependency (pytest, ruff, ...)
+uv run pytest               # run the full test suite
+uv run pytest tests/test_x.py -k name   # run a subset
+uv run ruff check .         # lint
+uv run ruff format .        # format
+uv run uvicorn app.main:app --reload    # run the API locally (once it exists)
+```
+
+### Web and ingest
+
+Not set up yet. Add these commands when Phase 3 (`/ingest`) and Phase 4 (`/web`) set up their tooling.
+
+## Current status
+
+Phase 0: scaffolding docs only. No app code yet. Next: **Phase 1, stats engine** (see `docs/spec.md`).
