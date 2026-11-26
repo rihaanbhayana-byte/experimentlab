@@ -120,6 +120,8 @@ export interface ExperimentSummary {
 export interface PlanOut extends PlannedSampleSize {
   daily_units: number | null
   estimated_days: number | null
+  baseline?: number | null // proportion primaries: today's rate
+  target?: number | null // and the rate an MDE-sized change reaches
 }
 
 export interface OfflineEval {

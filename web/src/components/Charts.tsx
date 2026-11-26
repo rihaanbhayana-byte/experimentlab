@@ -87,13 +87,16 @@ export function CIMini({
   label: string
 }): ReactElement | null {
   if (estimate == null || !ci || ci[0] == null || ci[1] == null) return null
-  const W = 140
+  const W = 150
   const d = domainOf([ci[0], ci[1], estimate, limit ?? null], 0.15)
   const x = scale(d, [4, W - 4])
   return (
     <svg className="ci-mini" viewBox={`0 0 ${W} 18`} role="img" aria-label={label}>
+      {limit != null && (
+        <rect x={Math.min(x(0), x(limit))} y={4} width={Math.abs(x(limit) - x(0))} height={10} rx={2} fill="var(--surface-sunk)" />
+      )}
       <line className="zero" x1={x(0)} x2={x(0)} y1={1} y2={17} />
-      {limit != null && <line x1={x(limit)} x2={x(limit)} y1={3} y2={15} stroke="var(--bad)" strokeWidth={1.5} />}
+      {limit != null && <line x1={x(limit)} x2={x(limit)} y1={2} y2={16} stroke="var(--bad)" strokeWidth={2} />}
       <line className="ci" x1={x(ci[0])} x2={x(ci[1])} y1={9} y2={9} stroke={tone} />
       <circle className="pt" cx={x(estimate)} cy={9} r={4} fill={tone} />
     </svg>
@@ -108,6 +111,7 @@ export function IntervalPlot({
   alwaysValid,
   mde,
   format,
+  tickFormat,
   levelLabel,
 }: {
   estimate: number
@@ -115,6 +119,7 @@ export function IntervalPlot({
   alwaysValid?: [number, number] | null
   mde?: number | null
   format: (v: number) => string
+  tickFormat?: (v: number) => string
   levelLabel: string
 }): ReactElement {
   const [box, W] = useWidth(640)
@@ -125,7 +130,7 @@ export function IntervalPlot({
   const yMain = m.t + 20
   const yAv = yMain + 24
   const tip = useTip()
-  const ts = ticks(d[0], d[1], Math.max(3, Math.floor(W / 110)))
+  const ts = ticks(d[0], d[1], Math.max(3, Math.floor(W / 130)))
   return (
     <div className="chart" ref={box}>
       <svg viewBox={`0 0 ${W} ${H}`} role="img"
@@ -133,7 +138,7 @@ export function IntervalPlot({
         {ts.map((t) => (
           <g key={t}>
             <line className="grid" x1={x(t)} x2={x(t)} y1={m.t} y2={H - m.b} />
-            <text x={x(t)} y={H - 8} textAnchor="middle">{format(t)}</text>
+            <text x={x(t)} y={H - 8} textAnchor="middle">{(tickFormat ?? format)(t)}</text>
           </g>
         ))}
         <line className="axis" x1={m.l} x2={W - m.r} y1={H - m.b} y2={H - m.b} />
@@ -180,10 +185,12 @@ export function IntervalPlot({
 export function TrendChart({
   points,
   format,
+  tickFormat,
   levelLabel,
 }: {
   points: { day: number; effect: number; ci: [number, number] }[]
   format: (v: number) => string
+  tickFormat?: (v: number) => string
   levelLabel: string
 }): ReactElement {
   const [box, W] = useWidth(340)
@@ -201,7 +208,7 @@ export function TrendChart({
         {ticks(yd[0], yd[1], 4).map((t) => (
           <g key={t}>
             <line className="grid" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} />
-            <text x={m.l - 6} y={y(t) + 3.5} textAnchor="end">{format(t)}</text>
+            <text x={m.l - 6} y={y(t) + 3.5} textAnchor="end">{(tickFormat ?? format)(t)}</text>
           </g>
         ))}
         <line className="zero" x1={m.l} x2={W - m.r} y1={y(0)} y2={y(0)} />

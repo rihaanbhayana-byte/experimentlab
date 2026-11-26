@@ -36,3 +36,15 @@ describe('format (display only)', () => {
     expect(metricLabel({ key: 'signup', quantile: null })).toBe('signup')
   })
 })
+
+describe('axis ticks', () => {
+  it('uses as few decimals as each tick needs', async () => {
+    const { fmtTick } = await import('./format')
+    expect(fmtTick(prop, 0.005)).toBe('+0.5 pp')
+    expect(fmtTick(prop, 0.02)).toBe('+2 pp')
+    expect(fmtTick(prop, 0)).toBe('0 pp')
+    expect(fmtTick(lat, -40)).toBe('−40 ms')
+    expect(fmtTick(cost, 0.0003)).toBe('+$0.0003')
+    expect(fmtTick({ type: 'mean', source: null }, 1.5)).toBe('+1.5')
+  })
+})

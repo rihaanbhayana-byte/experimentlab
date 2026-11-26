@@ -2,7 +2,8 @@ import { useState, type ReactElement } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Check, Comparison, Experiment, MetricResult, Results as ResultsT } from '../api/types'
-import { CheckBadge, SimulatedBadge, SimulatedBanner, StatusPill, VERDICT_TONE, VerdictIcon } from '../components/Badges'
+import { CheckBadge, SimulatedBadge, SimulatedBanner, StatusIcon, StatusPill, VERDICT_TONE, VerdictIcon } from '../components/Badges'
+import { ErrorBox } from '../components/ErrorBox'
 import { CIMini, IntervalPlot, TrendChart } from '../components/Charts'
 import { FileIcon } from '../components/icons'
 import {
@@ -19,6 +20,7 @@ import {
   fmtProgress,
   fmtRelative,
   fmtSigned,
+  fmtTick,
   fmtValue,
   metricLabel,
   shortHash,
@@ -116,29 +118,63 @@ function checksOf(r: ResultsT, c: Comparison | undefined): Check[] {
   return [r.srm, r.peeking, c?.novelty, c?.power].filter((x): x is Check => x != null)
 }
 
+/** A few words per check, from the API's status and numbers: readable at a glance. */
+function shortTrust(check: Check, r: ResultsT): string {
+  const d = check.details as Record<string, unknown>
+  const pct = (k: string) => (typeof d[k] === 'number' ? fmtPct(d[k] as number, 0) : '')
+  switch (check.name) {
+    case 'sample_ratio_mismatch':
+      return check.status === 'pass' ? 'Traffic split as planned' : check.status === 'fail' ? 'Traffic split is broken' : 'Too early to check'
+    case 'peeking':
+      if (check.status === 'warn') return `Looked early ${fmtInt(d.n_interim_looks as number)}×`
+      return r.analysis_method === 'sequential' ? 'Sequential: safe to look' : 'No early looks'
+    case 'novelty_effect':
+      if (check.status === 'warn') return 'Effect fading over time'
+      if (check.status === 'insufficient_data') return 'Too few days to tell'
+      return d.trend === 'growing' ? 'Effect growing over time' : 'Effect stable over time'
+    case 'power':
+      if (check.status === 'insufficient_data') return 'Not enough data yet'
+      return check.status === 'pass' ? `Well powered (${pct('achieved_power')})` : `Under-powered (${pct('achieved_power')})`
+    default:
+      return check.message
+  }
+}
+
 function VerdictPanel({ r, c }: { r: ResultsT; c: Comparison | undefined }): ReactElement {
   const tone = VERDICT_TONE[r.verdict]
   return (
-    <section className={`verdict ${tone}`} aria-label="Verdict" data-verdict={r.verdict}>
-      <div className="verdict-icon"><VerdictIcon verdict={r.verdict} /></div>
-      <div>
-        <div className="verdict-label">Verdict under the pre-registered rule · {VERDICT_LABEL[r.verdict]}</div>
+    <section className={`verdict v-${tone}`} aria-label="Verdict" data-verdict={r.verdict}>
+      <div className="verdict-main">
+        <div className="verdict-top">
+          <span className={`verdict-pill v-${tone}`}>
+            <VerdictIcon verdict={r.verdict} />
+            {VERDICT_LABEL[r.verdict]}
+          </span>
+          <span className="verdict-label">under the pre-registered decision rule</span>
+        </div>
         <h2 className="verdict-headline">{r.headline}</h2>
-        {c && (
-          <ul>
+        <p className="verdict-meta">
+          {fmtInt(r.n_units)} of {fmtInt(r.planned_units)} planned users ({fmtProgress(r.progress)})
+          {' · '}{fmtDays(r.days_running)}
+          {' · '}{r.analysis_method === 'sequential' ? 'sequential' : 'fixed horizon'}
+        </p>
+        {c && r.verdict !== 'ship' && c.decision.reasons.length > 0 && (
+          <ul className="verdict-reasons">
             {c.decision.reasons.map((reason) => <li key={reason}>{reason}</li>)}
           </ul>
         )}
       </div>
-      <div className="trust-strip" aria-label="Trust summary">
-        <span className="trust-strip-title">Can I trust this?</span>
-        <div className="trust-chips">
-          {checksOf(r, c).map((check) => (
-            <a key={check.name} href={`#check-${check.name}`}>
-              <CheckBadge status={check.status} label={CHECK_TITLE[check.name] ?? check.name} />
-            </a>
-          ))}
-        </div>
+      <div className="trust-grid" aria-label="Can I trust this? (summary)">
+        <div className="trust-grid-title">Can I trust this?</div>
+        {checksOf(r, c).map((check) => (
+          <a key={check.name} href={`#check-${check.name}`} className={`trust-cell s-${check.status}`} data-trust={check.name} data-status={check.status}>
+            <span className="trust-icon"><StatusIcon status={check.status} /></span>
+            <span>
+              <span className="trust-name">{CHECK_TITLE[check.name] ?? check.name}</span>
+              <span className="trust-short">{shortTrust(check, r)}</span>
+            </span>
+          </a>
+        ))}
       </div>
     </section>
   )
@@ -201,6 +237,7 @@ function PrimaryCard({ r, c, exp }: { r: ResultsT; c: Comparison; exp: Experimen
           alwaysValid={av && av.ci[0] != null && av.ci[1] != null ? [av.ci[0], av.ci[1]] : null}
           mde={doc.mde}
           format={(v) => fmtDiff(p, v)}
+          tickFormat={(v) => fmtTick(p, v)}
           levelLabel={level}
         />
         <p className="chart-caption">
@@ -270,7 +307,7 @@ function GuardrailsTable({ c, r }: { c: Comparison; r: ResultsT }): ReactElement
         </table>
       </div>
       <p className="chart-caption" style={{ padding: '0 16px 12px' }}>
-        "Worst case" is the end of the interval in the harmful direction; the red tick in each interval is the allowed limit.
+        "Worst case" is the end of the interval in the harmful direction. The shaded band runs from no change to the allowed limit (red tick); a pass means the whole interval stays inside it.
       </p>
     </section>
   )
@@ -459,7 +496,7 @@ export function Results(): ReactElement {
   if (error || !data) {
     return (
       <div className="stack">
-        <div className="error-box">{error?.message ?? 'Not found'}</div>
+        <ErrorBox error={error ?? new Error('Not found')} />
         <Link to={`/experiments/${key}`}>Open the pre-registration</Link>
       </div>
     )
@@ -478,7 +515,6 @@ export function Results(): ReactElement {
             <StatusPill status={r.status} />
             {r.is_simulated && <SimulatedBadge />}
             {r.amended && <span className="badge outline">Amended after locking</span>}
-            <span>Results · {exp.preregistration.document.primary_metric.key} is the primary metric</span>
           </div>
         </div>
         <div className="row">
@@ -504,15 +540,16 @@ export function Results(): ReactElement {
             view was logged as a look for the peeking check.
           </div>
         )}
-        <Tiles r={r} exp={exp} />
+        {c && <PrimaryCard r={r} c={c} exp={exp} />}
+        {c && <GuardrailsTable r={r} c={c} />}
+        <h2 className="section-title">Details</h2>
         <div className="grid-results">
           <div className="stack">
-            {c && <PrimaryCard r={r} c={c} exp={exp} />}
-            {c && <GuardrailsTable r={r} c={c} />}
             {c && <Scorecard r={r} c={c} />}
             {c && <OfflineOnlineCard c={c} />}
+            <Tiles r={r} exp={exp} />
           </div>
-          <aside className="card sticky" aria-label="Can I trust this?">
+          <aside className="card" aria-label="Can I trust this?">
             <div className="card-head">
               <h2>Can I trust this?</h2>
               {r.is_simulated && <SimulatedBadge />}
@@ -524,6 +561,7 @@ export function Results(): ReactElement {
                     <TrendChart
                       points={c.daily_effects}
                       format={(v) => fmtDiff(c.primary, v)}
+                      tickFormat={(v) => fmtTick(c.primary, v)}
                       levelLabel={level}
                     />
                   </div>

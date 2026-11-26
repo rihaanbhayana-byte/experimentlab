@@ -493,22 +493,49 @@ def _offline_online(
     return out
 
 
-_HEADLINES: dict[str, str] = {
-    "ship": "Ship {variant}",
-    "tradeoff": "Tradeoff: {variant} wins on the primary metric but breaches a guardrail",
-    "inconclusive": "Inconclusive",
-    "dont_ship": "Don't ship",
-    "keep_running": "Keep running",
-    "invalid": "Invalid: sample ratio mismatch",
+# Display names for verdicts (D-030). The verdict codes themselves are unchanged.
+VERDICT_LABELS: dict[str, str] = {
+    "ship": "Launch",
+    "tradeoff": "Iterate",
+    "inconclusive": "Iterate",
+    "dont_ship": "Kill",
+    "keep_running": "Keep collecting",
+    "invalid": "Invalid",
     "not_started": "Not started",
 }
 
 
-def headline(verdict: str, variant: str | None, progress: float | None) -> str:
-    text = _HEADLINES[verdict].format(variant=variant or "the treatment")
-    if verdict == "keep_running" and progress is not None:
-        text += f" ({progress:.0%} of planned sample)"
-    return text
+def headline(
+    verdict: str, variant: str | None, progress: float | None, primary_significant: bool | None
+) -> str:
+    """One plain sentence explaining the verdict, for the banner and the list."""
+    text = _headline(verdict, variant, progress, primary_significant)
+    return text[:1].upper() + text[1:]
+
+
+def _headline(
+    verdict: str, variant: str | None, progress: float | None, primary_significant: bool | None
+) -> str:
+    v = variant or "the treatment"
+    if verdict == "ship":
+        return f"Launch {v}: it won on the primary metric and every guardrail held"
+    if verdict == "tradeoff":
+        return f"{v} wins on the primary metric but breaches a guardrail"
+    if verdict == "inconclusive":
+        if primary_significant:
+            return f"{v} improved the primary metric, but a guardrail can't be cleared yet"
+        return "No significant effect, and too little data to rule one out"
+    if verdict == "dont_ship":
+        if primary_significant:
+            return f"{v} made the primary metric worse"
+        return f"{v} had no worthwhile effect, with enough data to tell"
+    if verdict == "keep_running":
+        if progress is None:
+            return "No data yet"
+        return f"Results aren't final: {progress:.0%} of the planned sample so far"
+    if verdict == "invalid":
+        return "Traffic split is broken: fix assignment or logging before reading results"
+    return "Not started"
 
 
 def analyze(
@@ -632,6 +659,14 @@ def analyze(
         arms=[ArmOut(variant=v.key, weight=v.weight, n_units=counts[v.key]) for v in exp.variants],
         srm=srm, peeking=peeking, comparisons=comparisons,
         verdict=verdict, verdict_variant=verdict_variant,
-        headline=headline(verdict, verdict_variant, progress),
+        headline=headline(
+            verdict,
+            verdict_variant,
+            progress,
+            next(
+                (c.primary.significant for c in comparisons if c.variant == verdict_variant),
+                None,
+            ),
+        ),
         preregistration_sha256=pre.current_sha256, amended=bool(pre.amendments),
     )  # fmt: skip

@@ -49,8 +49,17 @@ describe('Results', () => {
     })
     renderAt('/experiments/ai-onboarding-tips/results')
     const verdict = await screen.findByRole('region', { name: 'Verdict' })
-    expect(within(verdict).getByRole('heading', { name: 'Ship treatment' })).toBeInTheDocument()
-    expect(within(verdict).getByText('Sample ratio mismatch: Pass')).toBeInTheDocument()
+    expect(within(verdict).getByText('Launch')).toBeInTheDocument()
+    expect(within(verdict).getByRole('heading', { name: /^Launch treatment/ })).toBeInTheDocument()
+    expect(within(verdict).getByText(/13,600 of 13,020 planned users/)).toBeInTheDocument()
+    const srm = verdict.querySelector('[data-trust="sample_ratio_mismatch"]') as HTMLElement
+    expect(srm).toHaveAttribute('data-status', 'pass')
+    expect(within(srm).getByText('Traffic split as planned')).toBeInTheDocument()
+    // Verdict and trust come before the primary metric and guardrails.
+    const order = ['Verdict', 'Primary metric', 'Guardrails', 'Scorecard'].map((name) => screen.getByRole('region', { name }))
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
     expect(screen.getByText(/This experiment uses simulated users/)).toBeInTheDocument()
 
     const c = ship.comparisons[0]!
@@ -79,9 +88,10 @@ describe('Results', () => {
     })
     renderAt('/experiments/support-model-upgrade/results')
     const verdict = await screen.findByRole('region', { name: 'Verdict' })
-    expect(within(verdict).getByText(/Under-powered/)).toBeInTheDocument()
-    expect(within(verdict).getByText('Peeking: Warn')).toBeInTheDocument()
-    expect(within(verdict).getByText('Power: Warn')).toBeInTheDocument()
+    expect(within(verdict).getByText('Iterate')).toBeInTheDocument()
+    expect(within(verdict).getByText(/^Under-powered: this can't/)).toBeInTheDocument()
+    expect(within(verdict).getByText('Looked early 2×')).toBeInTheDocument()
+    expect(within(verdict).getByText('Under-powered (35%)')).toBeInTheDocument()
     const trust = screen.getByRole('complementary', { name: 'Can I trust this?' })
     expect(within(trust).getByText(/With low power/)).toBeInTheDocument()
     expect(within(trust).getByText('35%')).toBeInTheDocument()

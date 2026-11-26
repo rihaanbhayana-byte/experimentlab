@@ -30,7 +30,14 @@ test('results: clear win leads with the verdict and a passing trust panel', asyn
   await page.getByRole('link', { name: 'AI-written onboarding tips' }).click()
   await expect(page).toHaveURL(/ai-onboarding-tips\/results$/)
   const verdict = page.getByRole('region', { name: 'Verdict' })
-  await expect(verdict.getByRole('heading', { name: 'Ship treatment' })).toBeVisible()
+  await expect(verdict.getByText('Launch', { exact: true })).toBeVisible()
+  await expect(verdict.getByRole('heading', { name: /^Launch treatment/ })).toBeVisible()
+  for (const name of ['sample_ratio_mismatch', 'peeking', 'novelty_effect', 'power']) {
+    await expect(verdict.locator(`[data-trust="${name}"]`)).toHaveAttribute('data-status', 'pass')
+  }
+  // Readable at a glance: the verdict and trust summary are in the first screenful.
+  const box = await verdict.boundingBox()
+  expect(box!.y + box!.height).toBeLessThan(900)
   await expect(page.getByText(/This experiment uses simulated users/)).toBeVisible()
   const trust = page.getByRole('complementary', { name: 'Can I trust this?' })
   for (const name of ['sample_ratio_mismatch', 'peeking', 'novelty_effect', 'power']) {
@@ -53,7 +60,7 @@ test('results: under-powered experiment explains why it is inconclusive', async 
   await page.goto('/experiments/support-model-upgrade/results')
   const verdict = page.getByRole('region', { name: 'Verdict' })
   await expect(verdict).toHaveAttribute('data-verdict', 'inconclusive')
-  await expect(verdict.getByText(/Under-powered/)).toBeVisible()
+  await expect(verdict.getByText('Under-powered (35%)')).toBeVisible()
   const trust = page.getByRole('complementary', { name: 'Can I trust this?' })
   await expect(trust.locator('[data-check="power"] [data-status="warn"]')).toBeVisible()
   await expect(trust.locator('[data-check="peeking"] [data-status="warn"]')).toBeVisible()
@@ -132,7 +139,7 @@ test('decision memo renders and downloads as Markdown', async ({ page }) => {
   const memo = page.getByRole('article', { name: 'Decision memo' })
   await expect(memo.getByRole('heading', { level: 1 })).toHaveText('Decision memo: LLM product recommendations')
   await expect(memo.getByText(/Every number in this memo comes from simulated users/)).toBeVisible()
-  await expect(memo.getByText('Verdict: Tradeoff.')).toBeVisible()
+  await expect(memo.getByText('Verdict: Iterate.')).toBeVisible()
   const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: /Download .md/ }).click()])
   expect(download.suggestedFilename()).toBe('decision-memo-ai-product-recs-SIMULATED.md')
 })

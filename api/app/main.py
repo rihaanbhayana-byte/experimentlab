@@ -26,7 +26,7 @@ from pydantic import BaseModel
 import analytics
 from app import results, store
 from app.memo import render_memo
-from app.planning import estimated_days, plan_for
+from app.planning import estimated_days, mde_target, plan_for
 from app.schemas import (
     EXPERIMENT_KEY_PATTERN,
     AmendmentCreate,
@@ -272,6 +272,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             **p.to_dict(),
             daily_units=body.daily_units,
             estimated_days=estimated_days(p.total_units, body.daily_units),
+            **mde_target(body.primary_metric, body.mde),
         )
 
     @app.get("/experiments/{key}/results")

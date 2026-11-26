@@ -71,7 +71,7 @@ def test_clear_win(client: TestClient, seeded: list[str]) -> None:
     r = _results(client, "ai-onboarding-tips")
     assert r["is_simulated"] is True
     assert r["verdict"] == "ship" and r["verdict_variant"] == "treatment"
-    assert r["headline"] == "Ship treatment"
+    assert r["headline"].startswith("Launch treatment")
     assert r["srm"]["status"] == "pass" and r["peeking"]["status"] == "pass"
     c = r["comparisons"][0]
     assert c["primary"]["significant"] is True and c["primary"]["diff"] > 0
@@ -148,7 +148,8 @@ def test_memo(client: TestClient, seeded: list[str]) -> None:
                     "## Skeptic analyst's case against shipping", "## Human decision"):  # fmt: skip
         assert section in md
     assert "Phase 5" in md
-    assert "**Verdict: Tradeoff.**" in md
+    assert "**Verdict: Iterate.**" in md
+    assert "breaches a guardrail" in md
     assert " ms |" in md  # latency values carry their unit
 
 
@@ -323,6 +324,7 @@ def test_plan_matches_stats_engine(client: TestClient) -> None:
     assert out["per_variant"] == {"control": ref.n_control, "treatment": ref.n_treatment}
     assert out["estimated_days"] == -(-ref.n_total // 500)
     assert out["method"] == "computed"
+    assert out["baseline"] == 0.10 and out["target"] == pytest.approx(0.12)
     del body["daily_units"]
     assert client.post("/plan", json=body).json()["estimated_days"] is None
 
@@ -351,6 +353,7 @@ def test_plan_provided_units(client: TestClient) -> None:
     }  # fmt: skip
     out = client.post("/plan", json=body).json()
     assert out["method"] == "provided" and out["total_units"] == 9000
+    assert out["target"] is None
     assert out["estimated_days"] == 9
 
 
@@ -533,3 +536,36 @@ def test_one_broken_experiment_does_not_hide_the_others(
     assert r.status_code == 409 and "can't be computed" in r.json()["detail"]
     keys = {row["experiment_key"] for row in client.get("/offline-online").json()["rows"]}
     assert "ai-product-recs" not in keys and "ai-onboarding-tips" in keys
+
+
+@pytest.mark.parametrize(
+    ("verdict", "progress", "significant", "expected"),
+    [
+        ("ship", 1.0, True, "Launch b: it won on the primary metric and every guardrail held"),
+        ("tradeoff", 1.0, True, "B wins on the primary metric but breaches a guardrail"),
+        (
+            "inconclusive",
+            1.0,
+            True,
+            "B improved the primary metric, but a guardrail can't be cleared yet",
+        ),
+        ("inconclusive", 0.3, False, "No significant effect, and too little data to rule one out"),
+        ("dont_ship", 1.0, True, "B made the primary metric worse"),
+        ("dont_ship", 1.0, False, "B had no worthwhile effect, with enough data to tell"),
+        ("keep_running", 0.344, None, "Results aren't final: 34% of the planned sample so far"),
+        ("keep_running", None, None, "No data yet"),
+        (
+            "invalid",
+            0.5,
+            None,
+            "Traffic split is broken: fix assignment or logging before reading results",
+        ),
+        ("not_started", None, None, "Not started"),
+    ],
+)
+def test_headlines(
+    verdict: str, progress: float | None, significant: bool | None, expected: str
+) -> None:
+    from app.results import headline
+
+    assert headline(verdict, "b", progress, significant) == expected

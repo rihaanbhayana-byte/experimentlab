@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { api, ApiError } from '../api/client'
+import { api } from '../api/client'
 import type { EventField, Experiment, MetricType, OfflineEval, PlanOut, PreRegistration } from '../api/types'
 import { SimulatedBadge, SimulatedBanner, StatusPill } from '../components/Badges'
 import { LockIcon, PlusIcon } from '../components/icons'
 import { useAdminToken } from '../components/Layout'
-import { fmtDate, fmtInt, fmtSigned } from '../format'
+import { ErrorBox } from '../components/ErrorBox'
+import { Field } from '../components/Field'
+import { fmtDate, fmtInt, fmtPct, fmtSigned } from '../format'
 import { useAsync } from '../useAsync'
 import {
   emptyGuardrail,
@@ -22,23 +24,6 @@ import {
 
 const TYPES: MetricType[] = ['proportion', 'mean', 'ratio', 'quantile']
 const FIELDS: EventField[] = ['count', 'value', 'latency_ms', 'cost_usd', 'quality_score']
-
-function errorText(e: unknown): string[] {
-  if (e instanceof ApiError) {
-    if (e.status === 401 || e.status === 503) return [`${e.message}. Set the admin token (top right) to make changes.`]
-    return e.details.length ? e.details : [e.message]
-  }
-  return [e instanceof Error ? e.message : String(e)]
-}
-
-function Errors({ errors }: { errors: string[] }): ReactElement | null {
-  if (!errors.length) return null
-  return (
-    <div className="error-box" role="alert">
-      {errors.length === 1 ? errors[0] : <ul style={{ margin: 0, paddingLeft: 18 }}>{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
-    </div>
-  )
-}
 
 // --- confirm dialog -------------------------------------------------------------------
 
@@ -88,8 +73,8 @@ function MetricFields({
   const set = (patch: Partial<FormMetric>) => onChange({ ...m, ...patch })
   return (
     <>
-      <label className="field">Key<input aria-label={`${label} key`} value={m.key} disabled={disabled} onChange={(e) => set({ key: e.target.value })} placeholder="e.g. signup" /></label>
-      <label className="field">Type
+      <Field label="Key"><input aria-label={`${label} key`} value={m.key} disabled={disabled} onChange={(e) => set({ key: e.target.value })} placeholder="e.g. signup" /></Field>
+      <Field label="Type">
         <select aria-label={`${label} type`} value={m.type} disabled={disabled}
           onChange={(e) => {
             const type = e.target.value as MetricType
@@ -97,20 +82,26 @@ function MetricFields({
           }}>
           {TYPES.map((t) => <option key={t}>{t}</option>)}
         </select>
-      </label>
-      <label className="field">Expected direction
+      </Field>
+      <Field label="Expected direction">
         <select aria-label={`${label} direction`} value={m.direction} disabled={disabled} onChange={(e) => set({ direction: e.target.value as FormMetric['direction'] })}>
           <option>increase</option><option>decrease</option>
         </select>
-      </label>
+      </Field>
       {m.type === 'proportion' && kind === 'primary' && (
-        <label className="field">Baseline rate<input aria-label={`${label} baseline`} inputMode="decimal" value={m.baseline} disabled={disabled} onChange={(e) => set({ baseline: e.target.value })} placeholder="0.10" /></label>
+        <Field label="Baseline rate" hint="today's rate, e.g. 0.10 = 10%">
+          <input aria-label={`${label} baseline`} inputMode="decimal" value={m.baseline} disabled={disabled} onChange={(e) => set({ baseline: e.target.value })} placeholder="0.10" />
+        </Field>
       )}
       {m.type === 'mean' && kind === 'primary' && (
-        <label className="field">Std. deviation<input aria-label={`${label} sigma`} inputMode="decimal" value={m.sigma} disabled={disabled} onChange={(e) => set({ sigma: e.target.value })} /></label>
+        <Field label="Std. deviation" hint="spread per user, from past data">
+          <input aria-label={`${label} sigma`} inputMode="decimal" value={m.sigma} disabled={disabled} onChange={(e) => set({ sigma: e.target.value })} />
+        </Field>
       )}
       {m.type === 'quantile' && (
-        <label className="field">Quantile<input aria-label={`${label} quantile`} inputMode="decimal" value={m.quantile} disabled={disabled} onChange={(e) => set({ quantile: e.target.value })} placeholder="0.95" /></label>
+        <Field label="Quantile" hint="0.95 = p95">
+          <input aria-label={`${label} quantile`} inputMode="decimal" value={m.quantile} disabled={disabled} onChange={(e) => set({ quantile: e.target.value })} placeholder="0.95" />
+        </Field>
       )}
       <SourceFields m={m} set={set} disabled={disabled} label={label} />
     </>
@@ -130,20 +121,20 @@ function SourceFields({
 }): ReactElement {
   return (
     <>
-      <label className="field">Event<span className="hint">which events feed it</span>
+      <Field label="Event" hint="which events feed it">
         <input aria-label={`${label} event`} value={m.event} disabled={disabled} onChange={(e) => set({ event: e.target.value })} placeholder="defaults to key" />
-      </label>
+      </Field>
       {m.type !== 'proportion' && (
-        <label className="field">Field
+        <Field label="Field">
           <select aria-label={`${label} field`} value={m.field} disabled={disabled} onChange={(e) => set({ field: e.target.value as EventField })}>
             {FIELDS.map((f) => <option key={f}>{f}</option>)}
           </select>
-        </label>
+        </Field>
       )}
       {m.type === 'ratio' && (
-        <label className="field">Per (denominator event)
+        <Field label="Per event" hint="the denominator">
           <input aria-label={`${label} denominator`} value={m.denominatorEvent} disabled={disabled} onChange={(e) => set({ denominatorEvent: e.target.value })} placeholder="ai_response" />
-        </label>
+        </Field>
       )}
     </>
   )
@@ -163,25 +154,67 @@ function GuardrailFields({
   const set = (patch: Partial<FormGuardrail>) => onChange({ ...g, ...patch })
   return (
     <>
-      <label className="field">Key<input aria-label={`${label} key`} value={g.key} disabled={disabled} onChange={(e) => set({ key: e.target.value })} placeholder="latency_p95" /></label>
-      <label className="field">Type
+      <Field label="Key"><input aria-label={`${label} key`} value={g.key} disabled={disabled} onChange={(e) => set({ key: e.target.value })} placeholder="latency_p95" /></Field>
+      <Field label="Type">
         <select aria-label={`${label} type`} value={g.type} disabled={disabled} onChange={(e) => set({ type: e.target.value as MetricType })}>
           {TYPES.map((t) => <option key={t}>{t}</option>)}
         </select>
-      </label>
-      <label className="field">Worse if it
+      </Field>
+      <Field label="Worse if it">
         <select aria-label={`${label} worse direction`} value={g.worseDirection} disabled={disabled} onChange={(e) => set({ worseDirection: e.target.value as FormGuardrail['worseDirection'] })}>
           <option>increase</option><option>decrease</option>
         </select>
-      </label>
-      <label className="field">Max degradation<input aria-label={`${label} max degradation`} inputMode="decimal" value={g.maxDegradation} disabled={disabled} onChange={(e) => set({ maxDegradation: e.target.value })} placeholder="absolute" /></label>
+      </Field>
+      <Field label="Max degradation" hint="in the metric's own units">
+        <input aria-label={`${label} max degradation`} inputMode="decimal" value={g.maxDegradation} disabled={disabled} onChange={(e) => set({ maxDegradation: e.target.value })} placeholder="e.g. 200" />
+      </Field>
       {g.type === 'quantile' && (
-        <label className="field">Quantile<input aria-label={`${label} quantile`} inputMode="decimal" value={g.quantile} disabled={disabled} onChange={(e) => set({ quantile: e.target.value })} /></label>
+        <Field label="Quantile" hint="0.95 = p95">
+          <input aria-label={`${label} quantile`} inputMode="decimal" value={g.quantile} disabled={disabled} onChange={(e) => set({ quantile: e.target.value })} />
+        </Field>
       )}
       <SourceFields m={g} set={set as (p: Partial<FormMetric>) => void} disabled={disabled} label={label} />
     </>
   )
 }
+
+// --- plain-English helpers --------------------------------------------------------------
+// They restate the form's own inputs; the one derived number (baseline → target rate)
+// comes from the API's plan.
+
+function pctOf(s: string): string | null {
+  const x = Number(s)
+  return s.trim() && Number.isFinite(x) ? fmtPct(x, x * 100 < 1 ? 1 : 0) : null
+}
+
+function mdeHint(form: StudioForm, plan: PlanOut | null): string {
+  const mde = form.mde.trim() || '–'
+  const what = form.primary.direction === 'increase' ? 'lift' : 'drop'
+  if (plan?.baseline != null && plan.target != null) {
+    return `${mde}: smallest ${what} worth detecting, ${fmtPct(plan.baseline, 0)} → ${fmtPct(plan.target, 0)}`
+  }
+  return `${mde}: smallest ${what} worth detecting, in the metric's units`
+}
+
+function alphaHint(alpha: string): string {
+  const p = pctOf(alpha)
+  return p ? `${p} chance of calling a win when there is no real effect` : 'false-positive rate'
+}
+
+function powerHint(power: string): string {
+  const p = pctOf(power)
+  return p ? `${p} chance of detecting the MDE if it's real` : 'chance of detecting a real effect'
+}
+
+const ANALYSIS_HINT = {
+  fixed_horizon: 'read results once, at the planned sample size',
+  sequential: 'valid whenever you look (mSPRT), at some cost in power',
+} as const
+
+const CORRECTION_HINT = {
+  holm: 'guards against any false positive among secondaries',
+  benjamini_hochberg: 'caps the share of false positives among secondaries; less strict',
+} as const
 
 // --- the pre-registration form --------------------------------------------------------
 
@@ -189,23 +222,30 @@ function PreRegForm({
   form,
   setForm,
   creating,
+  plan,
 }: {
   form: StudioForm
   setForm: (f: StudioForm) => void
   creating: boolean
+  plan: PlanOut | null
 }): ReactElement {
   const set = (patch: Partial<StudioForm>) => setForm({ ...form, ...patch })
   const ratioOrQuantile = form.primary.type === 'ratio' || form.primary.type === 'quantile'
   return (
     <div className="card" aria-label="Pre-registration form">
+      <section className="form-section">
+        <h3>Hypothesis</h3>
+        <textarea aria-label="Hypothesis" value={form.hypothesis} onChange={(e) => set({ hypothesis: e.target.value })}
+          placeholder="What will change, for whom, and why?" />
+      </section>
       {creating && (
         <section className="form-section">
           <h3>Experiment</h3>
           <div className="form-grid wide">
-            <label className="field">Name<input aria-label="Name" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="AI-written hero copy" /></label>
-            <label className="field">Key<span className="hint">lowercase, digits, dashes</span>
+            <Field label="Name"><input aria-label="Name" value={form.name} onChange={(e) => set({ name: e.target.value })} placeholder="AI-written hero copy" /></Field>
+            <Field label="Key" hint="lowercase letters, digits and dashes">
               <input aria-label="Experiment key" value={form.key} onChange={(e) => set({ key: e.target.value })} placeholder="hero-copy-v2" />
-            </label>
+            </Field>
           </div>
           <label className="check-row">
             <input type="checkbox" checked={form.isSimulated} onChange={(e) => set({ isSimulated: e.target.checked })} />
@@ -230,54 +270,52 @@ function PreRegForm({
         </section>
       )}
       <section className="form-section">
-        <h3>Hypothesis</h3>
-        <textarea aria-label="Hypothesis" value={form.hypothesis} onChange={(e) => set({ hypothesis: e.target.value })}
-          placeholder="What will change, for whom, and why?" />
-      </section>
-      <section className="form-section">
         <h3>Primary metric (exactly one)</h3>
         <div className="metric-row">
           <MetricFields m={form.primary} kind="primary" label="Primary" onChange={(primary) => set({ primary })} />
         </div>
-        <div className="form-grid">
-          <label className="field">MDE<span className="hint">absolute, signed</span>
+        <div className="form-grid wide">
+          <Field label="MDE" hint={mdeHint(form, plan)}>
             <input aria-label="MDE" inputMode="decimal" value={form.mde} onChange={(e) => set({ mde: e.target.value })} />
-          </label>
-          <label className="field">Alpha<input aria-label="Alpha" inputMode="decimal" value={form.alpha} onChange={(e) => set({ alpha: e.target.value })} /></label>
-          <label className="field">Power<input aria-label="Power" inputMode="decimal" value={form.power} onChange={(e) => set({ power: e.target.value })} /></label>
-          {ratioOrQuantile && (
-            <label className="field">Planned total units<span className="hint">no closed form for {form.primary.type}</span>
-              <input aria-label="Planned total units" inputMode="numeric" value={form.plannedTotalUnits} onChange={(e) => set({ plannedTotalUnits: e.target.value })} />
-            </label>
-          )}
-          <label className="field">Analysis
+          </Field>
+          <Field label="Alpha" hint={alphaHint(form.alpha)}>
+            <input aria-label="Alpha" inputMode="decimal" value={form.alpha} onChange={(e) => set({ alpha: e.target.value })} />
+          </Field>
+          <Field label="Power" hint={powerHint(form.power)}>
+            <input aria-label="Power" inputMode="decimal" value={form.power} onChange={(e) => set({ power: e.target.value })} />
+          </Field>
+          <Field label="Analysis" hint={ANALYSIS_HINT[form.analysisMethod]}>
             <select aria-label="Analysis method" value={form.analysisMethod} onChange={(e) => set({ analysisMethod: e.target.value as StudioForm['analysisMethod'] })}>
               <option value="fixed_horizon">Fixed horizon</option>
               <option value="sequential">Sequential (mSPRT)</option>
             </select>
-          </label>
+          </Field>
+          {ratioOrQuantile && (
+            <Field label="Planned total units" hint={`no closed-form sample size for ${form.primary.type} metrics`}>
+              <input aria-label="Planned total units" inputMode="numeric" value={form.plannedTotalUnits} onChange={(e) => set({ plannedTotalUnits: e.target.value })} />
+            </Field>
+          )}
         </div>
       </section>
       <section className="form-section">
         <div className="spread">
           <h3>Secondary metrics</h3>
-          <div className="row">
-            <label className="field" style={{ gridTemplateColumns: 'auto auto', alignItems: 'center' }}>
-              Correction
-              <select aria-label="Multiple comparison correction" value={form.multipleComparison} onChange={(e) => set({ multipleComparison: e.target.value as StudioForm['multipleComparison'] })}>
-                <option value="holm">Holm</option>
-                <option value="benjamini_hochberg">Benjamini–Hochberg</option>
-              </select>
-            </label>
-            <button type="button" className="btn small" onClick={() => set({ secondaries: [...form.secondaries, emptyMetric({ type: 'mean', field: 'value' })] })}><PlusIcon width={13} />Secondary</button>
-          </div>
+          <button type="button" className="btn small" onClick={() => set({ secondaries: [...form.secondaries, emptyMetric({ type: 'mean', field: 'value' })] })}><PlusIcon width={13} />Secondary</button>
+        </div>
+        <div className="form-grid wide">
+          <Field label="Correction" hint={CORRECTION_HINT[form.multipleComparison]}>
+            <select aria-label="Multiple comparison correction" value={form.multipleComparison} onChange={(e) => set({ multipleComparison: e.target.value as StudioForm['multipleComparison'] })}>
+              <option value="holm">Holm</option>
+              <option value="benjamini_hochberg">Benjamini–Hochberg</option>
+            </select>
+          </Field>
         </div>
         {form.secondaries.length === 0 && <p className="faint small">None.</p>}
         {form.secondaries.map((m, i) => (
           <div className="metric-row" key={i}>
             <MetricFields m={m} kind="secondary" label={`Secondary ${i + 1}`}
               onChange={(next) => set({ secondaries: form.secondaries.map((x, j) => (j === i ? next : x)) })} />
-            <button type="button" className="btn ghost small" onClick={() => set({ secondaries: form.secondaries.filter((_, j) => j !== i) })}>Remove</button>
+            <button type="button" className="btn ghost small remove" onClick={() => set({ secondaries: form.secondaries.filter((_, j) => j !== i) })}>Remove</button>
           </div>
         ))}
       </section>
@@ -291,14 +329,14 @@ function PreRegForm({
           <div className="metric-row" key={i}>
             <GuardrailFields g={g} label={`Guardrail ${i + 1}`}
               onChange={(next) => set({ guardrails: form.guardrails.map((x, j) => (j === i ? next : x)) })} />
-            <button type="button" className="btn ghost small" onClick={() => set({ guardrails: form.guardrails.filter((_, j) => j !== i) })}>Remove</button>
+            <button type="button" className="btn ghost small remove" onClick={() => set({ guardrails: form.guardrails.filter((_, j) => j !== i) })}>Remove</button>
           </div>
         ))}
       </section>
       <section className="form-section">
         <h3>Decision rule</h3>
         <textarea aria-label="Decision rule" value={form.decisionRule} onChange={(e) => set({ decisionRule: e.target.value })}
-          placeholder="What result means ship, don't ship, or iterate?" />
+          placeholder="What result means launch, iterate or kill?" />
       </section>
     </div>
   )
@@ -306,66 +344,80 @@ function PreRegForm({
 
 // --- Designer -------------------------------------------------------------------------
 
-function Designer({ form }: { form: StudioForm }): ReactElement {
+interface PlanState {
+  plan: PlanOut | null
+  error: unknown
+  daily: string
+  setDaily: (d: string) => void
+}
+
+/** Ask the stats engine (POST /plan) for the sample size whenever the plan inputs change. */
+function usePlan(form: StudioForm | null): PlanState {
   const [daily, setDaily] = useState('1000')
   const [plan, setPlan] = useState<PlanOut | null>(null)
-  const [errors, setErrors] = useState<string[]>([])
-  const payload = JSON.stringify({
-    variants: toVariants(form),
-    // The key doesn't affect sample size; a placeholder keeps the Designer live while it's empty.
-    primary_metric: { ...toMetric(form.primary), key: form.primary.key.trim() || 'primary' },
-    mde: Number(form.mde),
-    alpha: Number(form.alpha),
-    power: Number(form.power),
-    planned_total_units: toPreRegistration(form).planned_total_units,
-    daily_units: daily.trim() ? Number(daily) : null,
-  })
+  const [error, setError] = useState<unknown>(null)
+  const payload = form
+    ? JSON.stringify({
+        variants: toVariants(form),
+        // The key doesn't affect sample size; a placeholder keeps the Designer live while it's empty.
+        primary_metric: { ...toMetric(form.primary), key: form.primary.key.trim() || 'primary' },
+        mde: Number(form.mde),
+        alpha: Number(form.alpha),
+        power: Number(form.power),
+        planned_total_units: toPreRegistration(form).planned_total_units,
+        daily_units: daily.trim() ? Number(daily) : null,
+      })
+    : null
   useEffect(() => {
+    if (!payload) return
     let live = true
     const t = setTimeout(() => {
       api.plan(JSON.parse(payload)).then(
-        (p) => { if (live) { setPlan(p); setErrors([]) } },
-        (e: unknown) => { if (live) { setPlan(null); setErrors(errorText(e)) } },
+        (p) => { if (live) { setPlan(p); setError(null) } },
+        (e: unknown) => { if (live) { setPlan(null); setError(e) } },
       )
     }, 250)
     return () => { live = false; clearTimeout(t) }
   }, [payload])
+  return { plan, error, daily, setDaily }
+}
 
+function Designer({ state }: { state: PlanState }): ReactElement {
+  const { plan, error, daily, setDaily } = state
+  const perDay = daily.trim() ? Number(daily) : null
   return (
     <aside className="card sticky" aria-label="Designer">
       <div className="card-head">
         <h2>Designer</h2>
         <span className="sub">from the stats engine</span>
       </div>
-      <div className="card-body stack" style={{ gap: 12 }}>
-        <div>
-          <div className="tile-label">Required sample size</div>
-          <div className="designer-figure" data-testid="designer-total">{plan ? fmtInt(plan.total_units) : '–'}</div>
-          <div className="small muted">
-            {plan?.method === 'provided' ? 'Stated in the plan (no closed form for this metric type).'
-              : `units in total, to detect ${form.mde || '–'} at alpha ${form.alpha} with ${form.power} power`}
-          </div>
-        </div>
+      <div className="card-body stack" style={{ gap: 14 }}>
+        <p className="designer-answer" data-testid="designer-answer">
+          {plan ? (
+            <>
+              You need {plan.method === 'computed' ? '~' : ''}<strong data-testid="designer-total">{fmtInt(plan.total_units)}</strong> users
+              {plan.estimated_days != null && perDay != null ? (
+                <>, about <strong data-testid="designer-days">{fmtInt(plan.estimated_days)} {plan.estimated_days === 1 ? 'day' : 'days'}</strong> at {fmtInt(perDay)}/day.</>
+              ) : '.'}
+            </>
+          ) : (
+            <span className="faint">Fill in the primary metric to size the experiment.</span>
+          )}
+        </p>
+        {plan?.method === 'provided' && <p className="small muted">Stated in the plan: there is no closed-form sample size for this metric type.</p>}
         {plan && (
-          <table aria-label="Per-variant sample size">
+          <table aria-label="Per-variant sample size" className="compact">
             <tbody>
               {Object.entries(plan.per_variant).map(([k, n]) => (
-                <tr key={k}><td className="mono">{k}{k === plan.control_variant && <span className="role"> control</span>}</td><td className="num">{fmtInt(n)}</td></tr>
+                <tr key={k}><td className="mono">{k}{k === plan.control_variant && k !== 'control' && <span className="role"> (control)</span>}</td><td className="num">{fmtInt(n)}</td></tr>
               ))}
             </tbody>
           </table>
         )}
-        <label className="field">Expected units per day
+        <Field label="Expected users per day" hint="your traffic estimate, for the duration">
           <input aria-label="Expected units per day" inputMode="numeric" value={daily} onChange={(e) => setDaily(e.target.value)} />
-        </label>
-        <div>
-          <div className="tile-label">Estimated duration</div>
-          <div className="designer-figure" style={{ fontSize: 24 }} data-testid="designer-days">
-            {plan?.estimated_days != null ? `${fmtInt(plan.estimated_days)} days` : '–'}
-          </div>
-          <div className="small muted">at {daily ? fmtInt(Number(daily)) : '–'} units per day</div>
-        </div>
-        <Errors errors={errors} />
+        </Field>
+        <ErrorBox error={error} />
         <p className="faint small">Normal-approximation power analysis for the primary metric (D-007, D-012). The planned size is fixed into the document when you lock it.</p>
       </div>
     </aside>
@@ -484,7 +536,7 @@ function OfflineEvals({ exp, writable }: { exp: Experiment; writable: boolean })
   const { data, reload } = useAsync(() => api.offlineEvals(exp.key), [exp.key])
   const treatments = exp.variants.slice(1).map((v) => v.key)
   const [f, setF] = useState({ variant: treatments[0] ?? '', metric_key: exp.preregistration.document.primary_metric.key, eval_name: '', offline_delta: '', offline_se: '', same_scale: false })
-  const [errors, setErrors] = useState<string[]>([])
+  const [errors, setErrors] = useState<unknown>(null)
   const open = exp.status === 'draft' || exp.status === 'locked'
   return (
     <section className="card" aria-label="Offline evals">
@@ -509,7 +561,7 @@ function OfflineEvals({ exp, writable }: { exp: Experiment; writable: boolean })
           onSubmit={(e) => {
             e.preventDefault()
             api.addOfflineEval(exp.key, { ...f, offline_delta: Number(f.offline_delta), offline_se: Number(f.offline_se) })
-              .then(() => { setErrors([]); setF({ ...f, eval_name: '', offline_delta: '', offline_se: '' }); reload() }, (err: unknown) => setErrors(errorText(err)))
+              .then(() => { setErrors(null); setF({ ...f, eval_name: '', offline_delta: '', offline_se: '' }); reload() }, (err: unknown) => setErrors(err))
           }}>
           <div className="form-grid">
             <label className="field">Eval name<input aria-label="Eval name" value={f.eval_name} onChange={(e) => setF({ ...f, eval_name: e.target.value })} /></label>
@@ -521,7 +573,7 @@ function OfflineEvals({ exp, writable }: { exp: Experiment; writable: boolean })
             <label className="field">SE<input aria-label="Predicted SE" inputMode="decimal" value={f.offline_se} onChange={(e) => setF({ ...f, offline_se: e.target.value })} /></label>
           </div>
           <label className="check-row"><input type="checkbox" checked={f.same_scale} onChange={(e) => setF({ ...f, same_scale: e.target.checked })} />Same scale as the online metric</label>
-          <Errors errors={errors} />
+          <ErrorBox error={errors} />
           <div><button type="submit" className="btn small">Add offline eval</button></div>
         </form>
       )}
@@ -538,7 +590,8 @@ export function Studio(): ReactElement {
 
 function NewStudio(): ReactElement {
   const [form, setForm] = useState<StudioForm>(newForm)
-  const [errors, setErrors] = useState<string[]>([])
+  const planState = usePlan(form)
+  const [errors, setErrors] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
   const navigate = useNavigate()
   return (
@@ -553,17 +606,17 @@ function NewStudio(): ReactElement {
           onClick={() => {
             setBusy(true)
             api.createExperiment({ key: form.key.trim(), name: form.name.trim(), variants: toVariants(form), preregistration: toPreRegistration(form), is_simulated: form.isSimulated })
-              .then((exp) => navigate(`/experiments/${exp.key}`), (e: unknown) => setErrors(errorText(e)))
+              .then((exp) => navigate(`/experiments/${exp.key}`), (e: unknown) => setErrors(e))
               .finally(() => setBusy(false))
           }}>
           Create draft
         </button>
       </div>
       {form.isSimulated && <SimulatedBanner />}
-      <div className="stack" style={{ marginBottom: 16 }}><Errors errors={errors} /></div>
+      <div className="stack" style={{ marginBottom: 16 }}><ErrorBox error={errors} /></div>
       <div className="grid-studio">
-        <PreRegForm form={form} setForm={setForm} creating />
-        <Designer form={form} />
+        <PreRegForm form={form} setForm={setForm} creating plan={planState.plan} />
+        <Designer state={planState} />
       </div>
     </>
   )
@@ -572,9 +625,10 @@ function NewStudio(): ReactElement {
 function ExistingStudio({ expKey }: { expKey: string }): ReactElement {
   const { data: exp, error, loading, reload } = useAsync(() => api.getExperiment(expKey), [expKey])
   const [form, setForm] = useState<StudioForm | null>(null)
+  const planState = usePlan(form)
   const [amending, setAmending] = useState(false)
   const [reason, setReason] = useState('')
-  const [errors, setErrors] = useState<string[]>([])
+  const [errors, setErrors] = useState<unknown>(null)
   const [notice, setNotice] = useState('')
   const token = useAdminToken()
   const confirm = useConfirm()
@@ -584,11 +638,11 @@ function ExistingStudio({ expKey }: { expKey: string }): ReactElement {
   }, [exp])
 
   if (loading && !exp) return <div className="loading">Loading…</div>
-  if (error || !exp || !form) return <div className="error-box">{error?.message ?? 'Not found'}</div>
+  if (error || !exp || !form) return <ErrorBox error={error ?? new Error('Not found')} />
 
   const run = (p: Promise<unknown>, done: string) => {
-    setErrors([])
-    p.then(() => { setNotice(done); setAmending(false); setReason(''); reload() }, (e: unknown) => setErrors(errorText(e)))
+    setErrors(null)
+    p.then(() => { setNotice(done); setAmending(false); setReason(''); reload() }, (e: unknown) => setErrors(e))
   }
   const locked = exp.preregistration.status === 'locked'
   const started = exp.status === 'running' || exp.status === 'stopped'
@@ -632,16 +686,16 @@ function ExistingStudio({ expKey }: { expKey: string }): ReactElement {
       </div>
       {exp.is_simulated && <SimulatedBanner />}
       {!token && <div className="note-box" style={{ marginBottom: 16 }}>Read-only: set the admin token (top right) to edit, lock or amend.</div>}
-      <div className="stack" style={{ marginBottom: errors.length || notice ? 16 : 0 }}>
-        <Errors errors={errors} />
-        {notice && !errors.length && <div className="note-box" role="status">{notice}</div>}
+      <div className="stack" style={{ marginBottom: errors != null || notice ? 16 : 0 }}>
+        <ErrorBox error={errors} />
+        {notice && errors == null && <div className="note-box" role="status">{notice}</div>}
       </div>
 
       {!locked && (
         <div className="grid-studio">
-          <PreRegForm form={form} setForm={setForm} creating={false} />
+          <PreRegForm form={form} setForm={setForm} creating={false} plan={planState.plan} />
           <div className="stack">
-            <Designer form={form} />
+            <Designer state={planState} />
             <OfflineEvals exp={exp} writable={!!token} />
           </div>
         </div>
@@ -666,7 +720,7 @@ function ExistingStudio({ expKey }: { expKey: string }): ReactElement {
                     </div>
                   </div>
                 </section>
-                <PreRegForm form={form} setForm={setForm} creating={false} />
+                <PreRegForm form={form} setForm={setForm} creating={false} plan={planState.plan} />
               </>
             ) : (
               <section className="card" aria-label="Pre-registration document">
@@ -680,7 +734,7 @@ function ExistingStudio({ expKey }: { expKey: string }): ReactElement {
           </div>
           <div className="stack">
             <AmendmentHistory exp={exp} />
-            {amending && <Designer form={form} />}
+            {amending && <Designer state={planState} />}
             <OfflineEvals exp={exp} writable={!!token} />
           </div>
         </div>

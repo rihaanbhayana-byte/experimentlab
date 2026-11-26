@@ -185,5 +185,6 @@ The API must allow the dashboard origin (`EXPERIMENTLAB_DASHBOARD_ORIGIN`, defau
 - **Postgres** (migration 003): append-only result views (peeking log, only while running) and offline evals (only before start).
 - **Seed**: `scripts/seed_demo.py`, three simulated experiments (clear win, returns tradeoff, under-powered).
 - **Docs**: decisions D-022 to D-029; screenshots in `docs/screenshots/`.
+- **Design pass** (D-030): verdicts display as Launch / Iterate / Kill / Keep collecting (API codes unchanged); results lead with verdict + trust summary; petrol accent; plain-English Studio hints.
 
 Next: **Phase 5, AI analyst** (see `docs/spec.md`).

@@ -22,6 +22,12 @@ export const ClockIcon = (p: P) => <Icon {...p}><circle cx="12" cy="12" r="9" />
 export const ScaleIcon = (p: P) => (
   <Icon {...p}><path d="M12 3v18M7 21h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0L5 7ZM19 7l-3 7a3 3 0 0 0 6 0l-3-7Z" /></Icon>
 )
+export const RepeatIcon = (p: P) => (
+  <Icon {...p}><path d="M17 2l4 4-4 4" /><path d="M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4" /><path d="M21 13v2a3 3 0 0 1-3 3H3" /></Icon>
+)
+export const RocketIcon = (p: P) => (
+  <Icon {...p}><path d="M5 19c-1.5-1.5-1-5 2-6l4 4c-1 3-4.5 3.5-6 2Z" /><path d="M9 13 19 3c1 1 2 4 0 7L13 17" /><circle cx="15" cy="9" r="1.5" /></Icon>
+)
 export const LockIcon = (p: P) => <Icon {...p}><rect x="4" y="11" width="16" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></Icon>
 export const FlaskIcon = (p: P) => (
   <Icon {...p}><path d="M9 3h6M10 3v6L4.5 18.5A1.7 1.7 0 0 0 6 21h12a1.7 1.7 0 0 0 1.5-2.5L14 9V3" /><path d="M7.5 15h9" /></Icon>
@@ -41,7 +47,7 @@ export const FileIcon = (p: P) => (
 )
 export const Logo = (p: P) => (
   <svg viewBox="0 0 32 32" aria-hidden="true" {...p}>
-    <rect width="32" height="32" rx="7" fill="#1b64be" />
+    <rect width="32" height="32" rx="7" fill="#0a6c7d" />
     <path d="M9 23V9m0 14h14" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" fill="none" />
     <path d="M13 18l4-5 3 3 4-6" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
   </svg>

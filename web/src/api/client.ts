@@ -82,7 +82,7 @@ async function request<T>(method: string, path: string, body?: unknown, write = 
       body: body === undefined ? undefined : JSON.stringify(body),
     })
   } catch {
-    throw new ApiError(0, `Can't reach the API at ${API_URL}. Is it running?`)
+    throw new ApiError(0, `Can't reach the API at ${API_URL}.`)
   }
   const text = await res.text()
   const parsed: unknown = text ? JSON.parse(text) : null

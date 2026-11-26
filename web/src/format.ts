@@ -117,6 +117,24 @@ export function fmtInterval(
   return `${fmtDiff(m, ci[0])} to ${fmtDiff(m, ci[1])}`
 }
 
+/** Compact axis labels: as few decimals as the tick needs ("+0.5 pp", "+2 pp", "+40 ms"). */
+export function fmtTick(m: Pick<MetricResult, 'type' | 'source'>, x: number): string {
+  const unit = metricUnit(m)
+  const v = unit === 'pct' ? x * 100 : x
+  const text = Number(Math.abs(v).toPrecision(3)).toString()
+  const sign = v > 0 ? '+' : v < 0 ? '−' : ''
+  switch (unit) {
+    case 'pct':
+      return `${sign}${text} pp`
+    case 'ms':
+      return `${sign}${text} ms`
+    case 'usd':
+      return `${sign}$${text}`
+    default:
+      return `${sign}${text}`
+  }
+}
+
 export function fmtRelative(x: number | null | undefined): string {
   return x == null ? DASH : signed(`${(Math.abs(x) * 100).toFixed(1)}%`, x)
 }
@@ -129,12 +147,13 @@ export function metricLabel(m: Pick<MetricResult, 'key' | 'quantile'>): string {
   return m.quantile != null ? `${m.key} (p${Math.round(m.quantile * 100)})` : m.key
 }
 
+// Display names; the API's verdict codes are unchanged (D-030).
 export const VERDICT_LABEL: Record<Verdict, string> = {
-  ship: 'Ship',
-  tradeoff: 'Tradeoff',
-  inconclusive: 'Inconclusive',
-  dont_ship: "Don't ship",
-  keep_running: 'Keep running',
+  ship: 'Launch',
+  tradeoff: 'Iterate',
+  inconclusive: 'Iterate',
+  dont_ship: 'Kill',
+  keep_running: 'Keep collecting',
   invalid: 'Invalid',
   not_started: 'Not started',
   error: 'Error',

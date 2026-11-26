@@ -41,6 +41,13 @@ def plan_sample_size(prereg: PreRegistration, variants: Sequence[Variant]) -> Pl
     )
 
 
+def mde_target(metric: Metric, mde: float) -> dict[str, float | None]:
+    """For proportion metrics: the baseline rate and the rate an MDE-sized lift reaches."""
+    if metric.type != "proportion" or metric.baseline is None:
+        return {"baseline": None, "target": None}
+    return {"baseline": metric.baseline, "target": metric.baseline + mde}
+
+
 def estimated_days(total_units: int, daily_units: int | None) -> int | None:
     """Whole days of traffic needed to reach `total_units` at `daily_units` per day."""
     return None if daily_units is None else math.ceil(total_units / daily_units)

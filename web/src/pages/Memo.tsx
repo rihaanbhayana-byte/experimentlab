@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
 import { api } from '../api/client'
 import { SimulatedBadge, SimulatedBanner } from '../components/Badges'
+import { ErrorBox } from '../components/ErrorBox'
 import { CopyIcon, DownloadIcon } from '../components/icons'
 import { useAsync } from '../useAsync'
 
@@ -13,7 +14,7 @@ export function Memo(): ReactElement {
   const [copied, setCopied] = useState(false)
 
   if (loading) return <div className="loading">Writing the memo…</div>
-  if (error || !data) return <div className="error-box">{error?.message ?? 'Not found'}</div>
+  if (error || !data) return <ErrorBox error={error ?? new Error('Not found')} />
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }))

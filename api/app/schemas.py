@@ -308,6 +308,9 @@ class PlanOut(BaseModel):
     control_variant: str
     daily_units: int | None
     estimated_days: int | None
+    # Proportion primaries: the baseline rate and the rate the MDE corresponds to.
+    baseline: float | None = None
+    target: float | None = None
 
 
 class OfflineEvalOut(BaseModel):

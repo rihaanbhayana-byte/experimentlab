@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import { CheckBadge, SimulatedBadge, SimulatedBanner } from '../components/Badges'
 import { ScatterPlot } from '../components/Charts'
+import { ErrorBox } from '../components/ErrorBox'
 import { DASH, fmtP, fmtPct, fmtSigned } from '../format'
 import { useAsync } from '../useAsync'
 
@@ -11,7 +12,7 @@ const two = (x: number | null): string => (x == null ? DASH : x.toFixed(2))
 export function OfflineOnline(): ReactElement {
   const { data, error, loading } = useAsync(() => api.calibration(), [])
   if (loading) return <div className="loading">Comparing offline and online…</div>
-  if (error || !data) return <div className="error-box">{error?.message ?? 'Failed'}</div>
+  if (error || !data) return <ErrorBox error={error ?? new Error('Failed')} />
   const cal = data.calibration
   const points = data.rows
     .filter((r) => r.online_delta != null)

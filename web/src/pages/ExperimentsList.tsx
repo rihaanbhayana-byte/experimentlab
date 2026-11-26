@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
 import type { ExperimentSummary } from '../api/types'
 import { SimulatedBadge, StatusPill, VerdictBadge } from '../components/Badges'
+import { ErrorBox } from '../components/ErrorBox'
 import { PlusIcon } from '../components/icons'
 import { fmtDays, fmtInt, fmtProgress } from '../format'
 import { useAsync } from '../useAsync'
@@ -28,7 +29,7 @@ export function ExperimentsList(): ReactElement {
       </div>
       <div className="card">
         {loading && <div className="loading">Loading experiments…</div>}
-        {error && <div className="card-body" style={{ paddingTop: 16 }}><div className="error-box">{error.message}</div></div>}
+        {error && <div className="card-body" style={{ paddingTop: 16 }}><ErrorBox error={error} /></div>}
         {data && data.length === 0 && (
           <div className="empty">No experiments yet. Create one, or run the seed script for simulated examples.</div>
         )}
@@ -37,7 +38,7 @@ export function ExperimentsList(): ReactElement {
             <table aria-label="Experiments">
               <thead>
                 <tr>
-                  <th>Experiment</th>
+                  <th style={{ minWidth: 300 }}>Experiment</th>
                   <th>Status</th>
                   <th>Primary metric</th>
                   <th className="num">Days running</th>
@@ -49,14 +50,14 @@ export function ExperimentsList(): ReactElement {
                 {data.map((s) => (
                   <tr key={s.key} className="clickable" data-key={s.key} onClick={() => navigate(target(s))}>
                     <td>
-                      <div className="row" style={{ gap: 6 }}>
-                        <Link to={target(s)} onClick={(e) => e.stopPropagation()} style={{ fontWeight: 600, color: 'var(--ink)' }}>
-                          {s.name}
-                        </Link>
+                      <Link to={target(s)} onClick={(e) => e.stopPropagation()} style={{ fontWeight: 600, color: 'var(--ink)' }}>
+                        {s.name}
+                      </Link>
+                      <div className="row" style={{ gap: 6, marginTop: 3 }}>
+                        <span className="faint mono">{s.key}</span>
                         {s.is_simulated && <SimulatedBadge />}
                         {s.amended && <span className="badge outline" title="Pre-registration amended after locking">Amended</span>}
                       </div>
-                      <div className="faint mono" style={{ marginTop: 2 }}>{s.key}</div>
                     </td>
                     <td><StatusPill status={s.status} /></td>
                     <td>

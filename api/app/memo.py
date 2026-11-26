@@ -9,21 +9,13 @@ from __future__ import annotations
 
 from collections.abc import Iterable
 
+from app.results import VERDICT_LABELS as VERDICT_LABEL
 from app.results import MetricResultOut, ResultsOut
 from app.schemas import ExperimentOut
 
 DIMENSIONS = (("behavior", "Behavior"), ("quality", "Quality"), ("latency", "Latency"),
               ("cost", "Cost"))  # fmt: skip
 
-VERDICT_LABEL = {
-    "ship": "Ship",
-    "tradeoff": "Tradeoff",
-    "inconclusive": "Inconclusive",
-    "dont_ship": "Don't ship",
-    "keep_running": "Keep running",
-    "invalid": "Invalid",
-    "not_started": "Not started",
-}
 
 STATUS_LABEL = {
     "pass": "Pass",
@@ -83,12 +75,16 @@ def _ci(m: MetricResultOut, kind: str) -> str:
     return f"{_fmt(m.ci[0], kind)} to {_fmt(m.ci[1], kind)}"
 
 
+def _pval(p: float) -> str:
+    return "<0.001" if p < 0.001 else f"{p:.2g}"
+
+
 def _p(m: MetricResultOut) -> str:
     if m.p_value is None:
         return "n/a"
-    text = f"{m.p_value:.3g}"
+    text = _pval(m.p_value)
     if m.adjusted_p_value is not None:
-        text += f" (adj. {m.adjusted_p_value:.3g})"
+        text += f" (adj. {_pval(m.adjusted_p_value)})"
     return text
 
 

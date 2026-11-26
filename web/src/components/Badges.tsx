@@ -1,29 +1,30 @@
 import type { ReactElement } from 'react'
 import type { CheckStatus, ExperimentStatus, Verdict } from '../api/types'
 import { VERDICT_LABEL } from '../format'
-import { AlertIcon, CheckIcon, ClockIcon, FlaskIcon, LockIcon, MinusIcon, ScaleIcon, XIcon } from './icons'
+import { AlertIcon, CheckIcon, ClockIcon, FlaskIcon, LockIcon, MinusIcon, RepeatIcon, RocketIcon, XIcon } from './icons'
 
 export type Tone = 'good' | 'warn' | 'serious' | 'bad' | 'info' | 'neutral'
+/** Verdict families: each display label (Launch / Iterate / Kill / Keep collecting) has its own color. */
+export type VerdictTone = 'launch' | 'iterate' | 'kill' | 'collect' | 'neutral'
 
-export const VERDICT_TONE: Record<Verdict, Tone> = {
-  ship: 'good',
-  tradeoff: 'serious',
-  inconclusive: 'warn',
-  dont_ship: 'bad',
-  keep_running: 'info',
-  invalid: 'bad',
+export const VERDICT_TONE: Record<Verdict, VerdictTone> = {
+  ship: 'launch',
+  tradeoff: 'iterate',
+  inconclusive: 'iterate',
+  dont_ship: 'kill',
+  keep_running: 'collect',
+  invalid: 'kill',
   not_started: 'neutral',
-  error: 'bad',
+  error: 'kill',
 }
 
 export function VerdictIcon({ verdict }: { verdict: Verdict }): ReactElement {
   switch (verdict) {
     case 'ship':
-      return <CheckIcon />
+      return <RocketIcon />
     case 'tradeoff':
-      return <ScaleIcon />
     case 'inconclusive':
-      return <AlertIcon />
+      return <RepeatIcon />
     case 'dont_ship':
     case 'invalid':
     case 'error':
@@ -37,7 +38,7 @@ export function VerdictIcon({ verdict }: { verdict: Verdict }): ReactElement {
 
 export function VerdictBadge({ verdict }: { verdict: Verdict }): ReactElement {
   return (
-    <span className={`badge ${VERDICT_TONE[verdict]}`} data-verdict={verdict}>
+    <span className={`badge verdict-badge v-${VERDICT_TONE[verdict]}`} data-verdict={verdict}>
       <VerdictIcon verdict={verdict} />
       {VERDICT_LABEL[verdict]}
     </span>
@@ -57,9 +58,12 @@ const CHECK_LABEL: Record<CheckStatus, string> = {
   insufficient_data: 'Not enough data',
 }
 
+export function StatusIcon({ status }: { status: CheckStatus }): ReactElement {
+  return status === 'pass' ? <CheckIcon /> : status === 'warn' ? <AlertIcon /> : status === 'fail' ? <XIcon /> : <MinusIcon />
+}
+
 export function CheckBadge({ status, label, text }: { status: CheckStatus; label?: string; text?: string }): ReactElement {
-  const icon =
-    status === 'pass' ? <CheckIcon /> : status === 'warn' ? <AlertIcon /> : status === 'fail' ? <XIcon /> : <MinusIcon />
+  const icon = <StatusIcon status={status} />
   return (
     <span className={`badge ${CHECK_TONE[status]}`} data-status={status}>
       {icon}
