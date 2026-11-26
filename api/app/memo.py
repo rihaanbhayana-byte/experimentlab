@@ -1,17 +1,20 @@
 """Decision memo (Markdown), template-filled from stats-engine outputs (spec feature 4).
 
-Every number comes from a ResultsOut produced by app.results; this module only formats.
-Narrative sections written by the AI analyst stay empty until Phase 5. Simulated
-experiments say so at the top of the memo (CLAUDE.md rule 5).
+Every number in the template comes from a ResultsOut produced by app.results; this module
+only formats. The skeptic section is the AI analyst's narrative (Phase 5): only a run that
+passed the number-trace check is printed, so every number in it traces to a stats-engine
+tool output (D-032). Simulated experiments say so at the top of the memo and again in the
+analyst section (CLAUDE.md rule 5).
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from typing import Any
 
 from app.results import VERDICT_LABELS as VERDICT_LABEL
 from app.results import MetricResultOut, ResultsOut
-from app.schemas import ExperimentOut
+from app.schemas import AnalystRunOut, ExperimentOut
 
 DIMENSIONS = (("behavior", "Behavior"), ("quality", "Quality"), ("latency", "Latency"),
               ("cost", "Cost"))  # fmt: skip
@@ -115,7 +118,65 @@ def _scorecard_rows(metrics: Iterable[MetricResultOut]) -> list[str]:
     return rows
 
 
-def render_memo(exp: ExperimentOut, r: ResultsOut) -> str:
+_PROVIDER_LABEL = {"groq": "Groq", "gemini": "Gemini"}
+
+
+def _evidence(item: Mapping[str, Any]) -> str:
+    refs = [
+        f"`{e['tool']}` {e['path']}"
+        for e in item.get("evidence", [])
+        if e.get("found") and e.get("tool")
+    ]
+    return f" _(evidence: {'; '.join(refs)})_" if refs else ""
+
+
+def _points(title: str, items: list[Mapping[str, Any]]) -> list[str]:
+    if not items:
+        return []
+    return [f"### {title}", "", *[f"- {i['text']}{_evidence(i)}" for i in items], ""]
+
+
+def _skeptic(run: AnalystRunOut | None, simulated: bool) -> list[str]:
+    title = "## Skeptic analyst's case against shipping" + (" (Simulated data)" if simulated
+                                                             else "")  # fmt: skip
+    out = [title, ""]
+    if run is None:
+        return [*out, "_No analysis has been run yet._", ""]
+    who = f"{_PROVIDER_LABEL.get(run.provider, run.provider)} (`{run.model}`)"
+    when = f"{run.created_at:%Y-%m-%d %H:%M UTC}"
+    if run.flagged or run.output is None:
+        return [
+            *out,
+            f"_The analysis by {who} on {when} failed the automatic number-trace and citation "
+            "checks after one regeneration, so its narrative is omitted. Only verified "
+            "analyst text appears in a decision memo._",
+            "",
+        ]
+    o = run.output
+    claims = o.get("claims", [])
+    out += [
+        f"_Written by the AI analyst ({who}, {when}). Every number below was checked against "
+        "the stats-engine tool outputs it cites._",
+        "",
+        f"**Analyst recommendation: {o['verdict']}.** {o['summary']}",
+        "",
+        *_points("Pre-registered conclusions",
+                 [c for c in claims if c["basis"] == "pre_registered"]),
+        *_points("Exploratory observations", [c for c in claims if c["basis"] == "exploratory"]),
+        *_points("Tradeoffs", o.get("tradeoffs", [])),
+        *_points("Risks", o.get("risks", [])),
+        *_points("What would change the decision", o.get("what_would_change", [])),
+    ]  # fmt: skip
+    return out
+
+
+def render_memo(
+    exp: ExperimentOut,
+    r: ResultsOut,
+    analyst: AnalystRunOut | None = None,
+    decision: Mapping[str, Any] | None = None,
+) -> str:
+    """`decision` (on Conclude): human_decision, rationale, decided_by, decided_at."""
     pre = exp.preregistration
     doc = pre.document
     level = f"{1 - r.alpha:.0%}"
@@ -248,10 +309,7 @@ def render_memo(exp: ExperimentOut, r: ResultsOut) -> str:
             out += ["No offline eval results were recorded before launch.", ""]
 
     out += [
-        "## Skeptic analyst's case against shipping",
-        "",
-        "_Not written yet: the AI analyst fills this section in Phase 5._",
-        "",
+        *_skeptic(analyst, r.is_simulated),
         "## Recommendation under the pre-registered decision rule",
         "",
         f"> {doc.decision_rule}",
@@ -262,14 +320,22 @@ def render_memo(exp: ExperimentOut, r: ResultsOut) -> str:
     for c in r.comparisons:
         prefix = f"{c.variant}: " if len(r.comparisons) > 1 else ""
         out += [f"- {prefix}{reason}" for reason in c.decision.reasons]
-    out += [
-        "",
-        "## Human decision",
-        "",
-        "- Decision: ",
-        "- Decided by: ",
-        "- Date: ",
-        "- Rationale: ",
-        "",
-    ]
+    out += ["", "## Human decision", ""]
+    if decision is None:
+        out += ["_Not decided yet: the experiment is concluded from the Results page._", ""]
+    else:
+        recommended = analyst.verdict if analyst and not analyst.flagged else None
+        agrees = ""
+        if recommended:
+            agrees = (" (agrees with the analyst)" if recommended == decision["human_decision"]
+                      else f" (the analyst recommended {recommended})")  # fmt: skip
+        out += [
+            f"- **Decision: {decision['human_decision']}**{agrees}",
+            f"- Decided by: {_cell(decision['decided_by'])}",
+            f"- Date: {decision['decided_at']:%Y-%m-%d %H:%M UTC}",
+            f"- Rationale: {_cell(decision['rationale'])}",
+            "",
+        ]
+        if r.is_simulated:
+            out += ["_Decision recorded on simulated data._", ""]
     return "\n".join(out)

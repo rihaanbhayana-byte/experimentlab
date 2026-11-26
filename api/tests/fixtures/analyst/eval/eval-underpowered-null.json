@@ -1,0 +1,88 @@
+{
+ "scenario": "eval-underpowered-null",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 21:26 UTC",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "inconclusive",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "groq",
+   "error": "rate_limited",
+   "status": 429
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRPYbf4ug3fCC3O5i+R5mcsu9nP+zAPCJXgo+mAOAeU/RVrRP+8KIf2dG9yMbeV0ehvY1tQmq6ndujpvB9K3A7l4IoOrAUEsueqGFawbSdZgz9eo87U6toiSqlct4ug81DLYSXVm16iYzMGF901w12o/D0dMk2FNV2OX8pqUDMMetPK2SKyESGXSi49NYtr5"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"The experiment is significantly underpowered, having stopped at 25% of its planned sample size with an inconclusive verdict. Although the primary metric `resolved` showed no significant effect, the current sample size cannot distinguish between no effect and an undetected real change.\",\n  \"claims\": [\n    {\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"metric.p_value\"\n        }\n      ],\n      \"text\": \"The primary metric `resolved` showed no statistically significant change at the current sample size (p = 0.76).\"\n    },\n    {\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"guardrails[1].p_value\"\n        }\n      ],\n      \"text\": \"The cost guardrail `cost_per_response` increased significantly (p < 0.001), though it remained within the pre-registered limit.\"\n    },\n    {\n      \"basis\": \"exploratory\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.details.achieved_power\"\n        }\n      ],\n      \"text\": \"Achieved power is low at 29% for the pre-registered MDE of 0.02, meaning the experiment lacks sufficient sensitivity.\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"guardrails[1].display.relative_lift\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"metric.display.relative_lift\"\n        }\n      ],\n      \"text\": \"The treatment increases `cost_per_response` by +6.1% while yielding an inconclusive relative lift of +2.8% on `resolved`.\"\n    }\n  ],\n  \"risks\": [\n    {\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.details.mde_at_current_n\"\n        }\n      ],\n      \"text\": \"At the current sample size of 2,600 units, the minimum detectable effect is +3.98 pp, which is larger than the pre-registered MDE.\"\n    },\n    {\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"guardrails[1].display.treatment_value\"\n        }\n      ],\n      \"text\": \"Higher per-response costs accumulate as traffic scales, which requires careful monitoring if re-run.\"\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"planned_sample_size.total_units\"\n        }\n      ],\n      \"text\": \"Collecting data up to the full planned sample size of 10,548 units would enable a reliable conclusion.\"\n    }\n  ]\n}",
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "```json\n{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"Simulated data shows that the experiment is significantly underpowered, having stopped early with an inconclusive verdict. The current sample size cannot distinguish between no effect and an undetected real change.\",\n  \"claims\": [\n    {\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"metric.display.p_value\"\n        }\n      ],\n      \"text\": \"The primary metric `resolved` showed no statistically significant change at the current sample size (p = 0.76).\"\n    },\n    {\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"guardrails[1].display.p_value\"\n        }\n      ],\n      \"text\": \"The cost guardrail `cost_per_response` increased significantly (p < 0.001), though it remained within the pre-registered limit.\"\n    },\n    {\n      \"basis\": \"exploratory\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.message\"\n        }\n      ],\n      \"text\": \"Achieved power is low for the pre-registered effect, meaning the experiment lacks sufficient sensitivity.\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"guardrails[1].display.relative_lift\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"metric.display.relative_lift\"\n        }\n      ],\n      \"text\": \"The treatment increases `cost_per_response` by +6.1% while yielding an inconclusive relative lift of +2.8% on `resolved`.\"\n    }\n  ],\n  \"risks\": [\n    {\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.message\"\n        }\n      ],\n      \"text\": \"At the current sample size, the minimum detectable effect is larger than desired, and a non-significant result does not show there is no effect.\"\n    },\n    {\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"guardrails[1].display.treatment_value\"\n        }\n      ],\n      \"text\": \"Higher per-response costs accumulate as traffic scales, which requires careful monitoring if re-run.\"\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.message\"\n        }\n      ],\n      \"text\": \"Collecting data up to the planned sample size would enable a reliable conclusion.\"\n    }\n  ]\n}\n```",
+   "tool_calls": []
+  }
+ ]
+}

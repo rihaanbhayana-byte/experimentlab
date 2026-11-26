@@ -147,7 +147,7 @@ def test_memo(client: TestClient, seeded: list[str]) -> None:
     for section in ("## Scorecard", "## Can I trust this?", "## Offline vs online",
                     "## Skeptic analyst's case against shipping", "## Human decision"):  # fmt: skip
         assert section in md
-    assert "Phase 5" in md
+    assert "_No analysis has been run yet._" in md  # narrative comes from the analyst (Phase 5)
     assert "**Verdict: Iterate.**" in md
     assert "breaches a guardrail" in md
     assert " ms |" in md  # latency values carry their unit

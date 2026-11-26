@@ -473,3 +473,37 @@ pre.cmd code { font-size: 12px; }
 table.compact td { padding: 6px 2px; }
 .designer-answer { font-size: 17px; line-height: 1.4; letter-spacing: -0.01em; }
 .designer-answer strong { font-size: 22px; font-weight: 680; letter-spacing: -0.02em; }
+
+/* --- AI analyst (Phase 5) ------------------------------------------------------------ */
+.analyst-run { display: grid; gap: 10px; }
+.analyst-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.analyst-meta code { font-size: 11px; }
+.analyst-verdict { gap: 8px; }
+.analyst-summary { margin: 0; font-size: 14px; line-height: 1.5; color: var(--ink); }
+.analyst-section h3 {
+  margin: 6px 0 6px; font-size: 11px; font-weight: 650; text-transform: uppercase;
+  letter-spacing: 0.06em; color: var(--ink-3);
+}
+.analyst-section ul, .analyst-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.analyst-section li, .analyst-findings li {
+  padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--surface-2);
+}
+.analyst-section li p, .analyst-findings li p { margin: 0 0 6px; font-size: 13px; line-height: 1.45; color: var(--ink); }
+.analyst-findings li .row { margin-bottom: 6px; gap: 6px; }
+.evidence { display: flex; flex-wrap: wrap; gap: 4px; }
+.evidence-chip {
+  display: inline-flex; align-items: center; gap: 5px; max-width: 100%; padding: 1px 7px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--surface);
+  font-size: 11px; color: var(--ink-2); font-variant-numeric: tabular-nums;
+}
+.evidence-chip code { font-size: 10.5px; color: var(--accent); }
+.evidence-chip .evidence-path { color: var(--ink-3); }
+.evidence-chip .evidence-value {
+  color: var(--ink); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px;
+}
+.evidence-chip.missing { color: var(--bad); border-color: var(--bad-line); background: var(--bad-bg); }
+.evidence-chip.untrusted .evidence-value { font-weight: 400; font-style: italic; color: var(--ink-2); }
+.warn-box { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); }
+.warn-box ul { margin: 6px 0 0; padding-left: 18px; }
+.decision-choice { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 12px; display: grid; gap: 6px; }
+.decision-choice legend { font-size: 12px; color: var(--ink-2); padding: 0 4px; }

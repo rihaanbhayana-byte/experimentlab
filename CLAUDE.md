@@ -109,7 +109,11 @@ uv run --env-file ../.env python -m app.migrate                       # apply DB
 uv run --env-file ../.env uvicorn app.main:create_app --factory --reload   # run the API locally
 uv run python -m scripts.generate_assignment_vectors                  # regenerate testdata/assignment_vectors.json
 uv run --env-file ../.env python -m scripts.seed_demo                 # seed the 3 SIMULATED example experiments (skips existing)
+uv run python -m analyst.eval                                         # analyst eval: replay recorded replies (Docker)
+uv run --env-file ../.env python -m analyst.eval --live --record      # MANUAL ONLY: live Groq/Gemini on SIMULATED scenarios; rewrites docs/analyst-eval.md + recordings
 ```
+
+No test calls a live LLM. Analyst tests use scripted or recorded replies (`analyst/replay.py`); the Playwright stack runs the test-only fake `tests.fake_analyst:create_app`. Don't run the live eval unless the user asks: it spends free-tier quota.
 
 Tests marked `db` start a throwaway `postgres:17-alpine` container, so **Docker Desktop must be running**. They fail loudly, rather than skip, if it isn't.
 
@@ -187,4 +191,9 @@ The API must allow the dashboard origin (`EXPERIMENTLAB_DASHBOARD_ORIGIN`, defau
 - **Docs**: decisions D-022 to D-029; screenshots in `docs/screenshots/`.
 - **Design pass** (D-030): verdicts display as Launch / Iterate / Kill / Keep collecting (API codes unchanged); results lead with verdict + trust summary; petrol accent; plain-English Studio hints.
 
-Next: **Phase 5, AI analyst** (see `docs/spec.md`).
+**Phase 5 (AI analyst) is complete.**
+- **Analyst** (`api/analyst`): Groq first, then Gemini (httpx, keys from `.env`); read-only tools bound to one experiment; strict JSON with cited evidence. Code enforces the number trace (`trace.py`) and the rails (`rails.py`); a failing answer is regenerated once, then flagged. User text reaches the model only in `untrusted_user_text` envelopes.
+- **Jobs**: design critique (draft/locked), results analysis (running/stopped), and Conclude: the human decision plus a frozen memo; concluding a running experiment stops it.
+- **Postgres** (migration 004): `concluded` status, plus append-only `analyst_runs` and `decision_memos`.
+- **Eval**: `analyst/eval`, nine SIMULATED scenarios; report in `docs/analyst-eval.md`. Free-tier note: Groq's gpt-oss-120b allows 200k tokens/day (about 10 analyses), so a live eval can exhaust it; Gemini then answers (D-031).
+- **Docs**: decisions D-031 to D-037. Segment breakdowns aren't built (no segment dimension in events; D-033).

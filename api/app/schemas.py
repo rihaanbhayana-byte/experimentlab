@@ -286,7 +286,7 @@ class PreRegistrationOut(BaseModel):
     amendments: list[AmendmentOut]
 
 
-ExperimentStatus = Literal["draft", "locked", "running", "stopped"]
+ExperimentStatus = Literal["draft", "locked", "running", "stopped", "concluded"]
 
 
 class ExperimentOut(BaseModel):
@@ -297,6 +297,7 @@ class ExperimentOut(BaseModel):
     status: ExperimentStatus
     started_at: datetime | None
     stopped_at: datetime | None
+    concluded_at: datetime | None = None
     variants: list[VariantOut]
     preregistration: PreRegistrationOut
 
@@ -353,3 +354,55 @@ class ConfigOut(BaseModel):
     salt: str
     variants: list[VariantOut]
     preregistration_sha256: str
+
+
+# --- AI analyst (Phase 5, D-031 to D-037) ------------------------------------------------
+
+AnalystJob = Literal["critique", "analysis"]
+HumanDecision = Literal["Launch", "Iterate", "Kill"]
+
+
+class ToolCallOut(BaseModel):
+    call_id: str
+    tool: str
+    args: dict[str, Any]
+
+
+class AnalystRunOut(BaseModel):
+    id: int
+    experiment_key: str
+    job: AnalystJob
+    is_simulated: bool
+    verdict: str | None
+    stats_verdict: str | None
+    output: dict[str, Any] | None  # cited evidence resolved to the values it points at
+    provider: str
+    model: str
+    attempts: int
+    flagged: bool
+    failures: list[str]
+    fallbacks: list[str]  # providers that failed before this one answered
+    trace: dict[str, Any]
+    tool_calls: list[ToolCallOut]
+    created_at: datetime
+
+
+class CritiqueRequest(StrictModel):
+    daily_units: StrictInt | None = Field(default=None, ge=1, le=1_000_000_000)
+
+
+class ConcludeRequest(StrictModel):
+    decision: HumanDecision
+    rationale: _text(5000)  # type: ignore[valid-type]
+    decided_by: _text(200)  # type: ignore[valid-type]
+    analysis_run_id: StrictInt | None = None
+
+
+class DecisionRecordOut(BaseModel):
+    human_decision: HumanDecision
+    analyst_verdict: str | None
+    analyst_run_id: int
+    rationale: str
+    decided_by: str
+    sha256: str
+    created_at: datetime

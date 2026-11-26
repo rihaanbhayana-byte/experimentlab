@@ -300,3 +300,125 @@ Record of significant technical and product decisions. Add new entries at the bo
 - **Decision:** (1) **Verdict display names**: Launch (`ship`), Iterate (`tradeoff`, `inconclusive`), Kill (`dont_ship`), Keep collecting (`keep_running`), each with its own color and icon. The API's verdict codes (D-023) are unchanged, and the headline sentence (now one plain sentence per case, chosen in `app/results.py`) says which kind of Iterate it is. The memo uses the same names. (2) **Results order**: the verdict panel, with a 2×2 trust summary (a short phrase per check, from the API's status and numbers), comes first. Then the primary metric with its interval, then guardrails, then the details (scorecard, offline vs online, sample tiles, full trust panel). (3) **Studio**: the hypothesis comes first. One-line plain-English hints sit under MDE, alpha, power, analysis and correction, and below every input so rows align. The Designer answers in a sentence ("You need ~N users, about D days at X/day."). The MDE hint's "10% → 12%" comes from `POST /plan`, which now returns `baseline` and `target` for proportion primaries, so the frontend still does no arithmetic on estimates. (4) **Identity**: one petrol accent (`#0a6c7d` light, `#4cc0d0` dark) for actions, links, focus and chart marks; tabular numerals everywhere; no card shadows. (5) When the API can't be reached locally, the error shows the command to start it.
 - **Alternatives considered:** Renaming the verdict codes in the API (would churn the stored vocabulary, the tests and later phases for a display change). Separate colors for tradeoff and inconclusive (the user asked for four families; the headline carries the distinction).
 - **Consequences:** Display-only for the verdicts. `PlanOut` gains two optional fields. Screenshots were regenerated.
+
+## D-031: Analyst providers: Groq first, Gemini fallback, plain HTTPS
+- **Date:** 2026-11-26
+- **Phase:** 5
+- **Status:** accepted
+- **Context:** The spec names Groq as the primary provider and Gemini as the fallback. Both must be on free tiers that don't need a card, and keys must never leak.
+- **Decision:** `api/analyst/providers.py` calls both providers with **httpx**, now a runtime dependency (it was dev-only, for the test client), so an install without dev dependencies still has it. No vendor SDK is used.
+  - **Groq:** the OpenAI-compatible chat-completions endpoint with `tools`, at temperature 0. Default model `openai/gpt-oss-120b`, Groq's recommended replacement for the Llama models it retired in 2026.
+  - **Gemini:** `v1beta/models/{model}:generateContent` with function declarations. Default model `gemini-3.5-flash-lite`. The model's thought signatures are sent back unchanged, and temperature is left at the model default, as Google recommends for Gemini 3.
+  - Both models can be overridden with `GROQ_MODEL` and `GEMINI_MODEL`.
+  - **Key hygiene:** keys come from `.env` only and are `repr=False` in `Settings`. Gemini's key goes in the `x-goog-api-key` header, never the URL. A `ProviderError` carries only the provider, an error kind and the HTTP status: no response body and no chained exception. Tests assert that a sentinel key never appears in errors, reprs, URLs or logs.
+  - **Fallback:** any error moves to the next provider: rate limit, 5xx, timeout, network, auth, a 4xx bad request, or a malformed reply. A provider without a key is skipped. If every provider fails, `AnalystUnavailableError` is raised and the API returns 503. Nothing is stored and nothing is concluded.
+- **Alternatives considered:** The groq and google-genai SDKs (two more dependencies and harder to mock at the wire). Retrying the same provider with backoff (free-tier limits are per minute, so it's faster to switch). Switching provider mid-conversation (Gemini's thought signatures make foreign tool-call histories fragile). Instead, the next provider restarts the conversation; tool outputs are cached, so no extra look is logged.
+- **Free-tier limits found in the first live runs (2026-11-26):**
+  - **Both models are available:** `openai/gpt-oss-120b` and `gemini-3.5-flash-lite` answered on the user's free keys, so the defaults stand.
+  - **Groq's limits for gpt-oss-120b:** 8,000 tokens per minute and 200,000 tokens per day, and the requested output budget counts against the per-minute limit. So Groq requests now set `max_completion_tokens = 2500`; without it the model's default budget was refused outright.
+  - **Smaller tool results:** they are sent as compact JSON with null fields dropped, about 3k tokens for all eight tools.
+  - **Fewer resends:** the prompt asks for all needed tools in one turn, because the conversation is resent on every turn.
+  - **Cost per analysis:** about 15–25k tokens, so Groq's daily quota covers roughly 10 analyses. Gemini is the fallback when it runs out.
+- **Error codes:** a `ProviderError` includes the provider's short error code (e.g. `rate_limit_exceeded`). Only `[A-Za-z_]{1,40}` identifiers pass, never messages, which can echo request content.
+- **Consequences:** If a default model stops being free, change the env var, not the code. A heavily used free deployment will fall back to Gemini daily; the UI shows which provider answered and any fallback.
+
+## D-032: Number provenance is enforced in code, then regenerated once, then flagged
+- **Date:** 2026-11-26
+- **Phase:** 5
+- **Status:** accepted
+- **Context:** CLAUDE.md rule 2: every number in analyst output must trace to a tool output, checked in code.
+- **Decision:** The model must answer with strict JSON (`analyst/schema.py`): a verdict, a summary, and cited statements. Each statement is `{text, basis, evidence: [{call_id, path}]}`. `analyst/trace.py` checks the answer:
+  - **Extraction:** it pulls every numeric token from the prose. Digits inside identifiers and backticks are ignored. It handles `$`, `,`, `k`, `%`, `pp`, scientific notation, Unicode minus, and units shared across a range ("1.2 to 3.1 pp").
+  - **Matching:** a token matches a tool value v if it is within half a unit of its last written digit of |v|, or of 100·|v| when it is written as % or pp. Display strings and tool-generated messages count as evidence; user-text envelopes don't (D-034).
+  - **Citations:** a statement is **unsupported** if it cites nothing, cites a path that doesn't resolve, or states a number that isn't in the values it cites.
+
+  Any failed check (schema, trace, citation or rail) sends the specific failures back once. A second failure is stored with `flagged = true`. The UI shows it as "Unverified" with the failures, and the decision memo omits its narrative.
+- **Alternatives considered:** Exact string matching (rejects honest rounding such as "2.1 pp" for 0.02134). A relative tolerance (would accept "2.2 pp" for 2.13). Letting the LLM produce Markdown directly (citations couldn't be checked).
+- **Refinements after the first live run:**
+  - **Comparators:** `<`/`>` tokens ("p < 0.001") are checked as inequalities, but only against the values a statement *cites*. Uncited text such as the summary still needs an exact match, so a made-up "p < 0.01" can't pass because some unrelated value is small.
+  - **Paths:** whitespace inside evidence paths ("peeking. message") is ignored, since no tool key contains whitespace.
+
+  Wrong paths, unknown call ids, numbers missing from what a statement cites, and malformed JSON remain failures.
+- **Consequences:** Tolerance is lenient for numbers written with few digits ("2 pp" matches anything from 1.5 to 2.5 pp). Citation checking narrows that: the number must be in what the statement cites. Tool outputs carry Python-formatted `display` strings, so a model can copy instead of convert.
+
+## D-033: Read-only tools bound to one experiment; one new stats function
+- **Date:** 2026-11-26
+- **Phase:** 5
+- **Status:** accepted
+- **Context:** The analyst gets results only through tool calls into the stats engine and analytics.
+- **Decision:** `analyst/tools.py` offers `get_experiment`, `get_verdict`, `get_primary_metric`, `get_guardrails`, `get_secondary_metrics`, `get_trust_checks`, `get_offline_online` and `get_sample_size_scenarios` for analysis. A critique gets `get_experiment` and `get_design_review`.
+  - **Bound and read-only:** every tool is bound to the experiment being analyzed. The only argument is a treatment `variant`, restricted to that experiment's treatments. There are no write tools.
+  - **One look:** results are computed once per run, through the same path as `GET /results`. For a running experiment the analyst's read logs exactly one look for the peeking check.
+  - **New stats function:** `stats.power.units_to_detect` returns the total sample at which the observed effect would be detected at the target power, extrapolating SE ∝ 1/sqrt(n). It was written tests-first against the closed-form sample size and a hand-computed value.
+  - **Design facts:** `analyst/design.py` computes the facts for the critique: planned n, MDE relative to the baseline, days at the expected traffic, guardrail dimension coverage, and rule-based flags with stated thresholds (relative MDE above 20%, more than 28 days, power below 0.8, alpha above 0.1, no quality/latency/cost guardrail, a raw-count primary metric, more than 5 secondaries, no offline evals).
+- **Alternatives considered:** One "get everything" tool (wastes context and makes citations vague). Letting the model pass numbers into tools such as "sample size for effect X" (a channel for invented numbers).
+- **Not built:** spec feature 2 mentions segment breakdowns, but the event schema (`docs/events.md`) has no segment dimension. Adding one would change the event contract and the Worker, so it's left for a later decision with the user.
+
+## D-034: Skeptic rails and prompt-injection defense
+- **Date:** 2026-11-26
+- **Phase:** 5
+- **Status:** accepted
+- **Context:** The analyst's job is to argue against shipping. Hypotheses, decision rules, names, amendment reasons and eval names are user-written text the model reads.
+- **Decision:**
+  - **Rails** (`analyst/rails.py`):
+    - "Launch" only if the stats verdict is `ship`. The skeptic may be more cautious, never less.
+    - A failed SRM check requires "Iterate".
+    - "Keep collecting" only while running.
+    - Simulated experiments must say "Simulated" in the summary.
+  - **Injection, in layers:**
+    1. The system prompt and user turn are constants with no user text in them.
+    2. User text reaches the model only inside `{"untrusted_user_text": ...}` envelopes, which the prompt says are data.
+    3. Numbers inside envelopes never count as evidence.
+    4. The rails and the trace catch a model that obeys an injection anyway.
+    5. There is nothing to act on: no write tools, and no way to address another experiment.
+
+  Pre-registered conclusions and exploratory observations are separated by each claim's `basis`, and they are shown and printed in separate sections.
+- **Alternatives considered:** Sanitizing user text (impossible to do reliably for natural language). A second LLM as an injection classifier (more cost, and no guarantee).
+- **Consequences:** Tests replay a "compromised" model that follows an injected hypothesis. It is flagged by the Launch rail and by the trace. The eval includes an injection scenario.
+
+## D-035: Tests and the eval never need API keys
+- **Date:** 2026-11-26
+- **Phase:** 5
+- **Status:** accepted
+- **Context:** The exit criterion: no test depends on a live LLM call. The user asked for an eval harness reporting verdict accuracy, number-trace pass rate and unsupported-claim rate.
+- **Decision:**
+  - **Replay:** `analyst/replay.py` replays recorded replies, including recorded provider errors, so fallbacks replay too. Unit tests script replies directly.
+  - **Eval harness:** `python -m analyst.eval` seeds nine **simulated** scenarios into a throwaway Docker Postgres:
+    - the three seed demos;
+    - an SRM failure (10% of treatment visitors lost in logging, via the new `Demo.lost_units` knob);
+    - heavy peeking: 8 looks, stopped at 55% once significant. The stats verdict is `ship`; the expected verdict is Iterate;
+    - a latency guardrail breach with a primary win;
+    - an under-powered null;
+    - an adequately powered null (Kill);
+    - a prompt injection in the hypothesis, decision rule and name.
+  - **Live runs:** `--live` runs only on that manual command, and `--record` rewrites the recordings that `tests/test_analyst_eval.py` replays exactly.
+  - **Rate limits in live runs:** scenarios are paced 30 s apart (`--pace`). An eval-only `RetryingProvider` waits out per-minute 429s up to 4 times. A Retry-After over 60 s means a daily quota, so it falls back at once. The wrapper sits inside the recorder, so recordings hold only final outcomes and production never uses it.
+  - **Naive fake:** a fake analyst that copies the stats verdict scores 8 of 9; it misses only the peeking trap. That shows the set separates a skeptic from a rubber stamp.
+  - **Playwright:** the stack runs `tests.fake_analyst:create_app`, a deterministic, test-only fake labelled "fake" that must pass the real checks. Production builds providers from settings, and `create_app(providers=...)` is the only injection point, so there is no test backdoor in the HTTP API (as in D-021).
+- **Consequences:** Replays reproduce verdicts, flags and attempts exactly. Tool outputs are deterministic, apart from `days_running` drifting by seconds per run.
+
+## D-036: Conclude, append-only analyst runs, and frozen decision memos
+- **Date:** 2026-11-26
+- **Phase:** 5
+- **Status:** accepted (conclude stops a running experiment, decided by the user)
+- **Context:** D-014 places conclude in Phase 5. The memo must be stored append-only, and the experiment becomes concluded.
+- **Decision:** Migration 004:
+  - **Lifecycle:** it gains `concluded`, allowed only after `stopped`. `experimentlab_status()` returns `concluded`, and the Worker already rejects anything not running.
+  - **`analyst_runs`:** append-only. It stores the validated output, the full tool-call log as `evidence` (so any run can be re-checked), provider, model, attempts, trace and the flag.
+  - **`decision_memos`:** append-only and unique per experiment.
+    - The insert trigger checks the SHA-256 of the markdown, copies `is_simulated` from the experiment, and requires an analysis run of the same experiment.
+    - A deferred constraint trigger requires `concluded` to exist at commit, so a memo can only be written in the conclude transaction.
+  - **`POST /conclude`** does it in one transaction: `stopped` if running, `concluded`, then the memo. It uses the given analysis run, else the latest one, else runs one; if no provider can answer, it returns 503 and nothing changes.
+  - **`GET /memo`** returns the frozen copy once concluded. Before that it's a live draft with the latest verified run's narrative.
+  - **Auth:** analyst and conclude endpoints need the admin token, because they spend free-tier quota and are writes. `GET .../analyst/latest` is public, like results.
+- **Alternatives considered:** Requiring a stop before conclude (an extra step; the user chose one click). Re-rendering the memo on every view (the record could drift from what was decided).
+- **Consequences:** When concluding a running experiment, results are read at conclusion time; events that arrive in the milliseconds before the stop commits are ignored by the memo.
+
+## D-037: The human makes the decision; the analyst recommends
+- **Date:** 2026-11-26
+- **Phase:** 5
+- **Status:** accepted (decided by the user)
+- **Context:** Who makes the final Launch / Iterate / Kill call on Conclude.
+- **Decision:** The Conclude dialog defaults to the analyst's verdict, unless the run was flagged or said "Keep collecting". The person may override it, and a rationale and their name are required. The memo records both verdicts, says whether the human agreed with the analyst, and notes when the decision was made on simulated data.
+- **Alternatives considered:** The analyst's verdict as the final decision (removes human accountability from a launch call).
+- **Consequences:** `decision_memos` stores `analyst_verdict` and `human_decision` separately, so disagreement rates can be reported later.

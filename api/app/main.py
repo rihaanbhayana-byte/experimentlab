@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import hmac
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Annotated, Any
@@ -24,13 +24,20 @@ from psycopg_pool import ConnectionPool
 from pydantic import BaseModel
 
 import analytics
+from analyst import AnalystUnavailableError, Provider, build_providers, run_job
+from analyst.tools import ToolContext
 from app import results, store
 from app.memo import render_memo
 from app.planning import estimated_days, mde_target, plan_for
 from app.schemas import (
     EXPERIMENT_KEY_PATTERN,
     AmendmentCreate,
+    AnalystJob,
+    AnalystRunOut,
+    ConcludeRequest,
     ConfigOut,
+    CritiqueRequest,
+    DecisionRecordOut,
     ExperimentCreate,
     ExperimentOut,
     ExperimentSummary,
@@ -91,6 +98,8 @@ class MemoOut(BaseModel):
     is_simulated: bool
     filename: str
     markdown: str
+    # Set once concluded: the memo is then the frozen, stored copy (D-036).
+    decision: DecisionRecordOut | None = None
 
 
 class CalibrationRow(BaseModel):
@@ -129,6 +138,22 @@ def _results(
     return results.analyze(duck, exp, store.view_ns(conn, exp.key), evals, datetime.now(UTC))
 
 
+def _tool_context(
+    conn: store.Connection,
+    duck: duckdb.DuckDBPyConnection,
+    exp: ExperimentOut,
+    daily_units: int | None = None,
+) -> ToolContext:
+    started = exp.status not in ("draft", "locked")
+    return ToolContext(
+        exp=exp,
+        # The analyst's read counts as a look for the peeking check, like any other view.
+        results_fn=(lambda: _results(conn, duck, exp, record=True)) if started else None,
+        offline_evals=store.list_offline_evals(conn, exp.key),
+        daily_units=daily_units,
+    )
+
+
 def _summary(exp: ExperimentOut, r: results.ResultsOut | None) -> ExperimentSummary:
     m = exp.preregistration.document.primary_metric
     planned = exp.preregistration.planned_sample_size
@@ -149,8 +174,13 @@ def _summary(exp: ExperimentOut, r: results.ResultsOut | None) -> ExperimentSumm
     )  # fmt: skip
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, providers: Sequence[Provider] | None = None
+) -> FastAPI:
+    """`providers` overrides the LLM providers built from settings (tests inject recorded
+    replies; D-035). Production passes nothing."""
     settings = settings or Settings.from_env()
+    analyst_providers = list(providers) if providers is not None else build_providers(settings)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> Any:
@@ -164,7 +194,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             pool.close()
 
-    app = FastAPI(title="ExperimentLab API", version="0.4.0", lifespan=lifespan)
+    app = FastAPI(title="ExperimentLab API", version="0.5.0", lifespan=lifespan)
     app.state.settings = settings
     app.add_middleware(
         CORSMiddleware,
@@ -197,6 +227,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(analytics.AggregationError)
     async def _aggregation(_: Request, exc: analytics.AggregationError) -> JSONResponse:
         return JSONResponse({"detail": f"results can't be computed: {exc}"}, status_code=409)
+
+    @app.exception_handler(AnalystUnavailableError)
+    async def _unavailable(_: Request, exc: AnalystUnavailableError) -> JSONResponse:
+        detail = (
+            str(exc)
+            if exc.failures
+            else "The AI analyst isn't configured: set GROQ_API_KEY and/or GEMINI_API_KEY."
+        )
+        return JSONResponse({"detail": detail}, status_code=503)
 
     @app.exception_handler(store.ConflictError)
     async def _conflict(_: Request, exc: store.ConflictError) -> JSONResponse:
@@ -283,12 +322,89 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/experiments/{key}/memo")
     def get_memo(key: ExperimentKeyPath, conn: Conn, duck: Duck) -> MemoOut:
+        """The decision memo. Once concluded, the frozen copy stored at conclusion;
+        before that, a live draft with the latest analysis run's narrative."""
         exp = store.get_experiment(conn, key)
+        filename = f"decision-memo-{key}{'-SIMULATED' if exp.is_simulated else ''}.md"
+        stored = store.get_decision_memo(conn, key)
+        if stored is not None:
+            record, markdown = stored
+            return MemoOut(experiment_key=key, is_simulated=exp.is_simulated,
+                           filename=filename, markdown=markdown, decision=record)  # fmt: skip
         r = _results(conn, duck, exp, record=True)
         return MemoOut(
-            experiment_key=key, is_simulated=exp.is_simulated,
-            filename=f"decision-memo-{key}{'-SIMULATED' if exp.is_simulated else ''}.md",
-            markdown=render_memo(exp, r),
+            experiment_key=key, is_simulated=exp.is_simulated, filename=filename,
+            markdown=render_memo(exp, r, store.latest_analyst_run(conn, key, "analysis")),
+        )  # fmt: skip
+
+    # --- AI analyst (Phase 5) -----------------------------------------------------------
+    # Running the analyst spends free-tier LLM quota, so it needs the admin token; stored
+    # runs are public reads like results.
+
+    def _store_run(conn: store.Connection, job: AnalystJob, ctx: ToolContext) -> AnalystRunOut:
+        if not analyst_providers:
+            raise AnalystUnavailableError([])
+        return store.insert_analyst_run(conn, ctx.exp.key, run_job(job, ctx, analyst_providers))
+
+    @app.post("/experiments/{key}/analyst/critique", dependencies=[Admin])
+    def analyst_critique(
+        key: ExperimentKeyPath, conn: Conn, duck: Duck, body: CritiqueRequest | None = None
+    ) -> AnalystRunOut:
+        """Pre-launch design critique (draft or locked experiments)."""
+        exp = store.get_experiment(conn, key)
+        if exp.status not in ("draft", "locked"):
+            raise store.ConflictError(
+                f"the design critique is for experiments that haven't started (status: "
+                f"{exp.status}); run the results analysis instead"
+            )
+        ctx = _tool_context(conn, duck, exp, body.daily_units if body else None)
+        return _store_run(conn, "critique", ctx)
+
+    @app.post("/experiments/{key}/analyst/analysis", dependencies=[Admin])
+    def analyst_analysis(key: ExperimentKeyPath, conn: Conn, duck: Duck) -> AnalystRunOut:
+        """Results analysis arguing the case against launching (running or stopped)."""
+        exp = store.get_experiment(conn, key)
+        if exp.status not in ("running", "stopped"):
+            raise store.ConflictError(
+                f"results analysis needs a running or stopped experiment (status: {exp.status})"
+            )
+        return _store_run(conn, "analysis", _tool_context(conn, duck, exp))
+
+    @app.get("/experiments/{key}/analyst/latest")
+    def analyst_latest(key: ExperimentKeyPath, job: AnalystJob, conn: Conn) -> AnalystRunOut | None:
+        """The latest stored run, so viewing a page doesn't spend LLM quota."""
+        return store.latest_analyst_run(conn, key, job)
+
+    @app.post("/experiments/{key}/conclude", dependencies=[Admin])
+    def conclude(
+        key: ExperimentKeyPath, body: ConcludeRequest, conn: Conn, duck: Duck
+    ) -> ExperimentOut:
+        """Record the human decision with a frozen decision memo; stops a running
+        experiment in the same transaction. Final."""
+        exp = store.get_experiment(conn, key)
+        if exp.status not in ("running", "stopped"):
+            raise store.ConflictError(
+                f"only a running or stopped experiment can be concluded (status: {exp.status})"
+            )
+        if body.analysis_run_id is not None:
+            run = store.get_analyst_run(conn, key, body.analysis_run_id)
+            if run.job != "analysis":
+                raise store.UnprocessableError("analysis_run_id must name an analysis run")
+        else:
+            run = store.latest_analyst_run(conn, key, "analysis") or _store_run(
+                conn, "analysis", _tool_context(conn, duck, exp)
+            )
+        now = datetime.now(UTC)
+        final = exp.model_copy(update={"status": "concluded", "stopped_at": exp.stopped_at or now,
+                                       "concluded_at": now})  # fmt: skip
+        markdown = render_memo(
+            final, _results(conn, duck, final, record=False), run,
+            {"human_decision": body.decision, "rationale": body.rationale,
+             "decided_by": body.decided_by, "decided_at": now},
+        )  # fmt: skip
+        return store.conclude(
+            conn, key, run=run, decision=body.decision, rationale=body.rationale,
+            decided_by=body.decided_by, markdown=markdown,
         )  # fmt: skip
 
     @app.get("/experiments/{key}/offline-evals")

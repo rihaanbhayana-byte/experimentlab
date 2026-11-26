@@ -47,7 +47,9 @@ export default async function globalSetup(): Promise<void> {
   run('uv', ['run', 'python', '-m', 'scripts.seed_demo'], { cwd: api, env: dbEnv })
 
   const webOrigin = `http://localhost:${WEB_PORT}`
-  const uvicorn = start('uv', ['run', 'uvicorn', 'app.main:create_app', '--factory', '--host', '127.0.0.1',
+  // The analyst is a deterministic, test-only fake (api/tests/fake_analyst.py): no LLM
+  // calls and no keys. It still has to pass the real number-trace and citation checks.
+  const uvicorn = start('uv', ['run', 'uvicorn', 'tests.fake_analyst:create_app', '--factory', '--host', '127.0.0.1',
     '--port', String(API_PORT), '--log-level', 'warning'], api, {
     ...dbEnv,
     EXPERIMENTLAB_ADMIN_TOKEN: ADMIN_TOKEN,

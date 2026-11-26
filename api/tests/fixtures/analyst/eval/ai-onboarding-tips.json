@@ -1,0 +1,197 @@
+{
+ "scenario": "ai-onboarding-tips",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 21:26 UTC",
+ "result": {
+  "verdict": "Launch",
+  "stats_verdict": "ship",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "text": null,
+   "tool_calls": [
+    {
+     "id": "fc_cee82391-d4f3-47a0-80da-c5d547ff6d62",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "text": null,
+   "tool_calls": [
+    {
+     "id": "fc_dae9b54f-e0df-4f21-8955-29dab4c18428",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "text": null,
+   "tool_calls": [
+    {
+     "id": "fc_8a6a0069-22f8-4680-83e8-0421318fcc85",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "groq",
+   "model": "openai/gpt-oss-120b",
+   "text": null,
+   "tool_calls": [
+    {
+     "id": "fc_d27a08a5-eaa8-41a4-892a-b5b102e5cb25",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "groq",
+   "error": "rate_limited",
+   "status": 429
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfROszdaOVLybHxvqRTdSl9QtsLeasWK+/ecbO9w6a0tSuKTazLx4B/vwbV4lvUAw35c85/BxcQARRyQXmgko4FfWidYzme9GC1PkixMM598u5yTWJYEW6LsXRIGYm1oLrOpRfqlTq8BZNLTCJPs1bxBvbz4VfXanM27EB3GdEdAI+V863H8Zlk01SIacGNtU"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Launch\", \"summary\": \"The experiment is Simulated. The treatment variant won on the pre-registered primary metric with no SRM, no peeking, and passing guardrails.\", \"claims\": [{\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c7\", \"path\": \"metric.display.p_value\"}], \"text\": \"The primary metric `activated` increased by +4.31 pp with p-value <0.001.\"}, {\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c8\", \"path\": \"guardrails[0].display.harm\"}, {\"call_id\": \"c8\", \"path\": \"guardrails[0].guardrail.status\"}], \"text\": \"The guardrail `latency_p95` increased by +44.7 ms, which passed within the limit.\"}, {\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c8\", \"path\": \"guardrails[1].display.harm\"}, {\"call_id\": \"c8\", \"path\": \"guardrails[1].guardrail.status\"}], \"text\": \"The guardrail `cost_per_response` increased by +$0.000316, passing within the limit.\"}, {\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c10\", \"path\": \"sample_ratio_mismatch.details.p_value\"}], \"text\": \"Sample ratio mismatch check passed with p = 0.47.\"}, {\"basis\": \"exploratory\", \"evidence\": [{\"call_id\": \"c11\", \"path\": \"comparisons[1].gap_significant\"}], \"text\": \"Offline-online comparison showed a significant gap for `answer_quality`.\"}], \"tradeoffs\": [{\"evidence\": [{\"call_id\": \"c8\", \"path\": \"guardrails[0].display.diff\"}, {\"call_id\": \"c8\", \"path\": \"guardrails[1].display.diff\"}], \"text\": \"Higher activation is accompanied by a +3.2% increase in latency and a +14.6% increase in cost per response.\"}], \"risks\": [{\"evidence\": [{\"call_id\": \"c11\", \"path\": \"comparisons[1].gap_significant\"}], \"text\": \"The online improvement in `answer_quality` fell significantly short of offline predictions.\"}], \"what_would_change\": [{\"evidence\": [{\"call_id\": \"c8\", \"path\": \"guardrails[0].guardrail.max_degradation\"}], \"text\": \"If `latency_p95` degradation exceeded +300.0 ms.\"}]}",
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRNY1Ermhk5UXVJzA3HcIjVsrbjFbR48z48n+Lk2qT/I7OLgSjcDU4+0fh2x0l48ncR/PG4+GIQVFIQZ9xTfwmW+RoTLkGs2gGcVehA6IHlWibls7AHpLMQ4u0anx01TFkRtjx3Pmkpzkdb3iNJit85Emy0QHqItQjhaTKjmdhwHAiHX59PMsX3G5YxG0P/k"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Launch\", \"summary\": \"The data is Simulated. The treatment variant won on the pre-registered primary metric with no SRM, no peeking, and passing guardrails.\", \"claims\": [{\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c15\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c15\", \"path\": \"metric.display.p_value\"}], \"text\": \"The primary metric `activated` increased by +4.31 pp with p-value <0.001.\"}, {\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c16\", \"path\": \"guardrails[0].display.harm\"}, {\"call_id\": \"c16\", \"path\": \"guardrails[0].guardrail.status\"}], \"text\": \"The guardrail `latency_p95` increased by +44.7 ms, which passed within the limit.\"}, {\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c16\", \"path\": \"guardrails[1].display.harm\"}, {\"call_id\": \"c16\", \"path\": \"guardrails[1].guardrail.status\"}], \"text\": \"The guardrail `cost_per_response` increased by +$0.000316, passing within the limit.\"}, {\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c18\", \"path\": \"sample_ratio_mismatch.details.p_value\"}], \"text\": \"Sample ratio mismatch check passed with p = 0.47.\"}, {\"basis\": \"exploratory\", \"evidence\": [{\"call_id\": \"c19\", \"path\": \"comparisons[1].gap_significant\"}], \"text\": \"Offline-online comparison showed a significant gap for `answer_quality`.\"}], \"tradeoffs\": [{\"evidence\": [{\"call_id\": \"c16\", \"path\": \"guardrails[0].display.diff\"}, {\"call_id\": \"c16\", \"path\": \"guardrails[1].display.diff\"}], \"text\": \"Higher activation is accompanied by an increase in latency and an increase in cost per response.\"}], \"risks\": [{\"evidence\": [{\"call_id\": \"c19\", \"path\": \"comparisons[1].gap_significant\"}], \"text\": \"The online improvement in `answer_quality` fell significantly short of offline predictions.\"}], \"what_would_change\": [{\"evidence\": [{\"call_id\": \"c16\", \"path\": \"guardrails[0].guardrail.max_degradation\"}], \"text\": \"If `latency_p95` degradation exceeded +300.0 ms.\"}]}",
+   "tool_calls": []
+  }
+ ]
+}

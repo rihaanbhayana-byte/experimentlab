@@ -77,6 +77,7 @@ const STATUS_TONE: Record<ExperimentStatus, Tone> = {
   locked: 'info',
   running: 'good',
   stopped: 'neutral',
+  concluded: 'info',
 }
 
 export function StatusPill({ status }: { status: ExperimentStatus }): ReactElement {

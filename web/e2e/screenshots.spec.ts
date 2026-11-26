@@ -105,3 +105,42 @@ test('studio: designer, then locked with an amendment', async ({ page }) => {
   await shot(page, '03-studio-locked', 'light')
   await shot(page, '03-studio-locked', 'dark')
 })
+
+// Phase 5. The stack's analyst is the deterministic test-only fake (api/tests/fake_analyst.py),
+// labelled "fake" in the panel; it passes the real number-trace checks.
+test('analyst: critique, analysis, conclude and the frozen memo', async ({ page }) => {
+  await page.goto('/')
+  await page.evaluate((t) => sessionStorage.setItem('experimentlab_admin_token', t), ADMIN_TOKEN)
+
+  await open(page, '/new', (p) => expect(p.getByLabel('Name')).toBeVisible())
+  await page.getByLabel('Name').fill('Shorter AI answers')
+  await page.getByLabel('Experiment key').fill('shorter-answers')
+  await page.getByRole('checkbox', { name: /Simulated experiment/ }).check()
+  await page.getByLabel('Hypothesis').fill('Shorter answers from the assistant raise the share of users who rate an answer helpful.')
+  await page.getByLabel('Primary key').fill('helpful')
+  await page.getByLabel('Primary baseline').fill('0.30')
+  await page.getByLabel('MDE').fill('0.09')
+  await page.getByLabel('Decision rule').fill('Ship if the helpful rate rises significantly.')
+  await page.getByRole('button', { name: 'Create draft' }).click()
+  const critique = page.getByRole('region', { name: 'Design critique' })
+  await critique.getByRole('button', { name: 'Critique design' }).click()
+  await expect(critique.locator('[data-trace="passed"]')).toBeVisible()
+  await shot(page, '09-design-critique', 'light')
+  await shot(page, '09-design-critique', 'dark')
+
+  await open(page, '/experiments/ai-product-recs/results', (p) => expect(p.getByRole('region', { name: 'Verdict' })).toBeVisible())
+  const panel = page.getByRole('region', { name: 'Skeptic analyst' })
+  await panel.getByRole('button', { name: 'Run analysis' }).click()
+  await expect(panel.locator('[data-trace="passed"]')).toBeVisible()
+  await shot(page, '10-results-analyst', 'light')
+  await shot(page, '10-results-analyst', 'dark')
+
+  await page.getByRole('button', { name: 'Conclude' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Conclude the experiment' })
+  await dialog.getByLabel('Rationale').fill('Returns rose beyond the guardrail; rework ranking to avoid low-fit items, then rerun.')
+  await dialog.getByLabel('Decided by').fill('Growth PM')
+  await page.screenshot({ path: join(OUT, '11-conclude-dialog-light.png') })
+  await dialog.getByRole('button', { name: 'Conclude: Iterate' }).click()
+  await expect(page.locator('[data-memo="frozen"]')).toBeVisible()
+  await shot(page, '12-decision-memo-concluded', 'light')
+})

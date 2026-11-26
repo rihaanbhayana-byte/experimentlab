@@ -130,6 +130,23 @@ def mde_from_se(se: float, alpha: float = 0.05, power: float = 0.80) -> float:
     return (z_a + z_b) * check_positive("se", se)
 
 
+def units_to_detect(
+    effect: float, se: float, n_units: int, alpha: float = 0.05, power: float = 0.80
+) -> int:
+    """Total units at which `effect` would be detected with the given power.
+
+    Extrapolates the current standard error `se` (at `n_units` total units) as
+    SE ∝ 1/sqrt(n): n = n_units * (mde_from_se(se) / |effect|)^2, rounded up. This answers
+    "how much more data would this observed effect need", not post-hoc power (D-033).
+    """
+    effect = check_finite("effect", effect)
+    if effect == 0.0:
+        raise ValueError("effect must be non-zero")
+    n_units = check_int("n_units", n_units, minimum=1)
+    ratio = mde_from_se(se, alpha, power) / abs(effect)
+    return math.ceil(n_units * ratio * ratio - 1e-9)
+
+
 def mde_means(
     n_control: int, n_treatment: int, sigma: float, alpha: float = 0.05, power: float = 0.80
 ) -> float:

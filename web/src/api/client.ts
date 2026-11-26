@@ -2,9 +2,12 @@
 // token, which the user pastes into the Admin dialog. It lives in sessionStorage only
 // (D-027), so it is gone when the tab closes and is never written to disk by the app.
 import type {
+  AnalystJob,
+  AnalystRun,
   Calibration,
   Experiment,
   ExperimentSummary,
+  HumanDecision,
   Memo,
   Metric,
   OfflineEval,
@@ -124,4 +127,12 @@ export const api = {
   addOfflineEval: (key: string, body: Omit<OfflineEval, 'created_at'>) =>
     request<OfflineEval>('POST', `/experiments/${enc(key)}/offline-evals`, body, true),
   calibration: () => request<Calibration>('GET', '/offline-online'),
+  // AI analyst (Phase 5). Running it uses free-tier LLM quota, so it needs the admin token.
+  latestRun: (key: string, job: AnalystJob) =>
+    request<AnalystRun | null>('GET', `/experiments/${enc(key)}/analyst/latest?job=${job}`),
+  critique: (key: string, dailyUnits: number | null) =>
+    request<AnalystRun>('POST', `/experiments/${enc(key)}/analyst/critique`, { daily_units: dailyUnits }, true),
+  analysis: (key: string) => request<AnalystRun>('POST', `/experiments/${enc(key)}/analyst/analysis`, undefined, true),
+  conclude: (key: string, body: { decision: HumanDecision; rationale: string; decided_by: string; analysis_run_id: number | null }) =>
+    request<Experiment>('POST', `/experiments/${enc(key)}/conclude`, body, true),
 }

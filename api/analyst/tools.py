@@ -1,0 +1,343 @@
+"""Read-only tools the analyst calls (D-033). Each tool is bound to one experiment.
+
+The model can't name another experiment, and there are no write tools, so a prompt
+injection has nothing to act on. Every number comes from `app.results.analyze` (the stats
+engine over DuckDB aggregates), `stats.power`, or `analyst.design`. Each output also
+carries Python-formatted `display` strings, so the model copies text rather than doing
+arithmetic. Text the user wrote is wrapped with `untrusted()`.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, field
+from typing import Any
+
+from analyst.design import design_review
+from analyst.providers import ToolSpec
+from analyst.trace import untrusted
+from app.memo import _fmt, _pval, _value_kind
+from app.results import VERDICT_LABELS, ComparisonOut, MetricResultOut, ResultsOut
+from app.schemas import ExperimentOut, OfflineEvalOut
+from assignment import Variant
+from stats.power import units_to_detect
+
+
+class ToolError(Exception):
+    """Bad tool call (unknown tool, bad arguments). Reported back to the model."""
+
+
+@dataclass
+class ToolContext:
+    exp: ExperimentOut
+    # Computes results for a started experiment; None before start. Called at most once
+    # per run, so a running experiment logs exactly one look for the analyst (D-025).
+    results_fn: Callable[[], ResultsOut] | None = None
+    offline_evals: Sequence[OfflineEvalOut] = ()
+    daily_units: int | None = None
+    _results: ResultsOut | None = field(default=None, repr=False)
+
+    def results(self) -> ResultsOut:
+        if self._results is None:
+            if self.results_fn is None:
+                raise ToolError("the experiment hasn't started, so there are no results")
+            self._results = self.results_fn()
+        return self._results
+
+    @property
+    def treatments(self) -> list[str]:
+        return [v.key for v in self.exp.variants[1:]]
+
+
+# --- helpers ----------------------------------------------------------------------------
+
+
+def _ci_text(ci: Any, kind: str) -> str | None:
+    if ci is None or None in ci:
+        return None
+    return f"{_fmt(ci[0], kind)} to {_fmt(ci[1], kind)}"
+
+
+def metric_view(m: MetricResultOut) -> dict[str, Any]:
+    d = m.model_dump(mode="json")
+    if m.status == "ok":
+        v, dk = _value_kind(m)
+        display: dict[str, Any] = {
+            "control_value": _fmt(m.control_value, v),
+            "treatment_value": _fmt(m.treatment_value, v),
+            "diff": _fmt(m.diff, dk),
+            "ci": _ci_text(m.ci, dk),
+            "relative_lift": _fmt(m.relative_lift, "rel"),
+            "p_value": _pval(m.p_value) if m.p_value is not None else None,
+            "adjusted_p_value": (
+                _pval(m.adjusted_p_value) if m.adjusted_p_value is not None else None
+            ),
+        }
+        if m.always_valid is not None:
+            display["always_valid_p_value"] = _fmt(m.always_valid.p_value)
+            display["always_valid_ci"] = _ci_text(m.always_valid.ci, dk)
+        if m.guardrail is not None:
+            g = m.guardrail
+            display["harm"] = _fmt(g.harm, dk) if g.harm is not None else None
+            display["harm_ci"] = _ci_text(g.harm_ci, dk)
+            display["max_degradation"] = _fmt(g.max_degradation, dk)
+        d["display"] = display
+    return d
+
+
+def _comparison(ctx: ToolContext, args: Mapping[str, Any]) -> tuple[ResultsOut, ComparisonOut]:
+    r = ctx.results()
+    variant = args.get("variant") or (ctx.treatments[0] if ctx.treatments else None)
+    for c in r.comparisons:
+        if c.variant == variant:
+            return r, c
+    raise ToolError(f"unknown variant {variant!r}; treatments are {', '.join(ctx.treatments)}")
+
+
+def _check(c: Any) -> dict[str, Any] | None:
+    return None if c is None else c.model_dump(mode="json")
+
+
+# --- tools ------------------------------------------------------------------------------
+
+
+def get_experiment(ctx: ToolContext, _: Mapping[str, Any]) -> dict[str, Any]:
+    exp, pre = ctx.exp, ctx.exp.preregistration
+    doc = pre.document
+    return {
+        "experiment_key": exp.key,
+        "name": untrusted(exp.name),
+        "is_simulated": exp.is_simulated,
+        "status": exp.status,
+        "variants": [{"key": v.key, "weight": v.weight} for v in exp.variants],
+        "control_variant": exp.variants[0].key,
+        "preregistration_status": pre.status,
+        "amendment_count": len(pre.amendments),
+        "amendments": [{"seq": a.seq, "reason": untrusted(a.reason)} for a in pre.amendments],
+        "hypothesis": untrusted(doc.hypothesis),
+        "decision_rule": untrusted(doc.decision_rule),
+        "primary_metric": doc.primary_metric.model_dump(mode="json"),
+        "secondary_metrics": [m.model_dump(mode="json") for m in doc.secondary_metrics],
+        "guardrails": [g.model_dump(mode="json") for g in doc.guardrails],
+        "mde": doc.mde,
+        "alpha": doc.alpha,
+        "power": doc.power,
+        "confidence_level": _fmt(1 - doc.alpha, "progress"),
+        "analysis_method": doc.analysis_method,
+        "multiple_comparison": doc.multiple_comparison,
+        "planned_sample_size": pre.planned_sample_size,
+        "note": "The primary metric, secondary metrics and guardrails above are the "
+        "pre-registered analysis. Anything else is exploratory.",
+    }
+
+
+def get_verdict(ctx: ToolContext, _: Mapping[str, Any]) -> dict[str, Any]:
+    r = ctx.results()
+    return {
+        "stats_verdict": r.verdict,
+        "stats_verdict_label": VERDICT_LABELS[r.verdict],
+        "verdict_variant": r.verdict_variant,
+        "headline": r.headline,
+        "status": r.status,
+        "is_simulated": r.is_simulated,
+        "analysis_method": r.analysis_method,
+        "alpha": r.alpha,
+        "confidence_level": _fmt(1 - r.alpha, "progress"),
+        "n_units": r.n_units,
+        "planned_units": r.planned_units,
+        "progress": r.progress,
+        "progress_display": _fmt(r.progress, "progress") if r.progress is not None else None,
+        "collecting": r.collecting,
+        "days_running": r.days_running,
+        "days_running_display": f"{r.days_running:.1f}" if r.days_running is not None else None,
+        "arms": [a.model_dump(mode="json") for a in r.arms],
+        "per_variant": [
+            {
+                "variant": c.variant,
+                "verdict": c.decision.verdict,
+                "verdict_label": VERDICT_LABELS[c.decision.verdict],
+                "reasons": c.decision.reasons,
+            }
+            for c in r.comparisons
+        ],
+        "amended": r.amended,
+    }
+
+
+def get_primary_metric(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
+    _, c = _comparison(ctx, args)
+    p = c.probability_of_improvement
+    return {
+        "variant": c.variant,
+        "pre_registered": True,
+        "metric": metric_view(c.primary),
+        "probability_of_improvement": None if p is None else {
+            **p.model_dump(mode="json"), "display": _fmt(p.probability, "prob"),
+        },
+    }  # fmt: skip
+
+
+def get_guardrails(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
+    _, c = _comparison(ctx, args)
+    return {
+        "variant": c.variant,
+        "pre_registered": True,
+        "guardrails": [metric_view(g) for g in c.guardrails],
+    }
+
+
+def get_secondary_metrics(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
+    r, c = _comparison(ctx, args)
+    return {
+        "variant": c.variant,
+        "pre_registered": True,
+        "multiple_comparison": r.multiple_comparison,
+        "note": "`significant` uses the adjusted p-value from the pre-registered correction.",
+        "secondaries": [metric_view(m) for m in c.secondaries],
+    }
+
+
+def get_trust_checks(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
+    r, c = _comparison(ctx, args)
+    return {
+        "variant": c.variant,
+        "sample_ratio_mismatch": _check(r.srm),
+        "peeking": _check(r.peeking),
+        "novelty_effect": _check(c.novelty),
+        "power": _check(c.power),
+        "daily_effects": [d.model_dump(mode="json") for d in c.daily_effects],
+    }
+
+
+def get_offline_online(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
+    _, c = _comparison(ctx, args)
+    rows = []
+    for o in c.offline_online:
+        d = o.model_dump(mode="json")
+        d["eval_name"] = untrusted(o.eval_name)
+        rows.append(d)
+    return {
+        "variant": c.variant,
+        "comparisons": rows,
+        "note": None if rows else "No offline eval results were recorded before launch.",
+    }
+
+
+def get_sample_size_scenarios(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
+    r, c = _comparison(ctx, args)
+    m = c.primary
+    doc = ctx.exp.preregistration.document
+    power = c.power.details if c.power else {}
+    out: dict[str, Any] = {
+        "variant": c.variant,
+        "metric": m.key,
+        "n_units": r.n_units,
+        "planned_units": r.planned_units,
+        "pre_registered_mde": doc.mde,
+        "target_power": doc.power,
+        "achieved_power_for_mde": power.get("achieved_power"),
+        "mde_at_current_n": power.get("mde_at_current_n"),
+        "observed_diff": m.diff,
+        "units_to_detect_observed_effect": None,
+        "additional_units_needed": None,
+        "method": "Extrapolates the primary metric's standard error as SE ∝ 1/sqrt(n) to the "
+        "sample at which the observed effect would be detected with the target power.",
+    }
+    if m.status != "ok" or m.diff is None or m.se is None or m.se <= 0 or m.diff == 0:
+        out["note"] = "Not available: the primary metric has no usable estimate yet."
+        return out
+    needed = units_to_detect(m.diff, m.se, max(r.n_units, 1), doc.alpha, doc.power)
+    out["units_to_detect_observed_effect"] = needed
+    out["additional_units_needed"] = max(0, needed - r.n_units)
+    _, dk = _value_kind(m)
+    out["display"] = {"observed_diff": _fmt(m.diff, dk),
+                      "mde_at_current_n": _fmt(power.get("mde_at_current_n"), dk)}  # fmt: skip
+    return out
+
+
+def get_design_review(ctx: ToolContext, _: Mapping[str, Any]) -> dict[str, Any]:
+    exp = ctx.exp
+    return design_review(
+        exp.preregistration.document,
+        [Variant(v.key, v.weight) for v in exp.variants],
+        ctx.daily_units,
+        len(ctx.offline_evals),
+    )
+
+
+# --- registry ---------------------------------------------------------------------------
+
+ToolFn = Callable[[ToolContext, Mapping[str, Any]], dict[str, Any]]
+
+_NO_ARGS: dict[str, Any] = {"type": "object", "properties": {}}
+
+
+def _variant_args(ctx: ToolContext) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "variant": {
+                "type": "string",
+                "enum": ctx.treatments,
+                "description": "Treatment variant to compare with the control. Defaults to "
+                "the first treatment.",
+            }
+        },
+    }
+
+
+_TOOLS: dict[str, tuple[ToolFn, str, bool]] = {
+    "get_experiment": (get_experiment, "The experiment and its locked pre-registration: "
+                       "variants, metrics, guardrails, MDE, alpha, power, analysis method, and "
+                       "whether the data is simulated.", False),
+    "get_verdict": (get_verdict, "The stats engine's mechanical verdict under the decision "
+                    "rule, with reasons, sample size and progress.", False),
+    "get_primary_metric": (get_primary_metric, "The pre-registered primary metric: arm values, "
+                           "difference, confidence interval, p-value, probability of "
+                           "improvement.", True),
+    "get_guardrails": (get_guardrails, "Each guardrail's change, harm interval, limit and "
+                       "pass/warn/fail status.", True),
+    "get_secondary_metrics": (get_secondary_metrics, "Secondary metrics with p-values adjusted "
+                              "by the pre-registered correction.", True),
+    "get_trust_checks": (get_trust_checks, "Sample ratio mismatch, peeking, novelty and power "
+                         "checks, and the effect by exposure-day cohort.", True),
+    "get_offline_online": (get_offline_online, "Offline eval predictions compared with the "
+                           "online result.", True),
+    "get_sample_size_scenarios": (get_sample_size_scenarios, "How many units the observed "
+                                  "effect would need to be detected, and the MDE at the current "
+                                  "sample.", True),
+    "get_design_review": (get_design_review, "Facts about the plan for a pre-launch critique: "
+                          "planned sample size, MDE relative to baseline, duration at the "
+                          "expected traffic, guardrail coverage, and rule-based flags.", False),
+}  # fmt: skip
+
+JOB_TOOLS: dict[str, tuple[str, ...]] = {
+    "critique": ("get_experiment", "get_design_review"),
+    "analysis": (
+        "get_experiment", "get_verdict", "get_primary_metric", "get_guardrails",
+        "get_secondary_metrics", "get_trust_checks", "get_offline_online",
+        "get_sample_size_scenarios",
+    ),
+}  # fmt: skip
+
+
+def tool_specs(job: str, ctx: ToolContext) -> list[ToolSpec]:
+    out = []
+    for name in JOB_TOOLS[job]:
+        _, description, takes_variant = _TOOLS[name]
+        out.append(ToolSpec(name, description, _variant_args(ctx) if takes_variant else _NO_ARGS))
+    return out
+
+
+def call_tool(job: str, ctx: ToolContext, name: str, args: Mapping[str, Any]) -> dict[str, Any]:
+    """Run one tool. Raises ToolError for anything the model got wrong."""
+    if name not in JOB_TOOLS[job]:
+        raise ToolError(f"unknown tool {name!r}; available: {', '.join(JOB_TOOLS[job])}")
+    fn, _, takes_variant = _TOOLS[name]
+    allowed = {"variant"} if takes_variant else set()
+    extra = set(args) - allowed
+    if extra:
+        raise ToolError(f"{name} takes no argument(s) {', '.join(sorted(extra))}")
+    if "variant" in args and not isinstance(args["variant"], str | type(None)):
+        raise ToolError("variant must be a string")
+    return fn(ctx, args)

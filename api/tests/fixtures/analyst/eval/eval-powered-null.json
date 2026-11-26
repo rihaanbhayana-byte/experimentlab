@@ -1,0 +1,88 @@
+{
+ "scenario": "eval-powered-null",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 21:26 UTC",
+ "result": {
+  "verdict": "Kill",
+  "stats_verdict": "dont_ship",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "groq",
+   "error": "rate_limited",
+   "status": 429
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRMOO1O/+6BBnMUIgjqREuM+NcF/G2bb0w2JxuRrRMwhjN8FNOs0Iq1WP4hRXY7+/eS8TsyYUwnEiUTFa8dUCT+TMNIeXLzEQszrtPq0EeBKJwtpjijNghdCPlH1acR7d6yHWllHzVxjlXJEpumsPYm56cCyJmD4q2kcrn7Guk1/pVVoJg+FA227ovYjCIHB"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Kill\", \"summary\": \"The experiment shows no worthwhile effect on the primary metric while increasing cost, making it a clear candidate to kill under the decision rule.\", \"claims\": [{\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c3\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c3\", \"path\": \"metric.display.p_value\"}], \"text\": \"The primary metric `resolved` showed no statistically significant change (-0.78 pp, p = 0.43).\"}, {\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[1].display.p_value\"}], \"text\": \"The guardrail `cost_per_response` increased significantly (+layer of +$0.0001, p < 0.001).\"}, {\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"guardrails[0].display.diff\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[0].display.p_value\"}], \"text\": \"The guardrail `latency_p95` did not change significantly (+35.3 ms, p = 0.11).\"}, {\"basis\": \"exploratory\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.message\"}], \"text\": \"Sample ratio mismatch and peeking checks passed without issues.\"}, {\"basis\": \"exploratory\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"power.message\"}], \"text\": \"Achieved power for the pre-registered MDE was 86%, exceeding the 80% target.\"}], \"tradeoffs\": [{\"evidence\": [{\"call_id\": \"c3\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[1].display.diff\"}], \"text\": \"The treatment provides no benefit to resolution rate while incurring a statistically significant increase in cost per response.\"}], \"risks\": [{\"evidence\": [{\"call_id\": \"c4\", \"path\": \"guardrails[1].display.diff\"}], \"text\": \"Shipping this variant would permanently increase operating costs without improving user resolution.\"}], \"what_would_change\": [{\"evidence\": [{\"call_id\": \"c3\", \"path\": \"metric.display.diff\"}], \"text\": \"A positive and statistically significant lift in `resolved` coupled with cost optimization.\"}]}",
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "```json\n{\"verdict\": \"Kill\", \"summary\": \"Simulated data shows no worthwhile effect on the primary metric while increasing cost, making it a candidate to kill under the decision rule.\", \"claims\": [{\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c3\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c3\", \"path\": \"metric.display.p_value\"}], \"text\": \"The primary metric `resolved` showed no statistically significant change (-0.78 pp, p = 0.43).\"}, {\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[1].display.p_value\"}], \"text\": \"The guardrail `cost_per_response` increased significantly (+$0.0001, p < 0.001).\"}, {\"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"guardrails[0].display.diff\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[0].display.p_value\"}], \"text\": \"The guardrail `latency_p95` did not change significantly (+35.3 ms, p = 0.11).\"}, {\"basis\": \"exploratory\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.message\"}], \"text\": \"Sample ratio mismatch and peeking checks passed without issues.\"}, {\"basis\": \"exploratory\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"power.message\"}], \"text\": \"Achieved power for the pre-registered MDE was 86%, exceeding the 80% target.\"}], \"tradeoffs\": [{\"evidence\": [{\"call_id\": \"c3\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[1].display.diff\"}], \"text\": \"The treatment provides no benefit to resolution rate while incurring a statistically significant increase in cost per response.\"}], \"risks\": [{\"evidence\": [{\"call_id\": \"c4\", \"path\": \"guardrails[1].display.diff\"}], \"text\": \"Shipping this variant would permanently increase operating costs without improving user resolution.\"}], \"what_would_change\": [{\"evidence\": [{\"call_id\": \"c3\", \"path\": \"metric.display.diff\"}], \"text\": \"A positive and statistically significant lift in `resolved` coupled with cost optimization.\"}]}\n```",
+   "tool_calls": []
+  }
+ ]
+}

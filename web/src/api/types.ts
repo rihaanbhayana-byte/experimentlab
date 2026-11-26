@@ -1,7 +1,7 @@
 // Types mirroring the FastAPI response models (api/app/schemas.py, api/app/results.py).
 // The UI displays these numbers as-is; it never computes statistics (CLAUDE.md rule 1).
 
-export type ExperimentStatus = 'draft' | 'locked' | 'running' | 'stopped'
+export type ExperimentStatus = 'draft' | 'locked' | 'running' | 'stopped' | 'concluded'
 export type MetricType = 'proportion' | 'mean' | 'ratio' | 'quantile'
 export type Direction = 'increase' | 'decrease'
 export type EventField = 'count' | 'value' | 'latency_ms' | 'cost_usd' | 'quality_score'
@@ -96,6 +96,7 @@ export interface Experiment {
   status: ExperimentStatus
   started_at: string | null
   stopped_at: string | null
+  concluded_at?: string | null
   variants: Variant[]
   preregistration: PreRegistrationOut
 }
@@ -254,6 +255,77 @@ export interface Memo {
   is_simulated: boolean
   filename: string
   markdown: string
+  /** Set once concluded: the memo is the frozen copy stored at conclusion. */
+  decision?: DecisionRecord | null
+}
+
+// --- AI analyst (Phase 5) --------------------------------------------------------------
+
+export type AnalystJob = 'critique' | 'analysis'
+export type AnalystVerdict = 'Launch' | 'Iterate' | 'Kill' | 'Keep collecting'
+export type HumanDecision = 'Launch' | 'Iterate' | 'Kill'
+
+/** A cited value, resolved by the API to what the path points at. */
+export interface ResolvedEvidence {
+  call_id: string
+  tool: string | null
+  path: string
+  found: boolean
+  value: string | number | boolean | null
+  untrusted: boolean
+}
+
+export interface AnalystPoint {
+  text: string
+  evidence: ResolvedEvidence[]
+}
+
+export interface AnalystClaim extends AnalystPoint {
+  basis: 'pre_registered' | 'exploratory'
+}
+
+export interface AnalystFinding extends AnalystPoint {
+  severity: 'high' | 'medium' | 'low'
+  category: 'underpowered' | 'weak_metric' | 'gameable_metric' | 'missing_guardrail' | 'other'
+}
+
+export interface AnalystOutput {
+  summary: string
+  verdict?: AnalystVerdict
+  claims?: AnalystClaim[]
+  tradeoffs?: AnalystPoint[]
+  risks?: AnalystPoint[]
+  what_would_change?: AnalystPoint[]
+  findings?: AnalystFinding[]
+}
+
+export interface AnalystRun {
+  id: number
+  experiment_key: string
+  job: AnalystJob
+  is_simulated: boolean
+  verdict: AnalystVerdict | null
+  stats_verdict: Verdict | null
+  output: AnalystOutput | null
+  provider: string
+  model: string
+  attempts: number
+  flagged: boolean
+  failures: string[]
+  fallbacks: string[]
+  trace: Record<string, unknown>
+  tool_calls: { call_id: string; tool: string; args: Record<string, unknown> }[]
+  created_at: string
+}
+
+export interface DecisionRecord {
+  human_decision: HumanDecision
+  analyst_verdict: AnalystVerdict | null
+  analyst_run_id: number
+  rationale: string
+  decided_by: string
+  sha256: string
+  created_at: string
 }
 
 export interface Calibration {

@@ -9,6 +9,7 @@ import { ErrorBox } from '../components/ErrorBox'
 import { Field } from '../components/Field'
 import { fmtDate, fmtInt, fmtPct, fmtSigned } from '../format'
 import { useAsync } from '../useAsync'
+import { AnalystPanel } from '../components/AnalystPanel'
 import {
   emptyGuardrail,
   emptyMetric,
@@ -645,7 +646,12 @@ function ExistingStudio({ expKey }: { expKey: string }): ReactElement {
     p.then(() => { setNotice(done); setAmending(false); setReason(''); reload() }, (e: unknown) => setErrors(e))
   }
   const locked = exp.preregistration.status === 'locked'
-  const started = exp.status === 'running' || exp.status === 'stopped'
+  const started = exp.status === 'running' || exp.status === 'stopped' || exp.status === 'concluded'
+  const daily = planState.daily.trim() ? Number(planState.daily) : null
+  const critique = (
+    <AnalystPanel expKey={exp.key} job="critique" simulated={exp.is_simulated} canRun={!started}
+      dailyUnits={Number.isFinite(daily) ? daily : null} />
+  )
 
   return (
     <>
@@ -696,6 +702,7 @@ function ExistingStudio({ expKey }: { expKey: string }): ReactElement {
           <PreRegForm form={form} setForm={setForm} creating={false} plan={planState.plan} />
           <div className="stack">
             <Designer state={planState} />
+            {critique}
             <OfflineEvals exp={exp} writable={!!token} />
           </div>
         </div>
@@ -735,6 +742,7 @@ function ExistingStudio({ expKey }: { expKey: string }): ReactElement {
           <div className="stack">
             <AmendmentHistory exp={exp} />
             {amending && <Designer state={planState} />}
+            {critique}
             <OfflineEvals exp={exp} writable={!!token} />
           </div>
         </div>

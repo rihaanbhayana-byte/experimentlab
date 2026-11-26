@@ -1,0 +1,88 @@
+{
+ "scenario": "eval-latency-breach",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 21:26 UTC",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "tradeoff",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "groq",
+   "error": "rate_limited",
+   "status": 429
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRNiMOTVocqnY/blomHLzW1GmOd4GdiS7M7kK6PWH6j3HTqXDcEl5e0SA02kbzhSUA7+phpk0KDWMdmpW8Sw+PKBX1mLlPcD0sSzXRgasKPMmP6JykB2hsYcxVSfmV3OrfEEZYevS6l69MhcsM8EBpbQ4qmlRFnd6Uy6RJULj0IBc5w0oNRMohXKzT0jhBkw"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"The treatment variant shows a significant positive lift on the primary metric `activated`, but it fails a pre-registered guardrail by significantly degrading `latency_p95`. Because of this breached guardrail, the stats verdict and decision rule dictate that we must iterate rather than ship.\",\n  \"claims\": [\n    {\n      \"text\": \"The primary metric `activated` improved significantly by +4.40 pp with a p-value of <0.001.\",\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\"call_id\": \"c3\", \"path\": \"metric.display.diff\"},\n        {\"call_id\": \"c3\", \"path\": \"metric.display.p_value\"}\n      ]\n    },\n    {\n      \"text\": \"The guardrail `latency_p95` was breached, increasing by +613.4 ms against a max allowed degradation of +200.0 ms.\",\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].display.diff\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].display.max_degradation\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].guardrail.status\"}\n      ]\n    },\n    {\n      \"text\": \"The guardrail `cost_per_response` stayed within acceptable limits, showing a small increase of +$0.000117 against a max degradation limit of +$0.002.\",\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"guardrails[1].display.diff\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[1].display.max_degradation\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[1].guardrail.status\"}\n      ]\n    },\n    {\n      \"text\": \"The data is simulated.\",\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\"call_id\": \"c1\", \"path\": \"is_simulated\"},\n        {\"call_id\": \"c2\", \"path\": \"headline\"}\n      ]\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"We achieve a substantial relative lift of +22.9% on user activation (`activated`), but at the cost of a +43.7% relative increase in `latency_p95`.\",\n      \"evidence\": [\n        {\"call_id\": \"c3\", \"path\": \"metric.display.relative_lift\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].display.relative_lift\"}\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Shipping with a severely degraded `latency_p95` (reaching 2,017 ms) risks hurting overall user experience and long-term retention despite the short-term activation gain.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].display.treatment_value\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].guardrail.status\"}\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Optimizing the treatment variant to reduce latency below the +200.0 ms degradation limit while preserving the positive lift on `activated`.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].display.max_degradation\"},\n        {\"call_id\": \"c3\", \"path\": \"metric.display.diff\"}\n      ]\n    }\n  ]\n}",
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "```json\n{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"Simulated data shows that the treatment variant improves the primary metric but breaches a pre-registered latency guardrail.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is Simulated.\",\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\"call_id\": \"c1\", \"path\": \"is_simulated\"},\n        {\"call_id\": \"c2\", \"path\": \"headline\"}\n      ]\n    },\n    {\n      \"text\": \"The primary metric `activated` increased by +4.40 pp with p-value <0.001.\",\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\"call_id\": \"c3\", \"path\": \"metric.display.diff\"},\n        {\"call_id\": \"c3\", \"path\": \"metric.display.p_value\"}\n      ]\n    },\n    {\n      \"text\": \"The guardrail `latency_p95` failed, increasing by +613.4 ms against a max degradation of +200.0 ms.\",\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].display.diff\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].display.max_degradation\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].guardrail.status\"}\n      ]\n    },\n    {\n      \"text\": \"The guardrail `cost_per_response` passed within the allowed limit of +$0.002.\",\n      \"basis\": \"pre_registered\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"guardrails[1].display.max_degradation\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[1].guardrail.status\"}\n      ]\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"The treatment achieves a relative lift of +22.9% on `activated`, but degrades `latency_p95` by +43.7%.\",\n      \"evidence\": [\n        {\"call_id\": \"c3\", \"path\": \"metric.display.relative_lift\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].display.relative_lift\"}\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Launching with a breached `latency_p95` guardrail violates the pre-registered decision rule.\",\n      \"evidence\": [\n        {\"call_id\": \"c1\", \"path\": \"decision_rule\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].guardrail.status\"}\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Optimizing the treatment variant to fix the latency regression while keeping the positive activation lift.\",\n      \"evidence\": [\n        {\"call_id\": \"c3\", \"path\": \"metric.display.diff\"},\n        {\"call_id\": \"c4\", \"path\": \"guardrails[0].guardrail.status\"}\n      ]\n    }\n  ]\n}\n```",
+   "tool_calls": []
+  }
+ ]
+}

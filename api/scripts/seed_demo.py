@@ -65,6 +65,9 @@ class Demo:
     final_status: str  # "running" or "stopped"
     views_at: tuple[int, ...] = ()  # simulated interim looks (units seen at each view)
     tip_clicks: dict[str, float] | None = None
+    # Share of each arm's visitors that never reach the database (simulated logging loss,
+    # for the SRM eval scenario). Unset for the demos, so their data is unchanged.
+    lost_units: dict[str, float] | None = None
 
 
 LATENCY_P95 = {
@@ -208,6 +211,8 @@ def _events(
     for i, offset in enumerate(offsets):
         unit = f"sim-{demo.key}-{i:05d}"
         variant = assign(demo.salt, variants, unit)
+        if demo.lost_units and rng.random() < demo.lost_units.get(variant, 0.0):
+            continue
         arm = demo.arms[variant]
         t0 = start + timedelta(seconds=float(offset))
 

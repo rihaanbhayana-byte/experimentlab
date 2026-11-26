@@ -28,13 +28,16 @@ from app.prereg import (
 from app.schemas import (
     AmendmentCreate,
     AmendmentOut,
+    AnalystRunOut,
     ConfigOut,
+    DecisionRecordOut,
     ExperimentCreate,
     ExperimentOut,
     OfflineEvalCreate,
     OfflineEvalOut,
     PreRegistration,
     PreRegistrationOut,
+    ToolCallOut,
     VariantOut,
 )
 from assignment import Variant
@@ -95,7 +98,9 @@ def _load(
         " (select at from experiment_lifecycle l"
         "   where l.experiment_id = e.id and l.event = 'started') as started_at,"
         " (select at from experiment_lifecycle l"
-        "   where l.experiment_id = e.id and l.event = 'stopped') as stopped_at"
+        "   where l.experiment_id = e.id and l.event = 'stopped') as stopped_at,"
+        " (select at from experiment_lifecycle l"
+        "   where l.experiment_id = e.id and l.event = 'concluded') as concluded_at"
         " from experiments e join preregistrations p on p.experiment_id = e.id"
         " where e.key = %s" + (" for update of p" if for_update else ""),
         (key,),
@@ -165,6 +170,7 @@ def get_experiment(conn: Connection, key: str) -> ExperimentOut:
         status=row["status"],
         started_at=row["started_at"],
         stopped_at=row["stopped_at"],
+        concluded_at=row["concluded_at"],
         variants=[VariantOut(key=v.key, weight=v.weight) for v in row["variants"]],
         preregistration=prereg,
     )
@@ -346,3 +352,120 @@ def list_offline_evals(conn: Connection, key: str) -> list[OfflineEvalOut]:
             (row["id"],),
         )
         return [OfflineEvalOut(**r) for r in cur.fetchall()]
+
+
+# --- AI analyst runs and conclude (D-036) -------------------------------------------------
+
+_RUN_COLUMNS = (
+    "r.id, e.key as experiment_key, r.job, e.is_simulated, r.verdict, r.output, r.evidence,"
+    " r.provider, r.model, r.attempts, r.trace, r.flagged, r.created_at"
+)
+
+
+def _run_out(row: dict[str, Any]) -> AnalystRunOut:
+    trace = dict(row["trace"])
+    return AnalystRunOut(
+        id=row["id"], experiment_key=row["experiment_key"], job=row["job"],
+        is_simulated=row["is_simulated"], verdict=row["verdict"],
+        stats_verdict=trace.pop("stats_verdict", None), output=row["output"],
+        provider=row["provider"], model=row["model"], attempts=row["attempts"],
+        flagged=row["flagged"], failures=trace.pop("failures", []),
+        fallbacks=trace.get("fallbacks", []), trace=trace,
+        tool_calls=[ToolCallOut(call_id=k, tool=v["tool"], args=v.get("args", {}))
+                    for k, v in row["evidence"].items()],
+        created_at=row["created_at"],
+    )  # fmt: skip
+
+
+def insert_analyst_run(conn: Connection, key: str, run: Any) -> AnalystRunOut:
+    """Store an `analyst.AnalystRun` (append-only). `evidence` keeps the full tool log."""
+    trace = {**run.trace, "failures": run.failures, "stats_verdict": run.stats_verdict}
+    with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+        row = _load(cur, key)
+        cur.execute(
+            "insert into analyst_runs (experiment_id, job, verdict, output, evidence, provider,"
+            " model, attempts, trace, flagged) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)"
+            " returning id",
+            (row["id"], run.job, run.verdict, Jsonb(run.output), Jsonb(run.calls), run.provider,
+             run.model, run.attempts, Jsonb(trace), run.flagged),
+        )  # fmt: skip
+        created = cur.fetchone()
+        assert created is not None
+    return get_analyst_run(conn, key, created["id"])
+
+
+def get_analyst_run(conn: Connection, key: str, run_id: int) -> AnalystRunOut:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            f"select {_RUN_COLUMNS} from analyst_runs r join experiments e"
+            " on e.id = r.experiment_id where e.key = %s and r.id = %s",
+            (key, run_id),
+        )
+        row = cur.fetchone()
+    if row is None:
+        raise NotFoundError(f"analyst run {run_id} not found for experiment {key!r}")
+    return _run_out(row)
+
+
+def latest_analyst_run(conn: Connection, key: str, job: str) -> AnalystRunOut | None:
+    with conn.cursor(row_factory=dict_row) as cur:
+        _load(cur, key)  # 404 for an unknown experiment
+        cur.execute(
+            f"select {_RUN_COLUMNS} from analyst_runs r join experiments e"
+            " on e.id = r.experiment_id where e.key = %s and r.job = %s"
+            " order by r.id desc limit 1",
+            (key, job),
+        )
+        row = cur.fetchone()
+    return None if row is None else _run_out(row)
+
+
+def conclude(
+    conn: Connection,
+    key: str,
+    *,
+    run: AnalystRunOut,
+    decision: str,
+    rationale: str,
+    decided_by: str,
+    markdown: str,
+) -> ExperimentOut:
+    """Conclude: stop (if running), record 'concluded' and the frozen memo, atomically."""
+    if run.job != "analysis" or run.experiment_key != key:
+        raise UnprocessableError("conclude needs an analysis run of this experiment")
+    with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
+        row = _load(cur, key, for_update=True)
+        if row["status"] not in ("running", "stopped"):
+            raise ConflictError(
+                f"only a running or stopped experiment can be concluded (status: {row['status']})"
+            )
+        if row["status"] == "running":
+            cur.execute(
+                "insert into experiment_lifecycle (experiment_id, event) values (%s, 'stopped')",
+                (row["id"],),
+            )
+        cur.execute(
+            "insert into experiment_lifecycle (experiment_id, event) values (%s, 'concluded')",
+            (row["id"],),
+        )
+        cur.execute(
+            "insert into decision_memos (experiment_id, analyst_run_id, analyst_verdict,"
+            " human_decision, rationale, decided_by, markdown, sha256, is_simulated)"
+            " values (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+            (row["id"], run.id, run.verdict, decision, rationale, decided_by, markdown,
+             sha256_hex(markdown), row["is_simulated"]),
+        )  # fmt: skip
+    return get_experiment(conn, key)
+
+
+def get_decision_memo(conn: Connection, key: str) -> tuple[DecisionRecordOut, str] | None:
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(
+            "select m.* from decision_memos m join experiments e on e.id = m.experiment_id"
+            " where e.key = %s",
+            (key,),
+        )
+        row = cur.fetchone()
+    if row is None:
+        return None
+    return DecisionRecordOut(**{k: row[k] for k in DecisionRecordOut.model_fields}), row["markdown"]

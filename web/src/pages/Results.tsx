@@ -1,7 +1,9 @@
-import { useState, type ReactElement } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useRef, useState, type ReactElement } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { Check, Comparison, Experiment, MetricResult, Results as ResultsT } from '../api/types'
+import type { AnalystRun, Check, Comparison, Experiment, HumanDecision, MetricResult, Results as ResultsT } from '../api/types'
+import { AnalystPanel } from '../components/AnalystPanel'
+import { useAdminToken } from '../components/Layout'
 import { CheckBadge, SimulatedBadge, SimulatedBanner, StatusIcon, StatusPill, VERDICT_TONE, VerdictIcon } from '../components/Badges'
 import { ErrorBox } from '../components/ErrorBox'
 import { CIMini, IntervalPlot, TrendChart } from '../components/Charts'
@@ -484,8 +486,79 @@ function Tiles({ r, exp }: { r: ResultsT; exp: Experiment }): ReactElement {
   )
 }
 
+const DECISIONS: HumanDecision[] = ['Launch', 'Iterate', 'Kill']
+
+/** Conclude: the human decision, defaulting to the analyst's recommendation. Final. */
+function ConcludeButton({ exp, run }: { exp: Experiment; run: AnalystRun | null }): ReactElement {
+  const ref = useRef<HTMLDialogElement>(null)
+  const navigate = useNavigate()
+  const recommended = run && !run.flagged && run.verdict && run.verdict !== 'Keep collecting' ? run.verdict : null
+  const [decision, setDecision] = useState<HumanDecision>('Iterate')
+  const [rationale, setRationale] = useState('')
+  const [by, setBy] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const open = () => {
+    setDecision(recommended ?? 'Iterate')
+    setError(null)
+    ref.current?.showModal()
+  }
+  const submit = () => {
+    setBusy(true)
+    setError(null)
+    api.conclude(exp.key, { decision, rationale: rationale.trim(), decided_by: by.trim(), analysis_run_id: run?.id ?? null })
+      .then(() => { ref.current?.close(); navigate(`/experiments/${exp.key}/memo`) }, (e: unknown) => setError(e))
+      .finally(() => setBusy(false))
+  }
+  return (
+    <>
+      <button type="button" className="btn" onClick={open}>Conclude</button>
+      <dialog ref={ref} aria-labelledby="conclude-title">
+        <div className="dialog-body">
+          <h2 id="conclude-title">Conclude the experiment</h2>
+          <div className="muted small">
+            Records your decision with a frozen decision memo. This is final: the memo can't be edited
+            {exp.status === 'running' ? ', and the experiment stops collecting events now' : ''}.
+            {!run && ' No analysis has been run yet, so the analyst runs first (this uses LLM quota).'}
+          </div>
+          {exp.is_simulated && <div className="note-box small">This decision is recorded on <strong>simulated</strong> data.</div>}
+          <fieldset className="decision-choice">
+            <legend>Decision</legend>
+            {DECISIONS.map((d) => (
+              <label key={d} className="check-row">
+                <input type="radio" name="decision" value={d} checked={decision === d} onChange={() => setDecision(d)} />
+                {d}{recommended === d && <span className="faint small"> (analyst's recommendation)</span>}
+              </label>
+            ))}
+          </fieldset>
+          {recommended && decision !== recommended && (
+            <div className="note-box small">You're overriding the analyst ({recommended}). Say why in the rationale.</div>
+          )}
+          <label className="field">Rationale (required)
+            <textarea aria-label="Rationale" value={rationale} onChange={(e) => setRationale(e.target.value)}
+              placeholder="Why this decision? What evidence carried it?" />
+          </label>
+          <label className="field">Decided by (required)
+            <input aria-label="Decided by" value={by} onChange={(e) => setBy(e.target.value)} placeholder="Name or team" />
+          </label>
+          <ErrorBox error={error} />
+        </div>
+        <div className="dialog-foot">
+          <button type="button" className="btn" onClick={() => ref.current?.close()}>Cancel</button>
+          <button type="button" className="btn primary" disabled={busy || !rationale.trim() || !by.trim()} onClick={submit}>
+            {busy ? 'Concluding…' : `Conclude: ${decision}`}
+          </button>
+        </div>
+      </dialog>
+    </>
+  )
+}
+
 export function Results(): ReactElement {
   const { key = '' } = useParams()
+  const token = useAdminToken()
+  const [run, setRun] = useState<AnalystRun | null>(null)
+  const latest = useAsync(() => api.latestRun(key, 'analysis'), [key])
   const { data, error, loading } = useAsync(
     () => Promise.all([api.results(key), api.getExperiment(key)]),
     [key],
@@ -519,10 +592,18 @@ export function Results(): ReactElement {
         </div>
         <div className="row">
           <Link to={`/experiments/${key}`} className="btn">Pre-registration</Link>
+          {token && (r.status === 'running' || r.status === 'stopped') && (
+            <ConcludeButton exp={exp} run={run ?? latest.data ?? null} />
+          )}
           <Link to={`/experiments/${key}/memo`} className="btn primary"><FileIcon width={15} />Decision memo</Link>
         </div>
       </div>
       {r.is_simulated && <SimulatedBanner />}
+      {r.status === 'concluded' && (
+        <div className="note-box" role="status" style={{ marginBottom: 16 }}>
+          <strong>Concluded.</strong> The decision and its memo are frozen. <Link to={`/experiments/${key}/memo`}>Read the decision memo</Link>.
+        </div>
+      )}
       {r.comparisons.length > 1 && (
         <div className="tabs" role="tablist">
           {r.comparisons.map((cmp, i) => (
@@ -534,6 +615,8 @@ export function Results(): ReactElement {
       )}
       <div className="stack">
         <VerdictPanel r={r} c={c} />
+        <AnalystPanel expKey={key} job="analysis" simulated={r.is_simulated}
+          canRun={r.status === 'running' || r.status === 'stopped'} onRun={setRun} />
         {r.collecting && (
           <div className="note-box">
             Fixed-horizon experiment still collecting. These numbers aren't final until the planned sample size, and this

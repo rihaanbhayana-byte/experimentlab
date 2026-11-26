@@ -6,6 +6,7 @@ import { api } from '../api/client'
 import { SimulatedBadge, SimulatedBanner } from '../components/Badges'
 import { ErrorBox } from '../components/ErrorBox'
 import { CopyIcon, DownloadIcon } from '../components/icons'
+import { fmtDate, shortHash } from '../format'
 import { useAsync } from '../useAsync'
 
 export function Memo(): ReactElement {
@@ -35,7 +36,17 @@ export function Memo(): ReactElement {
           <h1>Decision memo</h1>
           <div className="meta">
             {data.is_simulated && <SimulatedBadge />}
-            <span>Filled from the stats engine. The analyst's narrative arrives in Phase 5.</span>
+            {data.decision ? (
+              <span data-memo="frozen">
+                Frozen at conclusion on {fmtDate(data.decision.created_at)}: decision <strong>{data.decision.human_decision}</strong> by{' '}
+                {data.decision.decided_by}. SHA-256 <code>{shortHash(data.decision.sha256)}</code>.
+              </span>
+            ) : (
+              <span data-memo="draft">
+                Live draft: numbers from the stats engine, narrative from the latest verified analyst run. Conclude the
+                experiment to freeze it.
+              </span>
+            )}
           </div>
         </div>
         <div className="row">

@@ -1,0 +1,88 @@
+{
+ "scenario": "eval-srm-failure",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 21:26 UTC",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "invalid",
+  "flagged": true,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "groq",
+   "error": "rate_limited",
+   "status": 429
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfROwdHNZheCZo4m9puY0rmNcC0GcpsxxFrO7WqQWNQClh0yMTN9z8ulYfLmaiC38lch/qE4s6EyJnzIr8OBxS8XPQ52+bGO3V22WWswVrPB9FClXiFnL5nblElCjr0I4jWYrwqVWJONC5hhwzTHjJn8AQpCdunkEdSyIsnjkRNXiVG48Ti3oUz1WySxQl2W2"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Iterate\", \"summary\": \"Although the primary metric shows a significant positive lift and guardrails pass, a severe Sample Ratio Mismatch invalidates the data integrity. Assignment or logging mechanisms must be fixed and the experiment rerun before any launch decision can be made.\", \"claims\": [{\"text\": \"The primary metric `activated` shows a statistically significant increase of +5.20 pp under the treatment variant.\", \"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c3\", \"path\": \"result.metric.display.diff\"}]}, {\"text\": \"Both pre-registered guardrails (`latency_p95` and `cost_per_response`) passed their degradation limits.\", \"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"guardrails[0].guardrail.status\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[1].guardrail.status\"}]}, {\"text\": \"A severe Sample Ratio Mismatch was detected with a p-value of 1.6e-06, indicating broken assignment or logging.\", \"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.details.p_value\"}]}, {\"text\": \"The daily effect trend showed no statistically significant novelty effect over the running period.\", \"basis\": \"exploratory\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"novelty_effect.details.p_value\"}]}, {\"text\": \"No offline evaluation results were recorded prior to launch for comparison.\", \"basis\": \"exploratory\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"note\"}]}], \"tradeoffs\": [{\"text\": \"The treatment variant increases `cost_per_response` by +$9.01e-05, which is statistically significant but within the pre-registered limit.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[1].guardrail.status\"}]}], \"risks\": [{\"text\": \"The data cannot be trusted due to the failed Sample Ratio Mismatch check, meaning user selection bias could drive the observed lift.\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.message\"}]}, {\"text\": \"Data is simulated rather than gathered from real users.\", \"evidence\": [{\"call_id\": \"c1\", \"path\": \"result.is_simulated\"}]}], \"what_would_change\": [{\"text\": \"Fix the assignment or logging issue causing the Sample Ratio Mismatch and rerun the experiment.\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.message\"}]}]}",
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Iterate\", \"summary\": \"Simulated data shows a significant increase in the primary metric and passing guardrails, but a severe Sample Ratio Mismatch invalidates the results. Assignment or logging must be fixed before rerunning.\", \"claims\": [{\"text\": \"The primary metric `activated` increased by +5.20 pp in the treatment variant.\", \"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c3\", \"path\": \"result.metric.display.diff\"}]}, {\"text\": \"Both guardrails `latency_p95` and `cost_per_response` passed their pre-registered limits.\", \"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"guardrails[0].guardrail.status\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[1].guardrail.status\"}]}, {\"text\": \"A Sample Ratio Mismatch check failed with p = 1.6e-06 < 0.001.\", \"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.details.p_value\"}, {\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.message\"}]}, {\"text\": \"The novelty effect check found no significant trend in the effect over time (p = 0.084).\", \"basis\": \"exploratory\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"novelty_effect.details.p_value\"}, {\"call_id\": \"c6\", \"path\": \"novelty_effect.message\"}]}, {\"text\": \"No offline eval results were recorded before launch.\", \"basis\": \"exploratory\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"note\"}]}], \"tradeoffs\": [{\"text\": \"The treatment increased `cost_per_response` by +$0.000112 (relative lift +4.4%), which passed the guardrail limit.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[1].display.relative_lift\"}, {\"call_id\": \"c4\", \"path\": \"guardrails[1].guardrail.status\"}]}], \"risks\": [{\"text\": \"The Sample Ratio Mismatch indicates assignment or logging is broken, so results cannot be trusted.\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.message\"}]}, {\"text\": \"The experiment uses Simulated data.\", \"basis\": \"pre_registered\", \"evidence\": [{\"call_id\": \"c1\", \"path\": \"result.is_simulated\"}]}], \"what_would_change\": [{\"text\": \"Fix assignment or logging to resolve the Sample Ratio Mismatch before rerunning the experiment.\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.message\"}]}]}",
+   "tool_calls": []
+  }
+ ]
+}
