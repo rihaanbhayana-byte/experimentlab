@@ -30,12 +30,16 @@ Full product spec and build plan: `docs/spec.md`. Architecture and tooling decis
 ```
 /web        React + TS (Vite) dashboard UI
 /api        FastAPI app
+  /api/app        FastAPI app, DB access, pre-registration hashing
+  /api/assignment deterministic variant assignment (pure, mirrors /sdk)
+  /api/migrations SQL migrations (immutability triggers live here)
   /api/stats      deterministic stats engine (pure functions, no I/O)
   /api/analyst    LLM analyst: prompts, tool definitions, provider clients
   /api/tests      Pytest suite
 /ingest     Cloudflare Worker for event collection
 /sdk        TS SDK: deterministic assignment + event tracking
-/docs       spec.md, decisions.md
+/docs       spec.md, decisions.md, calibration.md, assignment.md
+/testdata   shared cross-language test vectors (generated, never hand-edited)
 ```
 
 The layout is a plan; directories are created in the phase that needs them.
@@ -98,7 +102,21 @@ uv run pytest -m "slow or not slow"      # everything, including slow (run befor
 uv run pytest tests/test_x.py -k name   # run a subset
 uv run ruff check .         # lint
 uv run ruff format .        # format
-uv run uvicorn app.main:app --reload    # run the API locally (once it exists)
+uv run pytest -m "not db"               # everything that doesn't need Docker
+uv run --env-file ../.env python -m app.migrate                       # apply DB migrations
+uv run --env-file ../.env uvicorn app.main:create_app --factory --reload   # run the API locally
+uv run python -m scripts.generate_assignment_vectors                  # regenerate testdata/assignment_vectors.json
+```
+
+Tests marked `db` start a throwaway `postgres:17-alpine` container, so **Docker Desktop must be running**. They fail loudly, rather than skip, if it isn't.
+
+### SDK (`/sdk`, TypeScript)
+
+```bash
+cd sdk
+npm install
+npm test               # vitest, including the shared assignment vectors
+npm run check          # typecheck + tests with coverage (95% threshold) + build to dist/
 ```
 
 ### Web and ingest
@@ -109,4 +127,12 @@ Not set up yet. Add these commands when Phase 3 (`/ingest`) and Phase 4 (`/web`)
 
 **Phase 1 (stats engine) is complete.** `api/stats` is a deterministic, fully tested stats engine (100% branch coverage, including A/A, coverage and power calibration simulations); methods are recorded in `docs/decisions.md` D-001 to D-007, and calibration results are in `docs/calibration.md`. Update that report whenever a calibration test or its result changes.
 
-Next: **Phase 2, assignment + SDK** (see `docs/spec.md`).
+**Phase 2 (assignment + SDK) is complete.**
+- **Assignment** (`api/assignment` and `sdk/`): Python and TypeScript must reproduce `testdata/assignment_vectors.json`; the spec is in `docs/assignment.md`.
+- **Postgres**: triggers in `api/migrations/` enforce pre-registration immutability.
+- **FastAPI**: `api/app`. Writes need the admin token.
+- **Decisions**: D-008 to D-012. D-013 lists later-phase needs that were noted but not built.
+
+**Never change the assignment algorithm or hand-edit the vector file.** Changing either reassigns every unit.
+
+Next: **Phase 3, event pipeline** (see `docs/spec.md`).

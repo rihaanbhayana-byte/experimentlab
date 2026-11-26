@@ -1,0 +1,1 @@
+"""ExperimentLab FastAPI application."""

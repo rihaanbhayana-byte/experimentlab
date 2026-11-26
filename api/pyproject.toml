@@ -4,16 +4,22 @@ version = "0.1.0"
 description = "ExperimentLab API and deterministic stats engine"
 requires-python = ">=3.12,<3.13"
 dependencies = [
+    "fastapi>=0.165.0",
     "numpy>=2.5.5",
+    "psycopg-pool>=3.3.3",
+    "psycopg[binary]>=3.3.9",
     "scipy>=1.18.1",
     "statsmodels>=0.15.0",
+    "uvicorn[standard]>=0.54.0",
 ]
 
 [dependency-groups]
 dev = [
+    "httpx>=0.28.1",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.6",
+    "testcontainers[postgres]>=4.15.0",
 ]
 
 [tool.pytest.ini_options]
@@ -25,10 +31,11 @@ addopts = "-ra --strict-markers -m 'not slow'"
 markers = [
     "simulation: Monte Carlo calibration tests (seeded, deterministic, slower)",
     "slow: long-running calibration (excluded by default; run with -m slow)",
+    "db: needs Docker; runs against a throwaway postgres:17 container",
 ]
 
 [tool.coverage.run]
-source = ["stats"]
+source = ["stats", "assignment", "app"]
 branch = true
 
 [tool.coverage.report]
@@ -41,3 +48,9 @@ target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+# One test vector per line reads better than wrapped dicts.
+"scripts/generate_assignment_vectors.py" = ["E501"]
+# Tabular parametrize cases and SQL strings in tests read better unwrapped.
+"tests/*" = ["E501"]

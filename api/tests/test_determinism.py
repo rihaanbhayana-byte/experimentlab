@@ -11,6 +11,7 @@ from typing import Any
 import numpy as np
 import pytest
 
+import assignment
 import stats
 from stats import (
     DailyEffect,
@@ -103,8 +104,9 @@ FORBIDDEN_MODULES = {
 }  # fmt: skip
 
 
-def test_stats_package_has_no_io_clock_or_unseeded_randomness() -> None:
-    package_dir = Path(stats.__file__).parent
+@pytest.mark.parametrize("package", [stats, assignment], ids=lambda m: m.__name__)
+def test_pure_packages_have_no_io_clock_or_unseeded_randomness(package: Any) -> None:
+    package_dir = Path(package.__file__).parent
     offenders = []
     for path in sorted(package_dir.glob("*.py")):
         tree = ast.parse(path.read_text())
