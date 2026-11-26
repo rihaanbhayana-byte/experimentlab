@@ -14,6 +14,7 @@ import { ExperimentLabError } from "./errors.js";
 import {
   assertTrackInput,
   MAX_BATCH_EVENTS,
+  segmentError,
   type EventRejection,
   type TrackProperties,
   type WireEvent,
@@ -46,6 +47,11 @@ type IntersectionObserverCtor = new (
   callback: (entries: { isIntersecting: boolean; intersectionRatio: number }[]) => void,
   options?: { threshold?: number },
 ) => { observe(el: unknown): void; disconnect(): void };
+
+export interface ExposeOptions {
+  /** Exploratory segment label for this unit, e.g. "mobile" (wire schema version 2). */
+  readonly segment?: string;
+}
 
 export interface ClientOptions {
   /** Base URL of the ingest Worker, e.g. https://ingest.example.com */
@@ -183,17 +189,24 @@ export class ExperimentLabClient {
   }
 
   /** @internal Log an exposure once per experiment per client. */
-  logExposure(experiment: Experiment): void {
+  logExposure(experiment: Experiment, options: ExposeOptions = {}): void {
+    const { segment } = options;
+    if (segment !== undefined) {
+      const error = segmentError(segment);
+      if (error) throw new ExperimentLabError("invalid_event", error);
+    }
     if (this.exposed.has(experiment.key)) return;
     this.exposed.add(experiment.key);
-    this.enqueue({
+    const base = {
       event_id: this.randomUUID(),
-      type: "exposure",
+      type: "exposure" as const,
       experiment_key: experiment.key,
       unit_id: this.visitorId,
       variant: experiment.variant,
       client_ts: this.now(),
-    });
+    };
+    // Without a segment the event stays in the original (version 1) format.
+    this.enqueue(segment === undefined ? base : { ...base, schema_version: 2, segment });
   }
 
   /** @internal */
@@ -370,14 +383,21 @@ export class Experiment {
     this.variant = assign(config, client.visitorId);
   }
 
-  /** Log the exposure. Call it when the variant is actually rendered; repeat calls are no-ops. */
-  expose(): void {
-    this.client.logExposure(this);
+  /**
+   * Log the exposure. Call it when the variant is actually rendered; repeat calls are no-ops.
+   * `segment` (optional) labels the unit for exploratory breakdowns, e.g. "mobile".
+   */
+  expose(options: ExposeOptions = {}): void {
+    this.client.logExposure(this, options);
   }
 
   /** Log the exposure once `element` is at least `threshold` visible. Returns a cancel function. */
-  exposeOnVisible(element: unknown, threshold = 0.5): () => void {
-    return this.client.observe(element, threshold, () => this.expose());
+  exposeOnVisible(element: unknown, threshold = 0.5, options: ExposeOptions = {}): () => void {
+    if (options.segment !== undefined) {
+      const error = segmentError(options.segment);
+      if (error) throw new ExperimentLabError("invalid_event", error);
+    }
+    return this.client.observe(element, threshold, () => this.expose(options));
   }
 
   track(name: string, props: TrackProperties = {}): void {

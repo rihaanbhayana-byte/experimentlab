@@ -1,0 +1,73 @@
+{
+ "scenario": "eval-sequential-early-stop",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Launch",
+  "stats_verdict": "ship",
+  "flagged": false,
+  "attempts": 1,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1821,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfROOje12JiMRXD1hagxXbV655uNO2c6cOXMOD8P6QYr2u5QHUUEyftT8E1SRQa0WVWJpXlkz708DRSx9Za0BmO3TN+Si9Q08o/vctA/NCsKiBc5T/i3rwvwr3ZPjk3OM8MJDBBP7baAnz5Ij8Cphx0basUCOnN8K09ou7E7cIpzjyP5E385hATMaodRPxCxu"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Launch\",\n  \"summary\": \"The experiment is simulated, but it demonstrates a statistically significant improvement on the primary metric with all guardrails holding. Although the sample size is under-powered relative to the original plan, the sequential design allows early stopping and the traffic split shows no SRM.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is simulated.\",\n      \"evidence\": [\n        {\"call_id\": \"c1\", \"path\": \"is_simulated\"},\n        {\"call_id\": \"c2\", \"path\": \"is_simulated\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The primary metric improved significantly.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"metric.display.p_value\"},\n        {\"call_id\": \"c4\", \"path\": \"metric.display.diff\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"All guardrails passed their max degradation limits.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Cost per response increased significantly while delivering a positive lift in the primary metric.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The experiment is under-powered relative to the planned sample size.\",\n      \"evidence\": [\n        {\"call_id\": \"c6\", \"path\": \"power.message\"}\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"A breach of the cost or latency guardrails would invalidate the launch verdict.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ]\n    }\n  ]\n}",
+   "tokens": 6674,
+   "tool_calls": []
+  }
+ ]
+}

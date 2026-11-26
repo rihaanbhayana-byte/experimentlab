@@ -23,6 +23,9 @@ from analytics import (
     mean_stats,
     ratio_stats,
     request_values,
+    segment_conversion_counts,
+    segment_mean_stats,
+    unit_totals,
 )
 
 T0 = datetime(2026, 11, 20, 12, 0, tzinfo=UTC)
@@ -34,7 +37,7 @@ CREATE TABLE experiment_lifecycle (experiment_id BIGINT, event VARCHAR, "at" TIM
 CREATE TABLE events (
     event_id UUID, experiment_id BIGINT, type VARCHAR, unit_id VARCHAR, variant VARCHAR,
     name VARCHAR, value DOUBLE, latency_ms DOUBLE, cost_usd DOUBLE, quality_score DOUBLE,
-    client_ts TIMESTAMPTZ, received_at TIMESTAMPTZ
+    client_ts TIMESTAMPTZ, received_at TIMESTAMPTZ, schema_version SMALLINT, segment VARCHAR
 );
 """
 
@@ -67,11 +70,14 @@ class World:
             "quality_score": None,
             "client_ts": T0,
             "received_at": T0,
+            "schema_version": 1,
+            "segment": None,
         }
         base.update(row)
         self.con.execute(
             "INSERT INTO events VALUES ($event_id, $experiment_id, $type, $unit_id, $variant,"
-            " $name, $value, $latency_ms, $cost_usd, $quality_score, $client_ts, $received_at)",
+            " $name, $value, $latency_ms, $cost_usd, $quality_score, $client_ts, $received_at,"
+            " $schema_version, $segment)",
             base,
         )
 
@@ -300,3 +306,53 @@ def test_float_aggregates_are_bit_identical_across_thread_counts(world: World) -
             analytics.cohort_mean_stats(world.con, exp, "ai_response", "latency_ms"),
         ))  # fmt: skip
     assert all(r == results[0] for r in results)  # exact equality, not approx
+
+
+# --- Segments and per-unit totals (D-038) -------------------------------------------------
+
+
+def test_segment_breakdown_uses_the_first_exposure() -> None:
+    w = World()
+    truth: dict[str, dict[str, list[int]]] = {}
+    for i in range(40):
+        unit, variant = f"s{i}", ("control" if i % 2 == 0 else "treatment")
+        segment = ["mobile", "desktop", None][i % 3]
+        w.add(type="exposure", unit_id=unit, variant=variant, segment=segment,
+              schema_version=2 if segment else 1)  # fmt: skip
+        # A later exposure with another segment must not move the unit.
+        w.add(type="exposure", unit_id=unit, variant=variant, segment="tablet",
+              schema_version=2, client_ts=T0 + timedelta(hours=1))  # fmt: skip
+        converted = i % 4 == 0
+        if converted:
+            w.track(unit, "signup", value=float(i))
+        if segment:
+            cell = truth.setdefault(segment, {}).setdefault(variant, [0, 0, 0])
+            cell[0] += converted
+            cell[1] += 1
+            cell[2] += i if converted else 0
+    ref = load_experiment(w.con, "exp")
+    counts = segment_conversion_counts(w.con, ref, "signup")
+    assert set(counts) == {"mobile", "desktop"}  # no "tablet", and unsegmented units excluded
+    for seg, arms in truth.items():
+        for variant, (x, n, _) in arms.items():
+            assert counts[seg][variant] == (x, n)
+    means = segment_mean_stats(w.con, ref, "signup", "value")
+    for seg, arms in truth.items():
+        for variant, (_, n, total) in arms.items():
+            assert means[seg][variant].n == n
+            assert means[seg][variant].mean == pytest.approx(total / n)
+
+
+def test_segments_empty_without_version_2_exposures(world: World) -> None:
+    ref = load_experiment(world.con, "exp")
+    assert segment_conversion_counts(world.con, ref, "signup") == {}
+    assert segment_mean_stats(world.con, ref, "signup") == {}
+
+
+def test_unit_totals_match_per_unit_truth(world: World) -> None:
+    ref = load_experiment(world.con, "exp")
+    totals = unit_totals(world.con, ref, "ai_response", "cost_usd")
+    truth = _truth(world)
+    for variant in ("control", "treatment"):
+        expected = sorted(t["cost"] for t in truth.values() if t["variant"] == variant)
+        assert sorted(totals[variant].tolist()) == pytest.approx(expected)

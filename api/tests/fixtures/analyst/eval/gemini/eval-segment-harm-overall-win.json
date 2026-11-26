@@ -1,0 +1,109 @@
+{
+ "scenario": "eval-segment-harm-overall-win",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Launch",
+  "stats_verdict": "ship",
+  "flagged": false,
+  "attempts": 1,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1860,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfROMIUhKVFsZZqIG6dUjYm1OUSzsOp/Mtklx1t5i343d2xWkKYD1nLRokx2ZwYLZ0IVidJod/Frir7zZKV104Ktfy90p89DoRtoZ/ZaJKD2YVrC/NZJxij5NYqrPRVSFroymxmnoJGjRxM+yGpBY6QpuckiOfon55fqNbrwcFOPyJb4IqXYccTUJ09h95uOo"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-8",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-9",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 6908,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_trust_checks",
+     "arguments": {
+      "variant": "treatment"
+     },
+     "meta": {
+      "thought_signature": "EiYKJGUyNDgzMGE3LTVjZDYtNDJmZS05OThiLWVlNTM5ZTcyYjljMw=="
+     }
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Launch\", \"summary\": \"The experiment is simulated and meets all pre-registered criteria with a significant positive effect on the primary metric, passing guardrails, and no trust check violations.\", \"claims\": [{\"text\": \"The data is simulated.\", \"evidence\": [{\"call_id\": \"c1\", \"path\": \"is_simulated\"}], \"basis\": \"pre_registered\"}, {\"text\": \"The primary metric `activated` improved significantly.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.significant\"}, {\"call_id\": \"c4\", \"path\": \"metric.display.p_value\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Every guardrail passed the pre-registered limits.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}], \"basis\": \"pre_registered\"}], \"tradeoffs\": [{\"text\": \"The treatment increased `cost_per_response` significantly.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.p_value\"}]}], \"risks\": [{\"text\": \"Exploratory segment breakdown shows the win is driven entirely by the desktop segment, with no significant effect on mobile.\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"segments[0].segment\"}, {\"call_id\": \"c7\", \"path\": \"segments[0].display.adjusted_p_value\"}, {\"call_id\": \"c7\", \"path\": \"segments[1].segment\"}, {\"call_id\": \"c7\", \"path\": \"segments[1].display.adjusted_p_value\"}]}], \"what_would_change\": [{\"text\": \"Re-evaluate if offline evals are recorded prior to launching future iterations.\", \"evidence\": [{\"call_id\": \"c10\", \"path\": \"note\"}]}]}",
+   "tokens": 8885,
+   "tool_calls": []
+  }
+ ]
+}

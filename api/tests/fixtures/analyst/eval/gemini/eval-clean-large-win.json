@@ -1,0 +1,73 @@
+{
+ "scenario": "eval-clean-large-win",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Launch",
+  "stats_verdict": "ship",
+  "flagged": false,
+  "attempts": 1,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1821,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRO3gngqd/uotMgicopHIjSfaBRNBRO3CWdQRFUgAQ4G/E1w/XDQ0qR/CPQPQtmCo4cw7SFGpkJT688RGw1cb0hzzXIJyYt2Y6p1aCsP4pk8jK5c4mesNP8tcZK8yi6PloFVbZ7caEeuKiUIMHpkrP02nO4tDRblD+qZvttwx4DNpYWZTwlBSTsc/Mpx8L/k"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Launch\", \"summary\": \"The experiment met its pre-registered sample size, successfully increased the primary metric `activated`, and passed all guardrails without evidence of peeking or sample ratio mismatch. The data is simulated, but statistically meets all criteria for shipping under the fixed-horizon design.\", \"claims\": [{\"text\": \"The treatment variant significantly increased the primary metric `activated`.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.p_value\"}, {\"call_id\": \"c4\", \"path\": \"metric.significant\"}], \"basis\": \"pre_registered\"}, {\"text\": \"All guardrails passed, including `latency_p95` and `cost_per_response`.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Trust checks show no sample ratio mismatch, no peeking, and adequate statistical power.\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.message\"}, {\"call_id\": \"c6\", \"path\": \"peeking.message\"}, {\"call_id\": \"c6\", \"path\": \"power.message\"}], \"basis\": \"exploratory\"}], \"tradeoffs\": [{\"text\": \"The treatment increases `cost_per_response` significantly while improving user activation.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.relative_lift\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}]}], \"risks\": [{\"text\": \"The increase in cost per response is statistically significant, requiring continuous monitoring post-launch.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].p_value\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}]}], \"what_would_change\": [{\"text\": \"If subsequent offline evaluations or longer-term follow-ups show cost degradation outpacing activation value, the launch decision would be reconsidered.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.relative_lift\"}]}]}",
+   "tokens": 6494,
+   "tool_calls": []
+  }
+ ]
+}

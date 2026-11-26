@@ -52,6 +52,16 @@ class Arm:
 
 
 @dataclass(frozen=True)
+class SegmentSpec:
+    """A simulated segment: its share of visitors and, optionally, per-variant conversion
+    rates that replace the arm's (D-038)."""
+
+    name: str
+    share: float
+    conversion: dict[str, float] | None = None
+
+
+@dataclass(frozen=True)
 class Demo:
     key: str
     name: str
@@ -68,6 +78,13 @@ class Demo:
     # Share of each arm's visitors that never reach the database (simulated logging loss,
     # for the SRM eval scenario). Unset for the demos, so their data is unchanged.
     lost_units: dict[str, float] | None = None
+    # Exposures carry a segment (wire schema version 2), drawn by share.
+    segments: tuple[SegmentSpec, ...] = ()
+    # Novelty: the treatment's conversion lift over control shrinks linearly with the day
+    # of first exposure, to (1 - fade) of its size by the end. 0 = no fading.
+    fade: float = 0.0
+    # Heavy users: (share of treatment visitors, extra tip clicks each).
+    heavy_users: tuple[float, float] | None = None
 
 
 LATENCY_P95 = {
@@ -215,19 +232,28 @@ def _events(
             continue
         arm = demo.arms[variant]
         t0 = start + timedelta(seconds=float(offset))
+        segment = _pick_segment(demo, rng)
+        conversion = arm.conversion
+        if segment is not None and segment.conversion:
+            conversion = segment.conversion[variant]
+        if demo.fade and variant != "control":
+            base = demo.arms["control"].conversion
+            conversion = base + (conversion - base) * (1.0 - demo.fade * float(offset) / span)
 
         def row(
             name: str | None,
             at: datetime,
             unit: str = unit,
             variant: str = variant,
+            segment: SegmentSpec | None = segment,
             **fields: float,
         ) -> Row:
+            seg = segment.name if (segment is not None and name is None) else None
             return (
                 str(uuid.UUID(bytes=rng.bytes(16), version=4)), exp_id,
                 "track" if name else "exposure", unit, None if name else variant, name,
                 fields.get("value"), fields.get("latency_ms"), fields.get("cost_usd"),
-                fields.get("quality_score"), at,
+                fields.get("quality_score"), at, 2 if seg else 1, seg,
             )  # fmt: skip
 
         yield i + 1, row(None, t0)
@@ -240,7 +266,7 @@ def _events(
                 cost_usd=round(float(ai["cost"] * rng.lognormal(0.0, 0.25)), 6),
                 quality_score=round(float(np.clip(rng.normal(ai["quality"], 0.15), 0, 1)), 3),
             )  # fmt: skip
-        if rng.random() < arm.conversion:
+        if rng.random() < conversion:
             yield (
                 i + 1,
                 row(
@@ -251,8 +277,22 @@ def _events(
             if rng.random() < p:
                 yield i + 1, row(name, t0 + timedelta(seconds=float(rng.uniform(3600, 5 * 3600))))
         if demo.tip_clicks:
-            for _ in range(int(rng.poisson(demo.tip_clicks[variant]))):
+            clicks = int(rng.poisson(demo.tip_clicks[variant]))
+            if demo.heavy_users and variant != "control" and rng.random() < demo.heavy_users[0]:
+                clicks += int(rng.poisson(demo.heavy_users[1]))
+            for _ in range(clicks):
                 yield i + 1, row("tip_click", t0 + timedelta(seconds=float(rng.uniform(1, 1800))))
+
+
+def _pick_segment(demo: Demo, rng: np.random.Generator) -> SegmentSpec | None:
+    if not demo.segments:
+        return None  # no draw: data for demos without segments is unchanged
+    r = rng.random()
+    for spec in demo.segments:
+        r -= spec.share
+        if r < 0:
+            return spec
+    return demo.segments[-1]
 
 
 def _copy(conn: psycopg.Connection[Any], rows: list[Row]) -> None:
@@ -260,7 +300,7 @@ def _copy(conn: psycopg.Connection[Any], rows: list[Row]) -> None:
         conn.cursor() as cur,
         cur.copy(
             "COPY events (event_id, experiment_id, type, unit_id, variant, name, value,"
-            " latency_ms, cost_usd, quality_score, client_ts) FROM STDIN"
+            " latency_ms, cost_usd, quality_score, client_ts, schema_version, segment) FROM STDIN"
         ) as copy,
     ):
         for r in rows:

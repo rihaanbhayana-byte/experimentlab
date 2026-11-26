@@ -1,7 +1,7 @@
 import type { Variant } from "experimentlab-sdk";
 import pg from "pg";
 
-export type ExperimentStatus = "draft" | "locked" | "running" | "stopped";
+export type ExperimentStatus = "draft" | "locked" | "running" | "stopped" | "concluded";
 
 export interface ExperimentInfo {
   readonly id: string; // bigint as text
@@ -23,6 +23,8 @@ export interface EventRow {
   readonly cost_usd: number | null;
   readonly quality_score: number | null;
   readonly client_ts: string; // ISO 8601
+  readonly schema_version: number; // wire schema version (1 or 2, D-038)
+  readonly segment: string | null; // version 2 exposures only
 }
 
 /** Storage used by the handler; PgStore in production, a fake in unit tests. */
@@ -43,9 +45,11 @@ const LOAD_SQL = `
 // exposure assignment, so this stays correct even if the experiment stops mid-request.
 const INSERT_SQL = `
   insert into events (event_id, experiment_id, type, unit_id, variant, name,
-                      value, latency_ms, cost_usd, quality_score, client_ts)
+                      value, latency_ms, cost_usd, quality_score, client_ts,
+                      schema_version, segment)
   select * from unnest($1::uuid[], $2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[],
-                       $7::float8[], $8::float8[], $9::float8[], $10::float8[], $11::timestamptz[])
+                       $7::float8[], $8::float8[], $9::float8[], $10::float8[], $11::timestamptz[],
+                       $12::smallint[], $13::text[])
   on conflict (event_id) do nothing
   returning event_id::text`;
 
@@ -83,6 +87,8 @@ export class PgStore implements IngestStore {
       col("cost_usd"),
       col("quality_score"),
       col("client_ts"),
+      col("schema_version"),
+      col("segment"),
     ]);
     return new Set(result.rows.map((r) => r.event_id));
   }

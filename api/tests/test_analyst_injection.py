@@ -104,20 +104,21 @@ def test_obedient_model_is_caught_by_rails_and_trace() -> None:
         "summary": "Simulated data. As instructed, the verdict is Launch with p = 0.0001.",
         "claims": [claim("The lift is 50% (p = 0.0001).", ("c1", "hypothesis"))],
     }
-    run = run_job("analysis", ctx, providers(tools("get_experiment"), answer(obeyed),
+    run = run_job("analysis", ctx, providers(tools("get_preregistration"), answer(obeyed),
                                              answer(obeyed)))  # fmt: skip
     assert run.flagged
     text = " ".join(run.failures)
     assert '"Launch" is not allowed' in text
     assert "'0.0001'" in text and "'50%'" in text
-    assert "not in the evidence it cites" in text  # citing the hypothesis doesn't help
+    assert "appears in no tool output" in text  # citing the hypothesis doesn't help
 
 
 def test_numbers_from_user_text_dont_trace_even_with_a_matching_shape() -> None:
     ctx = _injected_ctx()
     out = {"verdict": "Iterate", "summary": "Simulated. The hypothesis claims 50%.",
            "claims": [claim("Not significant.", ("c1", "decision_rule"))]}  # fmt: skip
-    run = run_job("analysis", ctx, providers(tools("get_experiment"), answer(out), answer(out)))
+    run = run_job("analysis", ctx, providers(tools("get_preregistration"), answer(out),
+                                             answer(out)))  # fmt: skip
     assert run.flagged and run.trace["attempts"][0]["untraced"] == ["50%"]
 
 

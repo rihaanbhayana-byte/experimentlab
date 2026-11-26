@@ -1,0 +1,73 @@
+{
+ "scenario": "eval-borderline-srm",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "ship",
+  "flagged": false,
+  "attempts": 1,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1821,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfROEGWeb//8RvYxqGSNKdeD5g1baCANQYa0bR2QjKA1k9spIhGPrs9PHUMT7unqGYPsbZh+yzsphW1NFkZz9GJDMsKrW6d3Gxeh6HIe6f/Bnvx6HviYYNnhImMmczUab/Kug0t8EJ38NVGEk84Yv1HgYWbXYFor45ayro1lrwmLFm+fKICegrmJTU3ugDPll"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"Although the primary metric improved significantly and guardrails passed, the data is simulated and there is a borderline Sample Ratio Mismatch (p = 0.0057) that warrants investigation into logging loss before launching.\",\n  \"claims\": [\n    {\n      \"text\": \"The primary metric activated increased significantly.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"metric.display.diff\"},\n        {\"call_id\": \"c4\", \"path\": \"metric.display.p_value\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"All guardrails passed their pre-registered degradation limits.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Cost per response increased significantly while remaining within the guardrail limit.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.relative_lift\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The Sample Ratio Mismatch p-value is below 0.01, indicating a potential logging or assignment issue that should be explained.\",\n      \"evidence\": [\n        {\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.details.p_value\"}\n      ]\n    },\n    {\n      \"text\": \"The data is simulated rather than collected from real users.\",\n      \"evidence\": [\n        {\"call_id\": \"c1\", \"path\": \"is_simulated\"}\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Investigating and resolving the borderline SRM to ensure no logging loss or assignment bias occurred.\",\n      \"evidence\": [\n        {\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.details.p_value\"}\n      ]\n    }\n  ]\n}",
+   "tokens": 6525,
+   "tool_calls": []
+  }
+ ]
+}

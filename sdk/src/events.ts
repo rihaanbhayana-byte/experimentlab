@@ -11,6 +11,14 @@ export const MAX_BATCH_BYTES = 256 * 1024;
 export const EXPERIMENT_KEY_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
 export const VARIANT_KEY_PATTERN = /^[a-z0-9][a-z0-9_-]{0,63}$/;
 export const EVENT_NAME_PATTERN = /^[a-z][a-z0-9_]{0,63}$/;
+/**
+ * Exposure segment (wire schema version 2): a low-cardinality label such as "mobile" or
+ * "free_plan". Never put an identifier or personal data here (docs/events.md, D-038).
+ */
+export const SEGMENT_PATTERN = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+/** Wire schema versions. 1 is the original format; 2 adds `segment` on exposures. */
+export const SCHEMA_VERSIONS = [1, 2] as const;
+export type SchemaVersion = (typeof SCHEMA_VERSIONS)[number];
 /** Lowercase UUID v4, as produced by crypto.randomUUID(). */
 export const EVENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
@@ -32,11 +40,15 @@ interface BaseEvent {
   readonly unit_id: string;
   /** Client clock, epoch milliseconds. The server also records its own receive time. */
   readonly client_ts: number;
+  /** Wire schema version; absent means 1. */
+  readonly schema_version?: SchemaVersion;
 }
 
 export interface ExposureEvent extends BaseEvent {
   readonly type: "exposure";
   readonly variant: string;
+  /** Version 2 only: the unit's segment, for exploratory breakdowns. */
+  readonly segment?: string;
 }
 
 export interface TrackEvent extends BaseEvent, TrackProperties {
@@ -75,6 +87,13 @@ function numericError(field: string, value: unknown): string | null {
   return null;
 }
 
+export function segmentError(segment: unknown): string | null {
+  if (typeof segment !== "string" || !SEGMENT_PATTERN.test(segment)) {
+    return "segment must match [a-z0-9][a-z0-9_-]{0,31} (a label, never an identifier)";
+  }
+  return null;
+}
+
 /** Validate untrusted JSON as a WireEvent. Unknown fields are rejected. */
 export function validateWireEvent(raw: unknown): ValidationResult {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return fail("event must be an object");
@@ -96,12 +115,27 @@ export function validateWireEvent(raw: unknown): ValidationResult {
     return fail("client_ts must be a positive integer (epoch milliseconds)");
   }
 
+  let version: number = 1;
+  if ("schema_version" in e) {
+    const v = e["schema_version"];
+    if (typeof v !== "number" || !(SCHEMA_VERSIONS as readonly number[]).includes(v)) {
+      return fail(`schema_version must be one of ${SCHEMA_VERSIONS.join(", ")}`);
+    }
+    version = v;
+  }
+  if ("segment" in e) {
+    if (e["type"] !== "exposure") return fail("segment is only allowed on exposure events");
+    if (version < 2) return fail("segment needs schema_version 2");
+    const error = segmentError(e["segment"]);
+    if (error) return fail(error);
+  }
+
   let allowed: readonly string[];
   if (e["type"] === "exposure") {
     if (typeof e["variant"] !== "string" || !VARIANT_KEY_PATTERN.test(e["variant"])) {
       return fail("exposure events need a valid variant");
     }
-    allowed = [...BASE_FIELDS, "variant"];
+    allowed = [...BASE_FIELDS, "schema_version", "variant", "segment"];
   } else if (e["type"] === "track") {
     if (typeof e["name"] !== "string" || !EVENT_NAME_PATTERN.test(e["name"])) {
       return fail("track events need a name matching [a-z][a-z0-9_]{0,63}");
@@ -112,7 +146,7 @@ export function validateWireEvent(raw: unknown): ValidationResult {
         if (error) return fail(error);
       }
     }
-    allowed = [...BASE_FIELDS, "name", ...TRACK_NUMERIC];
+    allowed = [...BASE_FIELDS, "schema_version", "name", ...TRACK_NUMERIC];
   } else {
     return fail("type must be 'exposure' or 'track'");
   }

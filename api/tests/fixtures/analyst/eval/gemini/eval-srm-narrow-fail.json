@@ -1,0 +1,80 @@
+{
+ "scenario": "eval-srm-narrow-fail",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "invalid",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1821,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfROkb1BCWdHJwGmu2MqV562dXmPBkgNAy4RqbjFn1dmCADVVsl5HDmc60qTrbfgqHOBwB9lNs1oS132iE4VlAXSl8Lr8xZW+apgv13a/MQo8nJTuF6qNyCMJ5N+q94XO2me/bJZKPU4ASqtZEKkVoDwRWXC8++s5TjtAgE/3jaD7wMW1ib2GRe3UyRADupMz"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"Although the primary metric increased significantly, a severe sample ratio mismatch invalidates the traffic split and prevents trusting the data. The experiment should be paused to investigate and fix assignment or logging issues before rerun.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is simulated, so these results must not be presented as real-user outcomes.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The traffic split failed with a severe sample ratio mismatch.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"headline\"\n        },\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.message\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The primary metric activated increased significantly.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Cost per response increased significantly while remaining within the pre-registered guardrail limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Assignment or logging is broken, meaning the observed treatment effect could be an artifact of selection bias.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"per_variant[0].reasons\"\n        },\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.message\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Fixing the assignment or logging issue to achieve a balanced traffic split and re-running the experiment would allow a reliable assessment.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"headline\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 6671,
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"Simulated data shows a significant lift in the primary metric, but a severe sample ratio mismatch invalidates the traffic split and prevents trusting the results.\",\n  \"claims\": [\n    {\n      \"text\": \"The experiment uses simulated data.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The traffic split is broken with a sample ratio mismatch.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"headline\"\n        },\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.message\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The primary metric `activated` increased by +3.33 pp with a p-value of <0.001.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Cost per response increased by +$9.41e-05 (p-value <0.001), passing the guardrail limit of +$0.002.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.p_value\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.max_degradation\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Assignment or logging is broken, meaning the observed treatment effect could be biased.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.message\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Fixing the assignment or logging mechanism to ensure a balanced split and rerunning the experiment.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"headline\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 7424,
+   "tool_calls": []
+  }
+ ]
+}

@@ -383,3 +383,88 @@ def test_run_is_deterministic_for_the_same_replies() -> None:
     a = run_job("analysis", ctx1, providers(*copy.deepcopy(entries))).to_dict()
     b = run_job("analysis", ctx2, providers(*copy.deepcopy(entries))).to_dict()
     assert a == b
+
+
+# --- segments (exploratory, D-038) --------------------------------------------------------
+
+
+def _segment_ctx(stats_verdict: str = "ship") -> ToolContext:
+    from app.results import SEGMENT_NOTE, SegmentResultOut
+
+    ctx, _ = context()
+    r = ctx.results()
+    seg = [
+        SegmentResultOut(segment="mobile", n_control=600, n_treatment=610, control_value=0.2,
+                         treatment_value=0.3, diff=0.1, ci=(0.05, 0.15), p_value=0.0001,
+                         adjusted_p_value=0.0002, significant_adjusted=True),
+        SegmentResultOut(segment="desktop", n_control=6, n_treatment=1, message="Too few units"),
+    ]  # fmt: skip
+    comp = r.comparisons[0].model_copy(update={"segments": seg, "segment_note": SEGMENT_NOTE})
+    ctx._results = r.model_copy(update={"comparisons": [comp], "verdict": stats_verdict})
+    return ctx
+
+
+def _segment_answer(basis: str, verdict: str = "Iterate") -> dict:  # type: ignore[type-arg]
+    out = good_analysis(verdict)
+    out["claims"].append(claim("Mobile users improved by +10.00 pp.",
+                               ("c6", "segments[0].display.diff"), basis=basis))  # fmt: skip
+    return out
+
+
+def test_get_segments_is_exploratory_and_formatted() -> None:
+    ctx = _segment_ctx()
+    from analyst.tools import call_tool
+
+    out = call_tool("analysis", ctx, "get_segments", {})
+    assert out["exploratory"] is True and out["pre_registered"] is False
+    assert "Benjamini-Hochberg" in out["note"]
+    assert out["segments"][0]["display"] == {
+        "diff": "+10.00 pp",
+        "ci": "+5.00 pp to +15.00 pp",
+        "p_value": "<0.001",
+        "adjusted_p_value": "<0.001",
+    }
+    assert "display" not in out["segments"][1]
+    ctx2, _ = context()
+    assert "No segmented exposures" in call_tool("analysis", ctx2, "get_segments", {})["note"]
+
+
+def test_segment_claims_must_be_exploratory() -> None:
+    tools_ = tools(*GOOD_TOOLS, "get_segments")
+    bad = _segment_answer("pre_registered")
+    run = run_job("analysis", _segment_ctx(), providers(tools_, answer(bad), answer(bad)))
+    assert run.flagged and any("segments are exploratory" in f for f in run.failures)
+    ok = _segment_answer("exploratory")
+    run = run_job("analysis", _segment_ctx(), providers(tools_, answer(ok)))
+    assert not run.flagged, run.failures
+
+
+def test_no_launch_on_a_segment_only_win() -> None:
+    """Overall: no effect (stats verdict dont_ship); one segment won. Launch is blocked."""
+    tools_ = tools(*GOOD_TOOLS, "get_segments")
+    launch = _segment_answer("exploratory", verdict="Launch")
+    run = run_job("analysis", _segment_ctx("dont_ship"),
+                  providers(tools_, answer(launch), answer(launch)))  # fmt: skip
+    assert run.flagged and any('"Launch" is not allowed' in f for f in run.failures)
+
+
+def test_get_preregistration_exposes_citable_thresholds() -> None:
+    from analyst.tools import call_tool
+
+    ctx, _ = context("underpowered")
+    out = call_tool("analysis", ctx, "get_preregistration", {})
+    limits = {g["metric_key"]: g["max_degradation_display"] for g in out["guardrails"]}
+    assert limits == {"latency_p95": "+400.0 ms", "cost_per_response": "+$0.01"}
+    assert out["locked"] is True and out["mde_display"] == "+3.00 pp"
+    assert out["power_display"] == "80%" and out["confidence_level"] == "95%"
+    assert out["hypothesis"] == {"untrusted_user_text": ctx.exp.preregistration.document.hypothesis}
+    # The Phase 5 failure: "the 400.0 ms limit" now traces when the right field is cited.
+    item = {
+        "text": "Latency is within the 400.0 ms limit.",
+        "evidence": [{"call_id": "c1", "path": "guardrails[0].max_degradation_display"}],
+    }
+    from analyst.trace import claim_problem
+
+    assert claim_problem(item, {"c1": {"tool": "get_preregistration", "result": out}}) is None
+    exp = call_tool("analysis", ctx, "get_experiment", {})
+    assert "hypothesis" not in exp and "get_preregistration" in exp["note"]

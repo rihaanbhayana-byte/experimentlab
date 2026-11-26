@@ -96,6 +96,34 @@ function setup(experiments = [experiment("landing-hero", "running")], origins: s
   return { store, deps, send, openStore, waited };
 }
 
+describe("segments (wire schema version 2)", () => {
+  it("stores a version 2 exposure's segment, and version 1 events unchanged", async () => {
+    const { store, send } = setup();
+    const v2 = { ...exposure("visitor-2"), schema_version: 2, segment: "mobile" };
+    const v1 = exposure("visitor-3");
+    const t = { ...track("visitor-2"), schema_version: 2 };
+    const { json } = await send({ events: [v2, v1, t] });
+    expect(json).toMatchObject({ accepted: 3, rejected: [] });
+    expect(store.rows.get(v2.event_id)).toMatchObject({ schema_version: 2, segment: "mobile" });
+    expect(store.rows.get(v1.event_id)).toMatchObject({ schema_version: 1, segment: null });
+    expect(store.rows.get(t.event_id)).toMatchObject({ schema_version: 2, segment: null });
+  });
+
+  it("rejects segments the shared validator rejects", async () => {
+    const { store, send } = setup();
+    const bad = [
+      { ...exposure("u1"), segment: "mobile" }, // no version 2
+      { ...exposure("u2"), schema_version: 2, segment: "a@b.com" },
+      { ...track("u3"), schema_version: 2, segment: "mobile" },
+      { ...exposure("u4"), schema_version: 3 },
+    ];
+    const { json } = await send({ events: bad });
+    const rejected = json["rejected"] as { reason: string }[];
+    expect(rejected.map((r) => r.reason)).toEqual(Array(4).fill("invalid_event"));
+    expect(store.rows.size).toBe(0);
+  });
+});
+
 describe("valid batches", () => {
   it("inserts valid exposure and track events with the right columns", async () => {
     const { store, send, waited } = setup();
@@ -116,6 +144,8 @@ describe("valid batches", () => {
       cost_usd: null,
       quality_score: null,
       client_ts: new Date(NOW - 1000).toISOString(),
+      schema_version: 1,
+      segment: null,
     });
     expect(store.rows.get(t.event_id)).toMatchObject({
       type: "track",

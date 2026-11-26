@@ -1,0 +1,91 @@
+{
+ "scenario": "eval-offline-mismatch-win",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Launch",
+  "stats_verdict": "ship",
+  "flagged": false,
+  "attempts": 1,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1860,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRP8Z4DNYmJHgY0HjrYgmD91+wEo0Wlv21DSLqvBUeJaMAau+8YzfjU/tjyUU8Bvp1WC5pHNZU3HUBKzWm6TiYHWTt6C2Uyk73SogSXkAgbB7IOtgkZHxs+LnGTHeschUhoJfrOkB1+GxXnKojcMEO1d82KjtE7Kr0g9iTMFcDoktmVrzbdajqF733ja79VQ"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-8",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-9",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Launch\", \"summary\": \"The experiment is simulated and meets the pre-registered decision criteria by showing a statistically significant positive lift on the primary metric without breaching any guardrails. Trust checks show no evidence of sample ratio mismatch, peeking, or novelty effects, and statistical power is fully adequate.\", \"claims\": [{\"text\": \"The data is simulated.\", \"evidence\": [{\"call_id\": \"c1\", \"path\": \"is_simulated\"}], \"basis\": \"pre_registered\"}, {\"text\": \"The primary metric `activated` improved significantly with a positive difference.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c4\", \"path\": \"metric.significant\"}], \"basis\": \"pre_registered\"}, {\"text\": \"All pre-registered guardrails (`latency_p95` and `cost_per_response`) passed within their respective limits.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Sample ratio mismatch and peeking checks passed successfully.\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"sample_ratio_mismatch.status\"}, {\"call_id\": \"c7\", \"path\": \"peeking.status\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Statistical power to detect the pre-registered effect is above the target.\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"power.status\"}], \"basis\": \"pre_registered\"}, {\"text\": \"There is no significant trend in the effect over time according to the novelty check.\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"novelty_effect.status\"}], \"basis\": \"pre_registered\"}], \"tradeoffs\": [{\"text\": \"Cost per response increased significantly alongside the primary metric win.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].significant\"}]}], \"risks\": [{\"text\": \"Offline evaluations over-predicted the online effect size significantly.\", \"evidence\": [{\"call_id\": \"c8\", \"path\": \"comparisons[0].gap\"}, {\"call_id\": \"c8\", \"path\": \"comparisons[0].gap_significant\"}]}], \"what_would_change\": [{\"text\": \"A failure in the sample ratio mismatch check would require iterating.\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"sample_ratio_mismatch.status\"}]}]}",
+   "tokens": 7173,
+   "tool_calls": []
+  }
+ ]
+}

@@ -109,8 +109,9 @@ uv run --env-file ../.env python -m app.migrate                       # apply DB
 uv run --env-file ../.env uvicorn app.main:create_app --factory --reload   # run the API locally
 uv run python -m scripts.generate_assignment_vectors                  # regenerate testdata/assignment_vectors.json
 uv run --env-file ../.env python -m scripts.seed_demo                 # seed the 3 SIMULATED example experiments (skips existing)
-uv run python -m analyst.eval                                         # analyst eval: replay recorded replies (Docker)
-uv run --env-file ../.env python -m analyst.eval --live --record      # MANUAL ONLY: live Groq/Gemini on SIMULATED scenarios; rewrites docs/analyst-eval.md + recordings
+uv run python -m analyst.eval --report                                # rebuild docs/analyst-eval.md: baseline + replayed recordings (Docker)
+uv run --env-file ../.env python -m analyst.eval --live --provider groq --resume   # MANUAL ONLY: live run on SIMULATED scenarios; records replies, resumable across days
+uv run python -m scripts.generate_event_vectors                       # regenerate testdata/event_vectors.json
 ```
 
 No test calls a live LLM. Analyst tests use scripted or recorded replies (`analyst/replay.py`); the Playwright stack runs the test-only fake `tests.fake_analyst:create_app`. Don't run the live eval unless the user asks: it spends free-tier quota.
@@ -196,4 +197,12 @@ The API must allow the dashboard origin (`EXPERIMENTLAB_DASHBOARD_ORIGIN`, defau
 - **Jobs**: design critique (draft/locked), results analysis (running/stopped), and Conclude: the human decision plus a frozen memo; concluding a running experiment stops it.
 - **Postgres** (migration 004): `concluded` status, plus append-only `analyst_runs` and `decision_memos`.
 - **Eval**: `analyst/eval`, nine SIMULATED scenarios; report in `docs/analyst-eval.md`. Free-tier note: Groq's gpt-oss-120b allows 200k tokens/day (about 10 analyses), so a live eval can exhaust it; Gemini then answers (D-031).
-- **Docs**: decisions D-031 to D-037. Segment breakdowns aren't built (no segment dimension in events; D-033).
+- **Docs**: decisions D-031 to D-037.
+
+**Phase 5 follow-ups (before Phase 6).**
+- **Segments** (D-038): event wire `schema_version` 2 adds an optional exposure `segment` (SDK `expose({segment})`, Worker, migration 005, shared `testdata/event_vectors.json`). Breakdowns are BH-adjusted and exploratory everywhere; the analyst can't base a Launch on a segment.
+- **Heavy users** (D-039): `stats.trust.concentration_check` for mean primaries.
+- **Eval** (D-040, D-041): 25 SIMULATED scenarios, 5 of them traps for a copy-the-verdict baseline; per-provider columns built from recordings. Gemini column complete; **Groq column pending** (daily quota): run `--live --provider groq --resume` on later days, then `--report`.
+- **Analyst checks** (D-041): `get_preregistration` makes plan thresholds citable; unsupported claims are classified mis-cited vs fabricated; retries get exact fixes; Gemini uses native JSON-schema output (Groq can't with tools).
+
+**Never hand-edit `testdata/event_vectors.json`**; change and run the script.

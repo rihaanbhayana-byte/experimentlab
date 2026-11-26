@@ -54,7 +54,7 @@ _MINUS = "\u2212"  # Unicode minus sign, as models sometimes write it
 _NUMBER = re.compile(
     r"""
     (?<![\w.])                                  # not part of an identifier or number
-    (?P<cmp>[<>≤≥~≈]\s?)?
+    (?P<cmp>(?:[<>≤≥~≈]|\b(?:below|under|less\s+than|above|over|more\s+than|greater\s+than)\s)\s?)?
     (?P<sign>[+\-\u2212])?
     \$?
     (?:
@@ -68,6 +68,10 @@ _NUMBER = re.compile(
 )
 
 
+_COMPARATORS = {
+    "<": "<", "≤": "<", "below": "<", "under": "<", "less than": "<",
+    ">": ">", "≥": ">", "above": ">", "over": ">", "more than": ">", "greater than": ">",
+}  # fmt: skip
 _RANGE_JOIN = re.compile(r"^\s*(?:to|and|or|-|\u2013|\u2014|,)\s*$")
 
 
@@ -89,8 +93,8 @@ def extract_numbers(text: str) -> list[NumberToken]:
             decimals -= 3
         if not math.isfinite(value):
             continue
-        cmp = (m.group("cmp") or "").strip()
-        comparator = {"<": "<", "≤": "<", ">": ">", "≥": ">"}.get(cmp)
+        cmp = re.sub(r"\s+", " ", (m.group("cmp") or "").strip().lower())
+        comparator = _COMPARATORS.get(cmp)
         out.append(NumberToken(m.group(0).strip(), value, decimals, unit not in ("", "k"),
                                comparator))  # fmt: skip
         spans.append(m.span())
@@ -240,45 +244,139 @@ def _texts(job: str, output: Mapping[str, Any]) -> Iterator[str]:
             yield str(item.get("text", ""))
 
 
-def claim_problem(item: Mapping[str, Any], calls: Mapping[str, Mapping[str, Any]]) -> str | None:
+def _numeric_leaves(obj: Any, prefix: str = "") -> Iterator[tuple[str, float]]:
+    """(path, magnitude) for every number in a tool result, skipping user-text envelopes;
+    numbers inside tool-written strings are reported at the string's path."""
+    if isinstance(obj, bool) or obj is None:
+        return
+    if isinstance(obj, int | float):
+        if math.isfinite(obj):
+            yield prefix, abs(float(obj))
+    elif isinstance(obj, str):
+        for t in extract_numbers(obj):
+            yield prefix, t.value
+    elif isinstance(obj, Mapping):
+        if UNTRUSTED_KEY in obj:
+            return
+        for k, v in obj.items():
+            yield from _numeric_leaves(v, f"{prefix}.{k}" if prefix else str(k))
+    elif isinstance(obj, list | tuple):
+        for i, v in enumerate(obj):
+            yield from _numeric_leaves(v, f"{prefix}[{i}]")
+
+
+def locate(token: NumberToken, calls: Mapping[str, Mapping[str, Any]], limit: int = 3
+           ) -> list[str]:  # fmt: skip
+    """Where a number does appear in this run's tool outputs: ["c4 guardrails[1]...", ...]."""
+    out = []
+    for call_id, call in calls.items():
+        for path, value in _numeric_leaves(call["result"]):
+            if EvidenceSet([value]).supports(token):
+                out.append(f"{call_id} {path}")
+                if len(out) >= limit:
+                    return out
+    return out
+
+
+@dataclass(frozen=True)
+class ClaimProblem:
+    """Why a cited statement is unsupported.
+
+    kind: "no_evidence" (cites nothing), "bad_citation" (unknown call or a path that
+    doesn't resolve), "mis_cited" (a number exists in this run's tool outputs, but not in
+    what the statement cites) or "fabricated" (the number exists in no tool output).
+    """
+
+    kind: str
+    reason: str
+    hint: str | None = None  # for the regeneration feedback
+
+
+def _keys_at(result: Any, path: str) -> list[str]:
+    """Keys available at the deepest part of `path` that resolves, for feedback."""
+    parts = [p for p in re.split(r"\.(?![^\[]*\])", re.sub(r"\s+", "", path)) if p]
+    node: Any = result
+    for i in range(len(parts), -1, -1):
+        prefix = ".".join(parts[:i])
+        node = resolve_path(result, prefix) if prefix else result
+        if node is not _MISSING:
+            break
+    if isinstance(node, Mapping):
+        return sorted(str(k) for k in node)[:12]
+    if isinstance(node, list):
+        return [f"[0]..[{len(node) - 1}]"] if node else []
+    return []
+
+
+def claim_problem(
+    item: Mapping[str, Any], calls: Mapping[str, Mapping[str, Any]]
+) -> ClaimProblem | None:
     """Why a cited statement is unsupported, or None if it is supported."""
     evidence = item.get("evidence", [])
     if not evidence:
-        return "cites no evidence"
+        return ClaimProblem("no_evidence", "cites no evidence")
     nodes = []
     for ev in evidence:
         call = calls.get(ev["call_id"])
         if call is None:
-            return f"cites unknown call {ev['call_id']!r}"
+            return ClaimProblem("bad_citation", f"cites unknown call {ev['call_id']!r}",
+                                f"valid call ids: {', '.join(calls) or 'none'}")  # fmt: skip
         node = resolve_path(call["result"], ev["path"])
         if node is _MISSING:
-            return f"path {ev['path']!r} not found in {ev['call_id']} ({call['tool']})"
+            keys = _keys_at(call["result"], ev["path"])
+            return ClaimProblem(
+                "bad_citation",
+                f"path {ev['path']!r} not found in {ev['call_id']} ({call['tool']})",
+                f"keys available there: {', '.join(keys)}" if keys else None,
+            )
         nodes.append(node)
     cited = EvidenceSet(collect_values(nodes))
     for tok in extract_numbers(str(item.get("text", ""))):
         if not cited.supports(tok, inequality=True):
-            return f"number {tok.raw!r} is not in the evidence it cites"
+            where = locate(tok, calls)
+            if where:
+                return ClaimProblem(
+                    "mis_cited",
+                    f"number {tok.raw!r} is not in the evidence it cites",
+                    f"it appears at {'; '.join(where)}: cite that path",
+                )
+            return ClaimProblem(
+                "fabricated",
+                f"number {tok.raw!r} appears in no tool output",
+                "remove it, or say the number is not available",
+            )
     return None
 
 
 def check_output(
     job: str, output: Mapping[str, Any], calls: Mapping[str, Mapping[str, Any]]
 ) -> TraceReport:
-    """`calls` maps call_id -> {"tool": name, "result": tool output} for this run."""
+    """`calls` maps call_id -> {"tool": name, "result": tool output} for this run.
+
+    Every number must match a tool output exactly (within rounding). The one exception:
+    a comparator ("p < 0.001", "below 0.001") inside a cited statement counts as traced
+    when the statement's citation check passes, i.e. the inequality holds for a value it
+    cites. The summary cites nothing, so its numbers must match exactly.
+    """
     evidence = EvidenceSet(collect_values([c["result"] for c in calls.values()]))
     untraced: list[str] = []
-    n_numbers = 0
-    for text in _texts(job, output):
+    unsupported: list[dict[str, Any]] = []
+    n_numbers = n_claims = 0
+
+    def trace(text: str, cited_ok: bool) -> None:
+        nonlocal n_numbers
         for tok in extract_numbers(text):
             n_numbers += 1
-            if not evidence.supports(tok):
+            if not (evidence.supports(tok) or (cited_ok and tok.comparator is not None)):
                 untraced.append(tok.raw)
-    unsupported = []
-    n_claims = 0
+
+    trace(str(output.get("summary", "")), cited_ok=False)
     for section in SECTIONS[job]:
         for i, item in enumerate(output.get(section, [])):
             n_claims += 1
             problem = claim_problem(item, calls)
             if problem:
-                unsupported.append({"section": section, "index": i, "reason": problem})
+                unsupported.append({"section": section, "index": i, "kind": problem.kind,
+                                    "reason": problem.reason, "hint": problem.hint})  # fmt: skip
+            trace(str(item.get("text", "")), cited_ok=problem is None)
     return TraceReport(not untraced, untraced, unsupported, n_numbers, n_claims)

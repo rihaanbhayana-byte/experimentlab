@@ -248,6 +248,79 @@ def request_values(
     return out
 
 
+# --- Segments (exploratory, D-038) and per-unit values -----------------------------------
+
+# A unit's segment is the one on its first exposure (client clock, then event id). Units
+# whose first exposure carries no segment (wire version 1) are left out of breakdowns.
+_SEGMENTED = """
+    segmented AS (
+        SELECT unit_id, FIRST(segment ORDER BY client_ts, event_id) AS segment
+        FROM events
+        WHERE experiment_id = $exp AND type = 'exposure'
+        GROUP BY unit_id
+    )"""
+
+
+def segment_conversion_counts(
+    con: duckdb.DuckDBPyConnection, exp: ExperimentRef, metric: str
+) -> dict[str, dict[str, tuple[int, int]]]:
+    """Per segment, per variant: (converted units, exposed units)."""
+    _check_exposures(con, exp)
+    rows = con.execute(
+        f"WITH {_EXPOSED}, {_SEGMENTED}, {_per_unit('per_unit', 'name', 'count')}"
+        " SELECT s.segment, p.variant, COUNT(*) FILTER (WHERE p.total > 0), COUNT(*)"
+        " FROM per_unit p JOIN segmented s USING (unit_id)"
+        " WHERE s.segment IS NOT NULL GROUP BY s.segment, p.variant"
+        " ORDER BY s.segment, p.variant",
+        {"exp": exp.id, "name": metric},
+    ).fetchall()
+    out: dict[str, dict[str, tuple[int, int]]] = {}
+    for segment, variant, x, n in rows:
+        out.setdefault(str(segment), {})[variant] = (int(x), int(n))
+    return out
+
+
+def segment_mean_stats(
+    con: duckdb.DuckDBPyConnection, exp: ExperimentRef, metric: str, field: str = "value"
+) -> dict[str, dict[str, SampleStats]]:
+    """Per segment, per variant: per-unit SampleStats of `field` over `metric` events."""
+    _check_exposures(con, exp)
+    rows = con.execute(
+        f"WITH {_EXPOSED}, {_SEGMENTED}, {_per_unit('per_unit', 'name', field)}"
+        " SELECT s.segment, p.variant, COUNT(*), AVG(p.total ORDER BY p.unit_id),"
+        "        VAR_SAMP(p.total ORDER BY p.unit_id)"
+        " FROM per_unit p JOIN segmented s USING (unit_id)"
+        " WHERE s.segment IS NOT NULL GROUP BY s.segment, p.variant"
+        " ORDER BY s.segment, p.variant",
+        {"exp": exp.id, "name": metric},
+    ).fetchall()
+    out: dict[str, dict[str, SampleStats]] = {}
+    for segment, variant, n, mean, var in rows:
+        out.setdefault(str(segment), {})[variant] = SampleStats(
+            int(n), float(mean), _variance(var, int(n))
+        )
+    return out
+
+
+def unit_totals(
+    con: duckdb.DuckDBPyConnection, exp: ExperimentRef, metric: str, field: str = "value"
+) -> dict[str, NDArray[np.float64]]:
+    """Per-unit totals of `field` over `metric` events, per variant (zeros included), for
+    the concentration check on mean metrics."""
+    _check_exposures(con, exp)
+    rows = con.execute(
+        f"WITH {_EXPOSED}, {_per_unit('per_unit', 'name', field)}"
+        " SELECT variant, total FROM per_unit ORDER BY variant, unit_id",
+        {"exp": exp.id, "name": metric},
+    ).fetchall()
+    out: dict[str, NDArray[np.float64]] = {}
+    for v in exp.variants:
+        vals = [float(r[1]) for r in rows if r[0] == v]
+        if vals:
+            out[v] = np.array(vals, dtype=np.float64)
+    return out
+
+
 # --- Cohorts (novelty check) and data window ----------------------------------------------
 
 # Whole days since the experiment's first exposure.

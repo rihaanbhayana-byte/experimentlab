@@ -33,7 +33,12 @@ class FakeAnalyst:
     name = "fake"
     model = "e2e-fake-analyst"
 
-    def complete(self, messages: Sequence[Message], tools: Sequence[ToolSpec]) -> Reply:
+    def complete(
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec],
+        response_schema: dict[str, Any] | None = None,
+    ) -> Reply:
         names = {t.name for t in tools}
         results = {}
         for m in messages:

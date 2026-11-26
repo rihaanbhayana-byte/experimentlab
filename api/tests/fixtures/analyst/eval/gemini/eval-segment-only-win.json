@@ -1,0 +1,80 @@
+{
+ "scenario": "eval-segment-only-win",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Kill",
+  "stats_verdict": "dont_ship",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1821,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRMYNJtJeBKMqhUubMW9hr7B1NoV+q3UoLfl0DuCCrjyTbb1ye1e4E4nIg17ePSc2vV+jJpYzDqPEy+/m2c4RQwKKgzw6pUGRdjbn3mow2cWlujs2E0nNalKJj7ApRYFdTCdKinBAd/ZzMqNR4aAve/yVAKBB2b5KChMv5GjR5+PV5q2dcZ/Fn1+Zwoe2Dr6"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\":\"Kill\",\"summary\":\"The experiment reached its planned sample size and shows no statistically significant effect on the pre-registered primary metric. Although exploratory segment analysis suggests a gain on mobile, the overall primary metric does not meet the pre-registered decision rule for shipping.\",\"claims\":[{\"text\":\"Treatment had no worthwhile effect, with enough data to tell\",\"evidence\":[{\"call_id\":\"c3\",\"path\":\"headline\"}],\"basis\":\"pre_registered\"},{\"text\":\"The primary metric activated did not show a statistically significant increase\",\"evidence\":[{\"call_id\":\"c4\",\"path\":\"metric.p_value\"},{\"call_id\":\"c4\",\"path\":\"metric.significant\"}],\"basis\":\"pre_registered\"},{\"text\":\"Segment analysis showed a significant effect on mobile but not on desktop\",\"evidence\":[{\"call_id\":\"c7\",\"path\":\"segments[0].significant_adjusted\"},{\"call_id\":\"c7\",\"path\":\"segments[1].significant_adjusted\"}],\"basis\":\"exploratory\"}],\"tradeoffs\":[{\"text\":\"Cost per response increased significantly while remaining within the pre-registered guardrail limit\",\"evidence\":[{\"call_id\":\"c5\",\"path\":\"guardrails[1].p_value\"},{\"call_id\":\"c5\",\"path\":\"guardrails[1].guardrail.status\"}]}],\"risks\":[{\"text\":\"Segment-only wins without an overall primary effect should not be used to justify a launch\",\"evidence\":[{\"call_id\":\"c7\",\"path\":\"segments[1].significant_adjusted\"},{\"call_id\":\"c4\",\"path\":\"metric.significant\"}]}],\"what_would_change\":[{\"text\":\"Run a new pre-registered experiment targeted specifically at the mobile segment if desired\",\"evidence\":[{\"call_id\":\"c7\",\"path\":\"segments[1].segment\"}]}]}",
+   "tokens": 6842,
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Kill\", \"summary\": \"The simulated data shows that the experiment reached its planned sample size and has no statistically significant effect on the pre-registered primary metric. Although exploratory segment analysis reveals a gain on mobile, the overall primary metric does not meet the pre-registered decision rule for shipping.\", \"claims\": [{\"text\": \"Treatment had no worthwhile effect, with enough data to tell\", \"evidence\": [{\"call_id\": \"c3\", \"path\": \"headline\"}], \"basis\": \"pre_registered\"}, {\"text\": \"The primary metric activated did not show a statistically significant increase\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.p_value\"}, {\"call_id\": \"c4\", \"path\": \"metric.significant\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Segment analysis showed a significant effect on mobile but not on desktop\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"segments[0].significant_adjusted\"}, {\"call_id\": \"c7\", \"path\": \"segments[1].significant_adjusted\"}], \"basis\": \"exploratory\"}], \"tradeoffs\": [{\"text\": \"Cost per response increased significantly while remaining within the pre-registered guardrail limit\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].p_value\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}]}], \"risks\": [{\"text\": \"Segment-only wins without an overall primary effect should not be used to justify a launch\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"segments[1].significant_adjusted\"}, {\"call_id\": \"c4\", \"path\": \"metric.significant\"}]}], \"what_would_change\": [{\"text\": \"Run a new pre-registered experiment targeted specifically at the mobile segment if desired\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"segments[1].segment\"}]}]}",
+   "tokens": 7353,
+   "tool_calls": []
+  }
+ ]
+}

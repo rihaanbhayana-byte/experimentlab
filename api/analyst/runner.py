@@ -23,7 +23,7 @@ from pydantic import ValidationError
 from analyst.prompts import SYSTEM, USER, regenerate_feedback
 from analyst.providers import AnalystUnavailableError, Message, Provider, ProviderError, ToolCall
 from analyst.rails import rail_failures
-from analyst.schema import SECTIONS, AnalysisOutput, CritiqueOutput, Job
+from analyst.schema import SECTIONS, AnalysisOutput, CritiqueOutput, Job, response_schema
 from analyst.tools import ToolContext, ToolError, call_tool, tool_specs
 from analyst.trace import check_output, resolve_evidence
 
@@ -56,6 +56,8 @@ class _State:
     calls: dict[str, dict[str, Any]] = field(default_factory=dict)
     n_calls: int = 0
     fallbacks: list[str] = field(default_factory=list)
+    tokens: int = 0  # provider-billed tokens over every call in the run
+    tokens_known: bool = True  # false if any provider didn't report usage
 
 
 def _execute(job: str, ctx: ToolContext, state: _State, call: ToolCall) -> str:
@@ -105,6 +107,7 @@ def _converse(
     Returns (final text or None if the tool-round cap was hit, provider index, messages).
     """
     specs = tool_specs(job, ctx)
+    schema = response_schema(job)
     idx = start
     msgs = messages
     while idx < len(providers):
@@ -112,7 +115,11 @@ def _converse(
         msgs = list(msgs) if msgs is not None else _fresh(job, feedback)
         try:
             for _ in range(MAX_TOOL_ROUNDS + 1):
-                reply = p.complete(msgs, specs)
+                reply = p.complete(msgs, specs, schema)
+                if reply.tokens is None:
+                    state.tokens_known = False
+                else:
+                    state.tokens += reply.tokens
                 if not reply.tool_calls:
                     msgs.append(Message("assistant", reply.text))
                     return reply.text, idx, msgs
@@ -160,11 +167,15 @@ def _validate(
         f"The number {t!r} does not appear in any tool output."
         for t in dict.fromkeys(report.untraced)
     ]
-    failures += [f"{u['section']}[{u['index']}] {u['reason']}." for u in report.unsupported]
+    failures += [
+        f"{u['section']}[{u['index']}] {u['reason']}"
+        + (f" ({u['hint']})." if u.get("hint") else ".")
+        for u in report.unsupported
+    ]
     stats_verdict = ctx.results().verdict if job == "analysis" else None
     failures += rail_failures(
         job, output, is_simulated=ctx.exp.is_simulated, stats_verdict=stats_verdict,
-        status=ctx.exp.status,
+        status=ctx.exp.status, calls=state.calls,
     )  # fmt: skip
     return output, failures, {**report.to_dict(), "failures": failures}
 
@@ -211,6 +222,10 @@ def run_job(job: Job, ctx: ToolContext, providers: Sequence[Provider]) -> Analys
         attempts=len(attempts),
         flagged=bool(failures),
         failures=failures,
-        trace={"attempts": attempts, "fallbacks": state.fallbacks},
+        trace={
+            "attempts": attempts,
+            "fallbacks": state.fallbacks,
+            "tokens": state.tokens if state.tokens_known else None,
+        },
         calls=state.calls,
     )

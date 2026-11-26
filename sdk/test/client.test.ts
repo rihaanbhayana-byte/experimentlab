@@ -202,6 +202,35 @@ describe("exposure", () => {
     expect(disconnect).toHaveBeenCalledTimes(2);
   });
 
+  it("expose({segment}) sends a version 2 exposure with the segment", async () => {
+    const h = harness();
+    const c = client(h);
+    const exp = c.experiment(CONFIG);
+    exp.expose({ segment: "mobile" });
+    exp.expose({ segment: "desktop" }); // still once per experiment
+    await c.flush();
+    const event = h.sentBatches()[0]![0];
+    expect(event).toMatchObject({ type: "exposure", schema_version: 2, segment: "mobile" });
+  });
+
+  it("rejects an invalid segment synchronously, before anything is logged", () => {
+    const c = client(harness());
+    const exp = c.experiment(CONFIG);
+    for (const segment of ["Mobile", "a@b.com", "", "x".repeat(33)]) {
+      expect(() => exp.expose({ segment })).toThrow(ExperimentLabError);
+      expect(() => exp.exposeOnVisible({}, 0.5, { segment })).toThrow(ExperimentLabError);
+    }
+    expect(c.pendingCount()).toBe(0);
+  });
+
+  it("exposeOnVisible passes the segment through", async () => {
+    const h = harness();
+    const c = client(h);
+    c.experiment(CONFIG).exposeOnVisible({}, 0.5, { segment: "free_plan" });
+    await c.flush();
+    expect(h.sentBatches()[0]![0]).toMatchObject({ schema_version: 2, segment: "free_plan" });
+  });
+
   it("without IntersectionObserver, exposeOnVisible exposes immediately", () => {
     const c = client(harness());
     const cancel = c.experiment(CONFIG).exposeOnVisible({});

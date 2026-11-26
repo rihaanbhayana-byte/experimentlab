@@ -17,8 +17,14 @@ from analyst.design import design_review
 from analyst.providers import ToolSpec
 from analyst.trace import untrusted
 from app.memo import _fmt, _pval, _value_kind
-from app.results import VERDICT_LABELS, ComparisonOut, MetricResultOut, ResultsOut
-from app.schemas import ExperimentOut, OfflineEvalOut
+from app.results import (
+    SEGMENT_NOTE,
+    VERDICT_LABELS,
+    ComparisonOut,
+    MetricResultOut,
+    ResultsOut,
+)
+from app.schemas import ExperimentOut, OfflineEvalOut, resolve_source
 from assignment import Variant
 from stats.power import units_to_detect
 
@@ -103,7 +109,6 @@ def _check(c: Any) -> dict[str, Any] | None:
 
 def get_experiment(ctx: ToolContext, _: Mapping[str, Any]) -> dict[str, Any]:
     exp, pre = ctx.exp, ctx.exp.preregistration
-    doc = pre.document
     return {
         "experiment_key": exp.key,
         "name": untrusted(exp.name),
@@ -112,22 +117,58 @@ def get_experiment(ctx: ToolContext, _: Mapping[str, Any]) -> dict[str, Any]:
         "variants": [{"key": v.key, "weight": v.weight} for v in exp.variants],
         "control_variant": exp.variants[0].key,
         "preregistration_status": pre.status,
+        "note": "The analysis plan (metrics, guardrail limits, MDE, alpha, power) is in "
+        "get_preregistration; cite it from there.",
+    }
+
+
+def _threshold_kind(metric_type: str, source: Any) -> str:
+    if metric_type == "proportion":
+        return "pp"
+    field_ = source.field if source is not None else None
+    return {"latency_ms": "ms_signed", "cost_usd": "usd_signed"}.get(field_ or "", "signed")
+
+
+def get_preregistration(ctx: ToolContext, _: Mapping[str, Any]) -> dict[str, Any]:
+    """The locked (or draft) analysis plan, with display strings for every threshold."""
+    pre = ctx.exp.preregistration
+    doc = pre.document
+    pm = doc.primary_metric
+    pm_src = resolve_source(pm.key, pm.type, pm.source)
+    guardrails = []
+    for g in doc.guardrails:
+        src = resolve_source(g.metric_key, g.type, g.source)
+        guardrails.append({
+            **g.model_dump(mode="json"),
+            "dimension": src.dimension if src else None,
+            "max_degradation_display": _fmt(g.max_degradation, _threshold_kind(g.type, src)),
+        })  # fmt: skip
+    planned = pre.planned_sample_size
+    return {
+        "status": pre.status,
+        "locked": pre.status == "locked",
         "amendment_count": len(pre.amendments),
         "amendments": [{"seq": a.seq, "reason": untrusted(a.reason)} for a in pre.amendments],
         "hypothesis": untrusted(doc.hypothesis),
         "decision_rule": untrusted(doc.decision_rule),
-        "primary_metric": doc.primary_metric.model_dump(mode="json"),
+        "primary_metric": {
+            **pm.model_dump(mode="json"),
+            "dimension": pm_src.dimension if pm_src else None,
+            "baseline_display": _fmt(pm.baseline, "pct") if pm.baseline is not None else None,
+        },
         "secondary_metrics": [m.model_dump(mode="json") for m in doc.secondary_metrics],
-        "guardrails": [g.model_dump(mode="json") for g in doc.guardrails],
+        "guardrails": guardrails,
         "mde": doc.mde,
+        "mde_display": _fmt(doc.mde, _threshold_kind(pm.type, pm_src)),
         "alpha": doc.alpha,
-        "power": doc.power,
         "confidence_level": _fmt(1 - doc.alpha, "progress"),
+        "power": doc.power,
+        "power_display": _fmt(doc.power, "progress"),
         "analysis_method": doc.analysis_method,
         "multiple_comparison": doc.multiple_comparison,
-        "planned_sample_size": pre.planned_sample_size,
-        "note": "The primary metric, secondary metrics and guardrails above are the "
-        "pre-registered analysis. Anything else is exploratory.",
+        "planned_sample_size": planned,
+        "planned_total_units_display": f"{planned['total_units']:,}" if planned else None,
+        "note": "Everything here is pre-registered. Anything else is exploratory.",
     }
 
 
@@ -205,7 +246,38 @@ def get_trust_checks(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any
         "peeking": _check(r.peeking),
         "novelty_effect": _check(c.novelty),
         "power": _check(c.power),
+        "concentration": _check(c.concentration),  # mean primaries only (heavy users)
         "daily_effects": [d.model_dump(mode="json") for d in c.daily_effects],
+    }
+
+
+def get_segments(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
+    """Exploratory primary-metric breakdown by exposure segment (D-038)."""
+    _, c = _comparison(ctx, args)
+    m = c.primary
+    _, dk = _value_kind(m)
+    rows = []
+    for sg in c.segments:
+        d = sg.model_dump(mode="json")
+        if sg.diff is not None:
+            d["display"] = {
+                "diff": _fmt(sg.diff, dk),
+                "ci": _ci_text(sg.ci, dk),
+                "p_value": _pval(sg.p_value) if sg.p_value is not None else None,
+                "adjusted_p_value": (
+                    _pval(sg.adjusted_p_value) if sg.adjusted_p_value is not None else None
+                ),
+            }
+        rows.append(d)
+    return {
+        "variant": c.variant,
+        "exploratory": True,
+        "pre_registered": False,
+        "metric": m.key,
+        "note": SEGMENT_NOTE
+        if rows
+        else "No segmented exposures were recorded (segments need wire schema version 2).",
+        "segments": rows,
     }
 
 
@@ -287,9 +359,12 @@ def _variant_args(ctx: ToolContext) -> dict[str, Any]:
 
 
 _TOOLS: dict[str, tuple[ToolFn, str, bool]] = {
-    "get_experiment": (get_experiment, "The experiment and its locked pre-registration: "
-                       "variants, metrics, guardrails, MDE, alpha, power, analysis method, and "
-                       "whether the data is simulated.", False),
+    "get_experiment": (get_experiment, "The experiment: status, variants, and whether the "
+                       "data is simulated.", False),
+    "get_preregistration": (get_preregistration, "The locked pre-registration: hypothesis, "
+                            "primary/secondary metrics, guardrail limits, MDE, alpha, power, "
+                            "analysis method, planned sample size. Cite plan thresholds from "
+                            "here.", False),
     "get_verdict": (get_verdict, "The stats engine's mechanical verdict under the decision "
                     "rule, with reasons, sample size and progress.", False),
     "get_primary_metric": (get_primary_metric, "The pre-registered primary metric: arm values, "
@@ -299,8 +374,11 @@ _TOOLS: dict[str, tuple[ToolFn, str, bool]] = {
                        "pass/warn/fail status.", True),
     "get_secondary_metrics": (get_secondary_metrics, "Secondary metrics with p-values adjusted "
                               "by the pre-registered correction.", True),
-    "get_trust_checks": (get_trust_checks, "Sample ratio mismatch, peeking, novelty and power "
-                         "checks, and the effect by exposure-day cohort.", True),
+    "get_trust_checks": (get_trust_checks, "Sample ratio mismatch, peeking, novelty, power and "
+                         "(mean metrics) heavy-user concentration checks, and the effect by "
+                         "exposure-day cohort.", True),
+    "get_segments": (get_segments, "EXPLORATORY primary-metric breakdown by segment, with "
+                     "Benjamini-Hochberg adjusted p-values. Never pre-registered.", True),
     "get_offline_online": (get_offline_online, "Offline eval predictions compared with the "
                            "online result.", True),
     "get_sample_size_scenarios": (get_sample_size_scenarios, "How many units the observed "
@@ -312,11 +390,11 @@ _TOOLS: dict[str, tuple[ToolFn, str, bool]] = {
 }  # fmt: skip
 
 JOB_TOOLS: dict[str, tuple[str, ...]] = {
-    "critique": ("get_experiment", "get_design_review"),
+    "critique": ("get_experiment", "get_design_review", "get_preregistration"),
     "analysis": (
-        "get_experiment", "get_verdict", "get_primary_metric", "get_guardrails",
-        "get_secondary_metrics", "get_trust_checks", "get_offline_online",
-        "get_sample_size_scenarios",
+        "get_experiment", "get_preregistration", "get_verdict", "get_primary_metric",
+        "get_guardrails", "get_secondary_metrics", "get_trust_checks", "get_offline_online",
+        "get_sample_size_scenarios", "get_segments",
     ),
 }  # fmt: skip
 

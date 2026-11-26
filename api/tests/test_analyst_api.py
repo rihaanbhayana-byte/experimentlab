@@ -51,8 +51,10 @@ class _Delegate:
     def __init__(self, script: Script, index: int, name: str) -> None:
         self.script, self.index, self.name, self.model = script, index, name, f"{name}-test"
 
-    def complete(self, messages: Sequence[Message], tools_: Sequence[ToolSpec]) -> Reply:
-        return self.script.current[self.index].complete(messages, tools_)
+    def complete(
+        self, messages: Sequence[Message], tools_: Sequence[ToolSpec], schema: Any = None
+    ) -> Reply:
+        return self.script.current[self.index].complete(messages, tools_, schema)
 
 
 @pytest.fixture(scope="module")

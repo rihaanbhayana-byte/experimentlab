@@ -29,6 +29,7 @@ def reply_to_entry(r: Reply) -> dict[str, Any]:
         "provider": r.provider,
         "model": r.model,
         "text": r.text,
+        "tokens": r.tokens,
         "tool_calls": [
             {"id": c.id, "name": c.name, "arguments": c.arguments, "meta": c.meta}
             for c in r.tool_calls
@@ -45,6 +46,7 @@ def entry_to_reply(e: dict[str, Any]) -> Reply:
             ToolCall(c["id"], c["name"], dict(c.get("arguments") or {}), dict(c.get("meta") or {}))
             for c in e.get("tool_calls", [])
         ),
+        tokens=e.get("tokens"),
     )
 
 
@@ -65,7 +67,12 @@ class ReplayProvider:
     def requests(self) -> list[tuple[str, list[Message]]]:
         return self._queue.requests
 
-    def complete(self, messages: Sequence[Message], tools: Sequence[ToolSpec]) -> Reply:
+    def complete(
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec],
+        response_schema: dict[str, Any] | None = None,
+    ) -> Reply:
         q = self._queue
         q.requests.append((self.name, list(messages)))
         if q.pos >= len(q.entries):
@@ -103,9 +110,14 @@ class RecordingProvider:
         self.name = inner.name
         self.model = inner.model
 
-    def complete(self, messages: Sequence[Message], tools: Sequence[ToolSpec]) -> Reply:
+    def complete(
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec],
+        response_schema: dict[str, Any] | None = None,
+    ) -> Reply:
         try:
-            reply = self._inner.complete(messages, tools)
+            reply = self._inner.complete(messages, tools, response_schema)
         except ProviderError as e:
             self._log.append({"provider": self.name, "error": e.kind, "status": e.status})
             raise

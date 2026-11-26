@@ -283,7 +283,7 @@ def test_eval_retrying_provider_waits_out_rate_limits() -> None:
     class _Daily:
         name, model = "groq", "m"
 
-        def complete(self, m: object, t: object) -> object:
+        def complete(self, m: object, t: object, s: object = None) -> object:
             raise ProviderError("groq", "rate_limited", 429, retry_after=91.0)
 
     with pytest.raises(ProviderError):  # a daily quota: no waiting, fall back at once
@@ -295,3 +295,51 @@ def test_eval_retrying_provider_waits_out_rate_limits() -> None:
     )  # fmt: skip
     with pytest.raises(ProviderError):
         exhausted.complete([], [])
+
+
+def test_gemini_sends_the_response_schema_and_reports_tokens() -> None:
+    from analyst.schema import response_schema
+
+    body = {"candidates": [{"content": {"parts": [{"text": '{"ok": 1}'}]}}],
+            "usageMetadata": {"totalTokenCount": 1234}}  # fmt: skip
+    cap = Capture(body=body)
+    reply = gemini(cap).complete(CONVERSATION, TOOLS, response_schema("analysis"))
+    cfg = cap.sent["generationConfig"]
+    assert cfg["responseMimeType"] == "application/json"
+    assert cfg["responseJsonSchema"]["properties"]["verdict"]["enum"][0] == "Launch"
+    assert "functionDeclarations" in cap.sent["tools"][0]  # together with function calling
+    assert reply.tokens == 1234
+    gemini(cap).complete(CONVERSATION, TOOLS)
+    assert "generationConfig" not in cap.sent
+
+
+def test_groq_never_sends_a_schema_with_tools_and_reports_tokens() -> None:
+    from analyst.schema import response_schema
+
+    cap = Capture(body={"choices": [{"message": {"content": "{}"}}],
+                        "usage": {"total_tokens": 987}})  # fmt: skip
+    reply = groq(cap).complete(CONVERSATION, TOOLS, response_schema("analysis"))
+    assert "response_format" not in cap.sent  # Groq: structured outputs + tools unsupported
+    assert reply.tokens == 987
+    cap = Capture(
+        body={"choices": [{"message": {"content": "{}"}}], "usage": {"total_tokens": True}}
+    )
+    assert groq(cap).complete(CONVERSATION, TOOLS).tokens is None
+
+
+def test_response_schema_matches_the_validators() -> None:
+    import json as _json
+
+    from analyst.schema import AnalysisOutput, response_schema
+
+    for job in ("analysis", "critique"):
+        s = response_schema(job)
+        assert "$ref" not in _json.dumps(s) and "$defs" not in s
+        assert s["additionalProperties"] is False
+    s = response_schema("analysis")
+    claim = s["properties"]["claims"]["items"]
+    assert claim["required"] == ["text", "basis", "evidence"]
+    assert claim["properties"]["evidence"]["items"]["required"] == ["call_id", "path"]
+    assert set(s["properties"]) == set(AnalysisOutput.model_fields)
+    finding = response_schema("critique")["properties"]["findings"]["items"]
+    assert set(finding["properties"]["category"]["enum"]) >= {"underpowered", "gameable_metric"}

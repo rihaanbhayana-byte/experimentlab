@@ -73,6 +73,8 @@ function toRow(event: WireEvent, experiment: ExperimentInfo): EventRow {
     cost_usd: track?.cost_usd ?? null,
     quality_score: track?.quality_score ?? null,
     client_ts: new Date(event.client_ts).toISOString(),
+    schema_version: event.schema_version ?? 1,
+    segment: event.type === "exposure" ? (event.segment ?? null) : null,
   };
 }
 

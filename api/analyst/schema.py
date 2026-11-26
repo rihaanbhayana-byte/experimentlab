@@ -7,7 +7,7 @@ decision memo to about one page.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
@@ -70,3 +70,39 @@ SECTIONS: dict[str, tuple[str, ...]] = {
     "analysis": ("claims", "tradeoffs", "risks", "what_would_change"),
     "critique": ("findings",),
 }
+
+
+# --- JSON Schema for providers' native structured output (D-041) --------------------------
+
+# Structure only. Length and count limits are left out: Gemini rejects schemas whose
+# nested limits make constrained decoding too large ("too many states"), and the pydantic
+# models enforce those limits on every answer anyway.
+_KEEP = {"type", "properties", "required", "items", "enum", "additionalProperties"}
+
+
+def _inline(node: Any, defs: dict[str, Any]) -> Any:
+    if isinstance(node, dict):
+        if "$ref" in node:
+            return _inline(defs[node["$ref"].split("/")[-1]], defs)
+        if "const" in node:  # a Literal with a single value
+            return {"type": "string", "enum": [node["const"]]}
+        out: dict[str, Any] = {}
+        for k, v in node.items():
+            if k == "properties":  # keys here are field names, not keywords
+                out[k] = {name: _inline(sub, defs) for name, sub in v.items()}
+            elif k in _KEEP:
+                out[k] = _inline(v, defs)
+        if "evidence" in out.get("properties", {}):  # every statement must cite something
+            out["required"] = [*out.get("required", []), "evidence"]
+        return out
+    if isinstance(node, list):
+        return [_inline(v, defs) for v in node]
+    return node
+
+
+def response_schema(job: str) -> dict[str, Any]:
+    """The answer format as a self-contained JSON Schema (no $ref), derived from the same
+    pydantic models that validate the answer, so the two can't drift."""
+    model = AnalysisOutput if job == "analysis" else CritiqueOutput
+    raw = model.model_json_schema()
+    return _inline(raw, raw.get("$defs", {}))  # type: ignore[no-any-return]

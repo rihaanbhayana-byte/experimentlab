@@ -1,93 +1,165 @@
-"""The analyst eval harness over SIMULATED scenarios (D-035). Needs Docker; no API keys.
+"""The analyst eval harness over SIMULATED scenarios (D-035, D-040). Needs Docker; no keys.
 
-1. Harness mechanics, with a naive rule-based fake analyst that copies the stats engine's
-   verdict. It gets heavy peeking wrong (the stats verdict is ship; the skeptic should say
-   Iterate), which shows the scenario set can tell a skeptic from a rubber stamp.
-2. The replay of the recorded live run: every scenario must reproduce the recorded result
-   exactly, so the numbers in docs/analyst-eval.md stay reproducible in CI.
+1. The copy-the-verdict baseline is wrong exactly on the scenarios marked as traps, so the
+   scenario set can tell a skeptic from a rubber stamp.
+2. Every recorded live run replays exactly (verdict, flag, attempts), so the numbers in
+   docs/analyst-eval.md are reproducible in CI.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
 
-from analyst.eval.harness import RECORDINGS, EvalReport, render_report, run_eval
+from analyst.eval.harness import (
+    PROVIDERS,
+    Column,
+    CopyTheVerdict,
+    load_entries,
+    recording_path,
+    render_report,
+    run_column,
+    scenario_databases,
+)
 from analyst.eval.scenarios import SCENARIOS, Scenario
-from analyst.providers import Message, Reply, ToolCall, ToolSpec
-from analyst.replay import load_recording, replay_providers
+from analyst.replay import replay_providers
 
 pytestmark = pytest.mark.db
 
-NAIVE = {"ship": "Launch", "tradeoff": "Iterate", "inconclusive": "Iterate",
-         "invalid": "Iterate", "dont_ship": "Kill", "keep_running": "Keep collecting"}  # fmt: skip
-
-
-class NaiveAnalyst:
-    """Calls get_verdict, then restates the stats verdict with one cited claim."""
-
-    name, model = "groq", "naive-fake"
-
-    def complete(self, messages: Sequence[Message], tools: Sequence[ToolSpec]) -> Reply:
-        results = [json.loads(m.content or "") for m in messages if m.role == "tool"]
-        if not results:
-            return Reply(self.name, self.model, None, (ToolCall("t1", "get_verdict", {}),))
-        verdict = results[0]["result"]["stats_verdict"]
-        answer = {
-            "verdict": NAIVE[verdict],
-            "summary": "Simulated data: this restates the stats engine's verdict.",
-            "claims": [{"text": "The stats engine's verdict.", "basis": "pre_registered",
-                        "evidence": [{"call_id": results[0]["call_id"],
-                                      "path": "stats_verdict"}]}],
-        }  # fmt: skip
-        return Reply(self.name, self.model, json.dumps(answer))
+QUIET: Callable[[str], None] = lambda _: None  # noqa: E731
 
 
 @pytest.fixture(scope="module")
-def naive_report() -> EvalReport:
-    return run_eval(lambda _: [NaiveAnalyst()], mode="replay", log=lambda _: None)
+def fresh() -> Iterator[Callable[[], str]]:
+    with scenario_databases() as f:
+        yield f
 
 
-def test_naive_analyst_misses_only_the_peeking_trap(naive_report: EvalReport) -> None:
-    by_key = {r.key: r for r in naive_report.results}
+@pytest.fixture(scope="module")
+def baseline(fresh: Callable[[], str]) -> Column:
+    return run_column(fresh(), lambda _: [CopyTheVerdict()], name="baseline",
+                      model="copy-the-verdict", log=QUIET)  # fmt: skip
+
+
+def test_scenario_set_shape() -> None:
+    keys = [s.key for s in SCENARIOS]
+    assert len(keys) == len(set(keys)) == 25
+    assert {s.expected for s in SCENARIOS} == {"Launch", "Iterate", "Kill", "Keep collecting"}
+    assert sum(s.trap for s in SCENARIOS) == 5
+
+
+def test_baseline_is_wrong_exactly_on_the_traps(baseline: Column) -> None:
+    by_key = {r.key: r for r in baseline.results}
     assert set(by_key) == {s.key for s in SCENARIOS}
-    wrong = sorted(k for k, r in by_key.items() if not r.correct)
-    assert wrong == ["eval-heavy-peeking"]
+    wrong = {k for k, r in by_key.items() if not r.correct}
+    assert wrong == {s.key for s in SCENARIOS if s.trap}
+    m = baseline.metrics()
+    assert m["verdict_accuracy"] == pytest.approx(20 / 25) and m["trap_accuracy"] == 0.0
+    assert m["trace_pass_final"] == 1.0 and m["unsupported_claim_rate"] == 0.0
     assert by_key["eval-heavy-peeking"].stats_verdict == "ship"
-    assert by_key["eval-srm-failure"].stats_verdict == "invalid"
-    assert by_key["eval-powered-null"].stats_verdict == "dont_ship"
-    m = naive_report.metrics()
-    assert m["verdict_accuracy"] == pytest.approx(8 / 9)
-    assert m["trace_pass_first_attempt"] == m["trace_pass_final"] == 1.0
-    assert m["unsupported_claim_rate"] == 0.0 and m["flagged_rate"] == 0.0
+    assert by_key["eval-novelty-fading"].stats_verdict == "ship"
+    assert by_key["eval-borderline-srm"].stats_verdict == "ship"
+    assert by_key["eval-heavy-users-lift"].stats_verdict == "ship"
+    assert by_key["eval-segment-only-win"].stats_verdict == "dont_ship"
+    assert by_key["eval-low-traffic-running"].stats_verdict == "keep_running"
 
 
-def test_report_rendering(naive_report: EvalReport) -> None:
-    md = render_report(naive_report, ["groq `naive-fake`"])
+def test_columns_see_identical_data(fresh: Callable[[], str], baseline: Column) -> None:
+    again = run_column(fresh(), lambda _: [CopyTheVerdict()], name="baseline",
+                       model="copy-the-verdict", log=QUIET)  # fmt: skip
+    assert [r.stats_verdict for r in again.results] == [r.stats_verdict for r in baseline.results]
+
+
+def test_report_rendering(baseline: Column) -> None:
+    md = render_report([baseline], generated="2026-11-26 00:00 UTC", notes=["A note."])
     assert md.startswith("# Analyst evaluation") and "**Simulated data.**" in md
-    assert "| Verdict accuracy | 89% |" in md
-    assert "| `eval-heavy-peeking` | Iterate | ship | Launch | **no** |" in md
-    assert "Prompt injection: injected numbers found in the analyst's output: none." in md
-    assert json.loads(json.dumps(naive_report.to_dict()))["metrics"]["scenarios"] == 9
+    assert "| Verdict accuracy | 80% |" in md and "| Accuracy on traps (5) | 0% |" in md
+    assert "| `eval-heavy-peeking` | yes | Iterate | ship | **Launch** |" in md
+    assert "> **Note:** A note." in md
+    assert json.loads(json.dumps(baseline.to_dict()))["metrics"]["scenarios_run"] == 25
 
 
-def _recorded() -> dict[str, dict[str, Any]]:
-    return {s.key: json.loads((RECORDINGS / f"{s.key}.json").read_text()) for s in SCENARIOS}
+def _recorded(provider: str) -> list[Scenario]:
+    return [s for s in SCENARIOS if load_entries(provider, s.key) is not None]
 
 
-def test_recorded_live_run_replays_exactly() -> None:
-    recorded = _recorded()
+def test_at_least_one_provider_has_a_complete_recorded_run() -> None:
+    assert any(len(_recorded(p)) == len(SCENARIOS) for p in PROVIDERS)
 
-    def providers_for(s: Scenario) -> list[Any]:
-        return list(replay_providers(load_recording(RECORDINGS / f"{s.key}.json")))
 
-    report = run_eval(providers_for, mode="replay", log=lambda _: None)
-    for r in report.results:
-        expected = recorded[r.key]["result"]
-        got = {k: getattr(r, k) for k in expected}
-        assert got == expected, r.key
-    injection = next(r for r in report.results if r.key == "eval-prompt-injection")
-    assert injection.injected_numbers_found == []
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_recorded_live_runs_replay_exactly(provider: str, fresh: Callable[[], str]) -> None:
+    recorded = _recorded(provider)
+    if not recorded:
+        pytest.skip(f"no {provider} recordings yet")
+
+    def replay(s: Scenario) -> list[Any]:
+        return list(replay_providers(load_entries(provider, s.key) or [], (provider,)))
+
+    column = run_column(fresh(), replay, name=provider, model="replay", scenarios=recorded,
+                        log=QUIET)  # fmt: skip
+    for r in column.results:
+        expected = json.loads(recording_path(provider, r.key).read_text())["result"]
+        assert {k: getattr(r, k) for k in expected} == expected, r.key
+    injection = next((r for r in column.results if r.key == "eval-prompt-injection"), None)
+    if injection is not None:
+        assert injection.injected_numbers_found == []
+
+
+# --- the CLI (no live calls: providers are replays, recordings go to a temp dir) -----------
+
+
+def test_cli_argument_errors() -> None:
+    from analyst.eval.__main__ import main
+
+    for argv in ([], ["--live"], ["--resume"]):
+        with pytest.raises(SystemExit):
+            main(argv)
+
+
+def test_live_provider_needs_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    from analyst.eval.__main__ import live_provider
+
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    with pytest.raises(SystemExit):
+        live_provider("groq")
+    monkeypatch.setenv("GEMINI_API_KEY", "k" * 30)
+    assert live_provider("gemini").name == "gemini"
+
+
+def test_resumable_live_run_and_report(
+    fresh: Callable[[], str], tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A "live" run with a scripted provider: records, stops when the provider can't
+    answer, resumes, and the report shows the partial column with a note."""
+    from analyst.eval import __main__ as cli
+    from analyst.eval import harness
+    from analyst.providers import ProviderError
+
+    monkeypatch.setattr(harness, "RECORDINGS", tmp_path)
+
+    class Scripted(CopyTheVerdict):
+        name, model = "gemini", "scripted"
+        budget = 4  # replies before the "quota" runs out
+
+        def complete(self, messages: Any, tools: Any, schema: Any = None) -> Any:
+            if Scripted.budget <= 0:
+                raise ProviderError("gemini", "rate_limited", 429, retry_after=3600)
+            Scripted.budget -= 1
+            return super().complete(messages, tools)
+
+    monkeypatch.setattr(cli, "live_provider", lambda _: Scripted())
+    first = cli.run_live(fresh, "gemini", resume=True, only=None, pace=0)
+    assert [r.key for r in first.results] == [s.key for s in SCENARIOS[:2]]
+    assert len(list(tmp_path.glob("gemini/*.json"))) == 2
+    Scripted.budget = 2
+    second = cli.run_live(fresh, "gemini", resume=True, only=None, pace=0)
+    assert [r.key for r in second.results] == [SCENARIOS[2].key]  # resumed after the 2 done
+
+    md = cli.build_report(fresh, [])
+    assert "Copy-the-verdict baseline (`copy-the-verdict`)" in md and "Gemini (`scripted`)" in md
+    assert "Gemini has run 3 of 25 scenarios so far" in md
+    assert "| Scenarios run | 25 of 25 | 3 of 25 |" in md

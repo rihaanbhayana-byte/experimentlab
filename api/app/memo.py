@@ -280,7 +280,7 @@ def render_memo(
             ]
 
         out += ["## Can I trust this?", "", "| Check | Status | Explanation |", "|---|---|---|"]
-        for check in (r.srm, r.peeking, c.novelty, c.power):
+        for check in (r.srm, r.peeking, c.novelty, c.power, c.concentration):
             if check is None:
                 continue
             title = check.name.replace("_", " ").capitalize()
@@ -307,6 +307,30 @@ def render_memo(
             out.append("")
         else:
             out += ["No offline eval results were recorded before launch.", ""]
+
+        if c.segments:
+            _, d = _value_kind(p)
+            out += [
+                "## Segments (exploratory)",
+                "",
+                f"_{c.segment_note}_",
+                "",
+                f"| Segment | n ({r.control_variant} / {c.variant}) | Difference | {level} CI"
+                " | p-value | BH-adjusted p |",
+                "|---|---|---|---|---|---|",
+            ]
+            for sg in c.segments:
+                if sg.diff is None:
+                    out.append(f"| {sg.segment} | {sg.n_control:,} / {sg.n_treatment:,} | n/a | "
+                               f"n/a | n/a | {_cell(sg.message or '')} |")  # fmt: skip
+                    continue
+                ci = "n/a" if sg.ci is None else f"{_fmt(sg.ci[0], d)} to {_fmt(sg.ci[1], d)}"
+                adj = "n/a" if sg.adjusted_p_value is None else _pval(sg.adjusted_p_value)
+                out.append(
+                    f"| {sg.segment} | {sg.n_control:,} / {sg.n_treatment:,} | {_fmt(sg.diff, d)}"
+                    f" | {ci} | {_pval(sg.p_value) if sg.p_value is not None else 'n/a'} | {adj} |"
+                )
+            out.append("")
 
     out += [
         *_skeptic(analyst, r.is_simulated),

@@ -222,6 +222,25 @@ export interface Comparison {
   daily_effects: DailyEffect[]
   decision: { verdict: Verdict; reasons: string[] }
   offline_online: OfflineOnline[]
+  /** Exploratory, never part of the verdict (D-038). Absent from older responses. */
+  segments?: SegmentResult[]
+  segment_note?: string | null
+  /** Heavy-user check, mean primaries only (D-039). */
+  concentration?: Check | null
+}
+
+export interface SegmentResult {
+  segment: string
+  n_control: number
+  n_treatment: number
+  control_value: number | null
+  treatment_value: number | null
+  diff: number | null
+  ci: Interval | null
+  p_value: number | null
+  adjusted_p_value: number | null
+  significant_adjusted: boolean | null
+  message: string | null
 }
 
 export interface Results {

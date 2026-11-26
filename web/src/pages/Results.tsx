@@ -41,6 +41,8 @@ const WHY: Record<string, string> = {
     'Compares the effect for users first exposed on each day. An effect that shrinks for later cohorts can be newness wearing off, so the long-run effect may be smaller.',
   power:
     "The chance this experiment could detect the pre-registered effect at its current size. With low power, \"no significant effect\" doesn't mean \"no effect\".",
+  concentration:
+    'Repeats the comparison without each arm\'s top 1% of users. If the lift disappears, the average is being carried by a few heavy users, not the typical one.',
 }
 
 function detailRows(check: Check, r: ResultsT): [string, string][] {
@@ -86,6 +88,15 @@ function detailRows(check: Check, r: ResultsT): [string, string][] {
             ['Detectable now', fmtSigned(num('mde_at_current_n'))],
             ['Progress', `${fmtProgress(num('progress'))} of planned n`],
           ]
+    case 'concentration':
+      return d.p_value_trimmed === undefined
+        ? []
+        : [
+            ['Difference, all users', `${fmtSigned(num('diff_all'))} (${pEq(num('p_value_all'))})`],
+            ['Without top 1%', `${fmtSigned(num('diff_trimmed'))} (${pEq(num('p_value_trimmed'))})`],
+            ['Top 1% share, treatment', fmtPct(num('top_share_treatment'), 0)],
+            ['Top 1% share, control', fmtPct(num('top_share_control'), 0)],
+          ]
     default:
       return []
   }
@@ -117,7 +128,7 @@ function TrustCheck({ check, r, children }: { check: Check; r: ResultsT; childre
 }
 
 function checksOf(r: ResultsT, c: Comparison | undefined): Check[] {
-  return [r.srm, r.peeking, c?.novelty, c?.power].filter((x): x is Check => x != null)
+  return [r.srm, r.peeking, c?.novelty, c?.power, c?.concentration].filter((x): x is Check => x != null)
 }
 
 /** A few words per check, from the API's status and numbers: readable at a glance. */
@@ -137,6 +148,9 @@ function shortTrust(check: Check, r: ResultsT): string {
     case 'power':
       if (check.status === 'insufficient_data') return 'Not enough data yet'
       return check.status === 'pass' ? `Well powered (${pct('achieved_power')})` : `Under-powered (${pct('achieved_power')})`
+    case 'concentration':
+      if (check.status === 'insufficient_data') return 'Too few users to tell'
+      return check.status === 'warn' ? 'Lift from a few heavy users' : 'Lift is broad-based'
     default:
       return check.message
   }
@@ -399,6 +413,59 @@ function ScorecardGroup({ label, rows }: { label: string; rows: MetricResult[] }
   )
 }
 
+/** Exploratory segment breakdown (D-038): never part of the verdict. */
+function SegmentsCard({ r, c }: { r: ResultsT; c: Comparison }): ReactElement | null {
+  const segments = c.segments ?? []
+  if (segments.length === 0) return null
+  const level = fmtPct(1 - r.alpha, 0)
+  return (
+    <section className="card" aria-label="Segments">
+      <div className="card-head">
+        <h2>Segments</h2>
+        <span className="badge warn" data-exploratory="true">Exploratory</span>
+        <span className="sub">{metricLabel(c.primary)} by segment</span>
+      </div>
+      <div className="card-body">
+        <div className="note-box warn-box" role="note">
+          <strong>Not pre-registered.</strong> {c.segment_note} Never launch on a segment-only result.
+        </div>
+      </div>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Segment</th>
+              <th className="num">Users ({r.control_variant} / {c.variant})</th>
+              <th className="num">Difference</th>
+              <th className="num">{level} CI</th>
+              <th className="num">p</th>
+              <th className="num">Adjusted p (BH)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {segments.map((s) => (
+              <tr key={s.segment} data-segment={s.segment}>
+                <td className="mono">{s.segment}</td>
+                <td className="num">{fmtInt(s.n_control)} / {fmtInt(s.n_treatment)}</td>
+                {s.diff == null ? (
+                  <td colSpan={4} className="faint">{s.message ?? 'Not enough data'}</td>
+                ) : (
+                  <>
+                    <td className="num">{fmtDiff(c.primary, s.diff)}</td>
+                    <td className="num">{fmtInterval(c.primary, s.ci)}</td>
+                    <td className="num">{fmtP(s.p_value)}</td>
+                    <td className="num" data-adjusted-significant={String(s.significant_adjusted)}>{fmtP(s.adjusted_p_value)}</td>
+                  </>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )
+}
+
 function OfflineOnlineCard({ c }: { c: Comparison }): ReactElement {
   return (
     <section className="card" aria-label="Offline vs online">
@@ -629,6 +696,7 @@ export function Results(): ReactElement {
         <div className="grid-results">
           <div className="stack">
             {c && <Scorecard r={r} c={c} />}
+            {c && <SegmentsCard r={r} c={c} />}
             {c && <OfflineOnlineCard c={c} />}
             <Tiles r={r} exp={exp} />
           </div>

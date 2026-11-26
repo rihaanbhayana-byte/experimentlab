@@ -51,6 +51,7 @@ from stats.sequential import msprt
 from stats.trust import (
     cohort_effects_means,
     cohort_effects_proportions,
+    concentration_check,
     novelty_check,
     peeking_check,
     power_check,
@@ -166,6 +167,29 @@ class OfflineOnlineOut(BaseModel):
     message: str | None
 
 
+class SegmentResultOut(BaseModel):
+    """One segment's primary-metric comparison. Always exploratory (D-038)."""
+
+    segment: str
+    n_control: int
+    n_treatment: int
+    control_value: float | None = None
+    treatment_value: float | None = None
+    diff: float | None = None
+    ci: tuple[float | None, float | None] | None = None
+    p_value: float | None = None
+    adjusted_p_value: float | None = None  # Benjamini-Hochberg across this comparison's segments
+    significant_adjusted: bool | None = None
+    message: str | None = None
+
+
+SEGMENT_NOTE = (
+    "Exploratory: segments were not pre-registered. With several segments, some will look "
+    "significant by chance; adjusted p-values use Benjamini-Hochberg across segments. "
+    "Treat a segment-only effect as a hypothesis for a new pre-registered experiment."
+)
+
+
 class ComparisonOut(BaseModel):
     variant: str
     primary: MetricResultOut
@@ -177,6 +201,10 @@ class ComparisonOut(BaseModel):
     daily_effects: list[DailyEffectOut]
     decision: DecisionOut
     offline_online: list[OfflineOnlineOut]
+    # Exploratory, never part of the verdict (D-038, D-039).
+    segments: list[SegmentResultOut] = []
+    segment_note: str | None = None
+    concentration: CheckOut | None = None
 
 
 class ArmOut(BaseModel):
@@ -456,6 +484,74 @@ def _novelty(ctx: _Ctx, spec: _Spec, variant: str) -> tuple[CheckOut | None, lis
     return _check_out(check), points
 
 
+MIN_SEGMENT_UNITS = 2
+
+
+def _segments(ctx: _Ctx, spec: _Spec, variant: str) -> list[SegmentResultOut]:
+    """Primary-metric effect per segment, BH-adjusted across segments (exploratory)."""
+    src = spec.source
+    if src is None or spec.type not in ("proportion", "mean"):
+        return []
+    c, t, a = ctx.control, variant, ctx.alpha
+    out: list[SegmentResultOut] = []
+    if spec.type == "proportion":
+        by_seg = ctx.memo(
+            ("seg_conv", src.event),
+            lambda: analytics.segment_conversion_counts(ctx.con, ctx.ref, src.event),
+        )
+        for seg, arms in sorted(by_seg.items()):
+            n_c = arms.get(c, (0, 0))[1]
+            n_t = arms.get(t, (0, 0))[1]
+            if min(n_c, n_t) < MIN_SEGMENT_UNITS:
+                out.append(SegmentResultOut(segment=seg, n_control=n_c, n_treatment=n_t,
+                                            message="Too few units in one arm."))  # fmt: skip
+                continue
+            r = two_proportion_ztest(*arms[c], *arms[t], a)
+            out.append(SegmentResultOut(
+                segment=seg, n_control=n_c, n_treatment=n_t, control_value=r.rate_control,
+                treatment_value=r.rate_treatment, diff=r.diff, ci=_pair(r.ci), p_value=r.p_value,
+            ))  # fmt: skip
+    else:
+        by_seg_m = ctx.memo(
+            ("seg_mean", src.event, src.field),
+            lambda: analytics.segment_mean_stats(ctx.con, ctx.ref, src.event, src.field),
+        )
+        for seg, arms_m in sorted(by_seg_m.items()):
+            sc, st = arms_m.get(c), arms_m.get(t)
+            n_c, n_t = (sc.n if sc else 0), (st.n if st else 0)
+            if sc is None or st is None or min(n_c, n_t) < MIN_SEGMENT_UNITS:
+                out.append(SegmentResultOut(segment=seg, n_control=n_c, n_treatment=n_t,
+                                            message="Too few units in one arm."))  # fmt: skip
+                continue
+            w = welch_ttest(sc, st, a)
+            out.append(SegmentResultOut(
+                segment=seg, n_control=n_c, n_treatment=n_t, control_value=w.mean_control,
+                treatment_value=w.mean_treatment, diff=w.diff, ci=_pair(w.ci),
+                p_value=w.p_value,
+            ))  # fmt: skip
+    tested = [i for i, sgm in enumerate(out) if sgm.p_value is not None]
+    if tested:
+        res = benjamini_hochberg([out[i].p_value for i in tested], a)  # type: ignore[misc]
+        for j, i in enumerate(tested):
+            out[i] = out[i].model_copy(update={"adjusted_p_value": res.adjusted[j],
+                                               "significant_adjusted": res.reject[j]})  # fmt: skip
+    return out
+
+
+def _concentration(ctx: _Ctx, spec: _Spec, variant: str) -> CheckOut | None:
+    """Heavy-user check for mean primaries (D-039)."""
+    src = spec.source
+    if src is None or spec.type != "mean":
+        return None
+    totals = ctx.memo(
+        ("unit_totals", src.event, src.field),
+        lambda: analytics.unit_totals(ctx.con, ctx.ref, src.event, src.field),
+    )
+    if ctx.control not in totals or variant not in totals:
+        return None
+    return _check_out(concentration_check(totals[ctx.control], totals[variant], alpha=ctx.alpha))
+
+
 def _offline_online(
     evals: Sequence[OfflineEval], metrics: Sequence[MetricResultOut], alpha: float, primary: str
 ) -> list[OfflineOnlineOut]:
@@ -625,6 +721,7 @@ def analyze(
             for s in guardrail_specs
         ]
         novelty, daily = _novelty(ctx, primary_spec, v.key)
+        segments = _segments(ctx, primary_spec, v.key)
         decision = decide(
             outcome,
             {g.key: g.guardrail.status for g in guardrails if g.guardrail},
@@ -641,6 +738,8 @@ def analyze(
                 [e for e in offline_evals if e.variant == v.key],
                 [primary, *secondaries, *guardrails], doc.alpha, primary.key,
             ),
+            segments=segments, segment_note=SEGMENT_NOTE if segments else None,
+            concentration=_concentration(ctx, primary_spec, v.key),
         ))  # fmt: skip
 
     verdict, verdict_variant = overall_verdict(

@@ -3,6 +3,8 @@ identifiers, user-text envelopes, evidence paths."""
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 
 from analyst.trace import (
@@ -130,7 +132,8 @@ def test_claim_problem() -> None:
     assert claim_problem(ok, CALLS) is None
     quoted = {"text": "The hypothesis expected 9%.",
               "evidence": [{"call_id": "c1", "path": "hypothesis"}]}  # fmt: skip
-    assert "'9%'" in (claim_problem(quoted, CALLS) or "")
+    problem = claim_problem(quoted, CALLS)
+    assert problem is not None and problem.kind == "fabricated" and "'9%'" in problem.reason
     no_numbers = {"text": "The hypothesis is about signups.",
                   "evidence": [{"call_id": "c1", "path": "hypothesis"}]}  # fmt: skip
     assert claim_problem(no_numbers, CALLS) is None
@@ -167,7 +170,15 @@ def test_check_output_counts() -> None:
     report = check_output("analysis", output, CALLS)
     assert report.untraced == ["7"]
     assert report.n_numbers == 3 and report.n_claims == 2
-    assert report.unsupported == [{"section": "claims", "index": 1, "reason": "cites no evidence"}]
+    assert report.unsupported == [
+        {
+            "section": "claims",
+            "index": 1,
+            "kind": "no_evidence",
+            "reason": "cites no evidence",
+            "hint": None,
+        }
+    ]
     assert report.to_dict()["numbers_traced"] is False
 
 
@@ -191,6 +202,9 @@ def test_comparators_hold_against_cited_values_only() -> None:
         item = {"text": text, "evidence": [{"call_id": "c1", "path": path}]}
         return claim_problem(item, calls) is None
 
+    assert ok("the adjusted p-value is below 0.001") and ok("p under 0.05")
+    assert not ok("p is above 0.5")
+
     assert ok("p < 0.001") and ok("p ≤ 0.05") and ok("p <" + NNBSP + "0.001")
     assert not ok("p < 0.00001")  # false inequality
     assert ok("power > 80%", "power") and not ok("power > 90%", "power")
@@ -200,3 +214,57 @@ def test_comparators_hold_against_cited_values_only() -> None:
     (tok,) = extract_numbers("p < 0.01")
     assert tok.comparator == "<" and not ev.supports(tok)
     assert ev.supports(tok, inequality=True)
+
+
+def test_problem_kinds_and_hints() -> None:
+    calls = {
+        "c1": {
+            "tool": "get_guardrails",
+            "result": {
+                "guardrails": [
+                    {
+                        "key": "latency_p95",
+                        "guardrail": {"status": "pass", "max_degradation": 400.0},
+                    }
+                ]
+            },
+        }
+    }
+
+    def problem(text: str, path: str, call: str = "c1") -> Any:
+        return claim_problem({"text": text, "evidence": [{"call_id": call, "path": path}]}, calls)
+
+    # The Phase 5 Gemini case: the limit exists, but the claim cited only the status.
+    p = problem("Latency passed, within the 400.0 ms limit.", "guardrails[0].guardrail.status")
+    assert p.kind == "mis_cited"
+    assert p.hint == "it appears at c1 guardrails[0].guardrail.max_degradation: cite that path"
+    assert problem("Latency passed.", "guardrails[0].guardrail.status") is None
+    p = problem("Latency is within 999 ms.", "guardrails[0].guardrail.status")
+    assert p.kind == "fabricated"
+    p = problem("Passed.", "guardrails[0].guardrail.state")
+    assert p.kind == "bad_citation" and p.hint == "keys available there: max_degradation, status"
+    p = problem("Passed.", "guardrails[0].guardrail.status", call="c7")
+    assert p.kind == "bad_citation" and p.hint == "valid call ids: c1"
+    p = problem("Passed.", "nothing.here")
+    assert p.kind == "bad_citation" and p.hint == "keys available there: guardrails"
+
+
+def test_cited_comparators_count_as_traced() -> None:
+    calls = {"c1": {"tool": "t", "result": {"p": 1e-15}}}
+    out = {
+        "summary": "s",
+        "tradeoffs": [],
+        "risks": [],
+        "what_would_change": [],
+        "claims": [
+            {
+                "text": "adjusted p below 0.001",
+                "basis": "pre_registered",
+                "evidence": [{"call_id": "c1", "path": "p"}],
+            }
+        ],
+    }
+    r = check_output("analysis", out, calls)
+    assert r.numbers_traced and r.unsupported == []
+    out["summary"] = "p below 0.001"  # uncited: needs an exact match
+    assert check_output("analysis", out, calls).untraced == ["below 0.001"]

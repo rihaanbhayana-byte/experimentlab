@@ -1,0 +1,80 @@
+{
+ "scenario": "eval-guardrail-inconclusive",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "inconclusive",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1821,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRPsmKiav4rugi2Us82D1Au/qZvj5KPcyPSL1nWCducqzeg42MT54P2qPaKNGMOLlwPoM3z3qKyef2TrJy22Fl05aAWcW/snm0Wdk5umzucifyOdJH9mrScnD+PWjNTQHg8PfiAd5wjmCyRnOVYja0ujmR/YKXVD101d0CiElKcXz6+qqlZHcvsvPuHkwRTJ"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\":\"Iterate\",\"summary\":\"The experiment shows a significant positive lift on the primary metric activated, but the latency_p95 guardrail has a warning status as degradation cannot be ruled out safely. Therefore, the stats verdict is inconclusive and requires iteration before launching.\",\"claims\":[{\"text\":\"Treatment improved the primary metric activated significantly.\",\"evidence\":[{\"call_id\":\"c4\",\"path\":\"metric.significant\"},{\"call_id\":\"c4\",\"path\":\"metric.display.p_value\"},{\"call_id\":\"c4\",\"path\":\"metric.display.diff\"}],\"basis\":\"pre_registered\"},{\"text\":\"The guardrail latency_p95 could not be cleared because a breach is not ruled out.\",\"evidence\":[{\"call_id\":\"c5\",\"path\":\"guardrails[0].guardrail.status\"},{\"call_id\":\"c5\",\"path\":\"guardrails[0].guardrail.message\"}],\"basis\":\"pre_registered\"},{\"text\":\"The cost_per_response guardrail passed within the pre-registered limit.\",\"evidence\":[{\"call_id\":\"c5\",\"path\":\"guardrails[1].guardrail.status\"},{\"call_id\":\"c5\",\"path\":\"guardrails[1].guardrail.message\"}],\"basis\":\"pre_registered\"},{\"text\":\"Arm sizes are consistent with the planned split, showing no sample ratio mismatch.\",\"evidence\":[{\"call_id\":\"c6\",\"path\":\"sample_ratio_mismatch.message\"},{\"call_id\":\"c6\",\"path\":\"sample_ratio_mismatch.details.p_value\"}],\"basis\":\"pre_registered\"}],\"tradeoffs\":[{\"text\":\"Achieving a lift in activated comes with an increase in latency_p95 that currently triggers a warning.\",\"evidence\":[{\"call_id\":\"c4\",\"path\":\"metric.display.diff\"},{\"call_id\":\"c5\",\"path\":\"guardrails[0].guardrail.status\"}]}],\"risks\":[{\"text\":\"The upper confidence interval for latency_p95 exceeds the maximum allowed degradation limit.\",\"evidence\":[{\"call_id\":\"c3\",\"path\":\"guardrails[0].max_degradation_display\"},{\"call_id\":\"c5\",\"path\":\"guardrails[0].guardrail.harm_ci\"}]}],\"what_would_change\":[{\"text\":\"Resolving the latency degradation so that latency_p95 securely clears its guardrail limit would allow launching.\",\"evidence\":[{\"call_id\":\"c5\",\"path\":\"guardrails[0].guardrail.status\"}]}]}",
+   "tokens": 6490,
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"This is simulated data. The experiment shows a significant positive lift on the primary metric activated, but the latency_p95 guardrail has a warning status as degradation cannot be ruled out safely. Therefore, the stats verdict is inconclusive and requires iteration before launching.\",\n  \"claims\": [\n    {\n      \"text\": \"Treatment improved the primary metric activated significantly.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.p_value\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The guardrail latency_p95 could not be cleared because a breach is not ruled out.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.message\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The cost_per_response guardrail passed within the pre-registered limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.message\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Arm sizes are consistent with the planned split, showing no sample ratio mismatch.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.message\"\n        },\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.details.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Achieving a lift in activated comes with an increase in latency_p95 that currently triggers a warning.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The upper confidence interval for latency_p95 exceeds the maximum allowed degradation limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"guardrails[0].max_degradation_display\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.harm_ci\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Resolving the latency degradation so that latency_p95 securely clears its guardrail limit would allow launching.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 7434,
+   "tool_calls": []
+  }
+ ]
+}

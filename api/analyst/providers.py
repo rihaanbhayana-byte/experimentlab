@@ -65,6 +65,7 @@ class Reply:
     model: str
     text: str | None
     tool_calls: tuple[ToolCall, ...] = ()
+    tokens: int | None = None  # total tokens the provider billed for this call
 
 
 class ProviderError(Exception):
@@ -100,7 +101,15 @@ class Provider(Protocol):
     name: str
     model: str
 
-    def complete(self, messages: Sequence[Message], tools: Sequence[ToolSpec]) -> Reply: ...
+    def complete(
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec],
+        response_schema: dict[str, Any] | None = None,
+    ) -> Reply:
+        """`response_schema`: the JSON Schema the final answer must follow, for providers
+        with native structured output alongside tools (D-041)."""
+        ...
 
 
 def _retry_after(res: httpx.Response) -> float | None:
@@ -201,7 +210,15 @@ class GroqProvider(_HttpProvider):
     name = "groq"
     url = "https://api.groq.com/openai/v1/chat/completions"
 
-    def complete(self, messages: Sequence[Message], tools: Sequence[ToolSpec]) -> Reply:
+    def complete(
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec],
+        response_schema: dict[str, Any] | None = None,
+    ) -> Reply:
+        # Groq's structured outputs don't support tool use, and every analyst turn offers
+        # tools, so `response_schema` is not sent: the answer's JSON is specified in the
+        # prompt and validated in code instead (D-041).
         body: dict[str, Any] = {
             "model": self.model,
             "messages": [_openai_message(m) for m in messages],
@@ -237,7 +254,9 @@ class GroqProvider(_HttpProvider):
             raise ProviderError(self.name, "malformed") from None
         if not calls and not (isinstance(text, str) and text.strip()):
             raise ProviderError(self.name, "malformed")
-        return Reply(self.name, self.model, text if isinstance(text, str) else None, calls)
+        tokens = _int((data.get("usage") or {}).get("total_tokens"))
+        return Reply(self.name, self.model, text if isinstance(text, str) else None, calls,
+                     tokens)  # fmt: skip
 
 
 def _arguments(raw: Any) -> dict[str, Any]:
@@ -298,9 +317,20 @@ class GeminiProvider(_HttpProvider):
     name = "gemini"
     base = "https://generativelanguage.googleapis.com/v1beta/models"
 
-    def complete(self, messages: Sequence[Message], tools: Sequence[ToolSpec]) -> Reply:
+    def complete(
+        self,
+        messages: Sequence[Message],
+        tools: Sequence[ToolSpec],
+        response_schema: dict[str, Any] | None = None,
+    ) -> Reply:
         system, contents = _gemini_contents(messages)
         body: dict[str, Any] = {"contents": contents}
+        if response_schema is not None:
+            # Native structured output; Gemini accepts it together with function calling.
+            body["generationConfig"] = {
+                "responseMimeType": "application/json",
+                "responseJsonSchema": response_schema,
+            }
         if system:
             body["systemInstruction"] = {"parts": [{"text": system}]}
         if tools:
@@ -331,7 +361,12 @@ class GeminiProvider(_HttpProvider):
         text = "".join(texts)
         if not calls and not text.strip():
             raise ProviderError(self.name, "malformed")
-        return Reply(self.name, self.model, text or None, tuple(calls))
+        tokens = _int((data.get("usageMetadata") or {}).get("totalTokenCount"))
+        return Reply(self.name, self.model, text or None, tuple(calls), tokens)
+
+
+def _int(x: Any) -> int | None:
+    return int(x) if isinstance(x, int) and not isinstance(x, bool) and x >= 0 else None
 
 
 def build_providers(settings: Settings) -> list[Provider]:

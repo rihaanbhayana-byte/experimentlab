@@ -1,0 +1,91 @@
+{
+ "scenario": "eval-wrong-direction",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Kill",
+  "stats_verdict": "dont_ship",
+  "flagged": false,
+  "attempts": 1,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1860,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfROwkR/m9cu7ylU06bqxvyPBToX4jFnPu5X12OeaYq/XvOwRYSWx2R8aEhYLVNde89eAX0zupYgQZofhfBceqKjR+Aq9UwoUkRSNFAe+2AyOqPc09R+EvWR9cTQHgdAdVRBOqDZhywO6Z5R2GuBa7lDncb5sUArSGVP7ZvBkqTozBQOalywWAeBoWwMk3tZC"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-8",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-9",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Kill\",\n  \"summary\": \"The experiment is simulated, and the data shows that the treatment significantly worsened the primary metric `activated`. Therefore, the stats engine verdict is a clear kill under the pre-registered decision rules.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Treatment significantly decreased the primary metric `activated`.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.p_value\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The stats engine verdict is Kill (dont_ship) because the primary metric moved significantly in the wrong direction.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"per_variant[0].verdict_label\"\n        },\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"per_variant[0].reasons[0]\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"While guardrails for latency and cost passed, the primary metric suffered a severe negative drop.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The treatment increased cost per response significantly despite harming user activation.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].p_value\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Re-running the experiment with a corrected variant that demonstrates a positive and significant lift on `activated` without breaching guardrails could change the verdict to Launch.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"decision_rule.untrusted_user_text\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 7118,
+   "tool_calls": []
+  }
+ ]
+}

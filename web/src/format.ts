@@ -164,6 +164,7 @@ export const CHECK_TITLE: Record<string, string> = {
   peeking: 'Peeking',
   novelty_effect: 'Novelty effect',
   power: 'Power',
+  concentration: 'Heavy users',
 }
 
 export const DIMENSION_LABEL = {

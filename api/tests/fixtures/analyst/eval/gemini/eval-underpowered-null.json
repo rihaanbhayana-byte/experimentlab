@@ -1,0 +1,98 @@
+{
+ "scenario": "eval-underpowered-null",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "inconclusive",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1860,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRO3szyTCWeSxvrC/JKqjv9Nk3WUeEBdPIn9XE6sgiBi1sqV7CYHx6q6vyVe3VeuaPyW2vqcIJZOQO18uZVu6o0lE+cfvnwQluykCZgZ00uGjRjWPY5NYzuO6v8zifNRCie6cWUMUPftU3ak0Auje7uanNImK4qaVk+Vx5b9Lem5VW2eqMrcwqO7yAQQbFYr"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-8",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-9",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Keep collecting\",\n  \"summary\": \"The experiment is simulated, underpowered at 29% power, and stopped early at 25% of the planned sample size with no significant effect on the primary metric. Although traffic split and peeking checks passed, the current sample cannot distinguish 'no effect' from 'not enough data'.\",\n  \"claims\": [\n    {\n      \"text\": \"The experiment data is simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"There is no significant effect on the primary metric resolved.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The experiment is underpowered with 29% power to detect the pre-registered MDE of +2.00 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.details.achieved_power\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"mde_display\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Arm sizes are consistent with the planned split (p = 0.94).\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.details.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"The treatment group shows a statistically significant increase in cost per response of +$0.000124 while passing the pre-registered limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Stopping at 25% progress prevents reliable conclusions due to insufficient sample size.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"progress_display\"\n        },\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.details.n_current\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Collecting data up to the planned sample size of 10,548 units would provide adequate power to detect the pre-registered MDE.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"planned_sample_size.total_units\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"power_display\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 7207,
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"The experiment is simulated, underpowered, and stopped early at 25% of the planned sample size with no significant effect on the primary metric. Although the traffic split and peeking checks passed, the current sample cannot distinguish 'no effect' from 'not enough data'.\",\n  \"claims\": [\n    {\n      \"text\": \"The experiment data is simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"There is no significant effect on the primary metric resolved.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The experiment is underpowered with 29% power to detect the pre-registered effect.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.details.achieved_power\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"power_display\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Arm sizes are consistent with the planned split.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.details.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"The treatment group shows a statistically significant increase in cost per response while passing the pre-registered limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Stopping at 25% progress prevents reliable conclusions due to insufficient sample size.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"progress_display\"\n        },\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.details.n_current\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Running the experiment up to the planned sample size of 10,548 units would provide adequate power to detect the pre-registered MDE.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"planned_total_units_display\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"power_display\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 8028,
+   "tool_calls": []
+  }
+ ]
+}

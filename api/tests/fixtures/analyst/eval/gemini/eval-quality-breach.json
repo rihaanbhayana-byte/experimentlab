@@ -1,0 +1,80 @@
+{
+ "scenario": "eval-quality-breach",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "tradeoff",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1821,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfROI4gpFOzFf02L6wihHPsXcYDahctTDEdBdjvtqIXNX/T4Yh5m+edGrB8psG46FCmkWvyQzGW5vQirE20mvKCz7KPwf393fE81SkP83NHSoBj9d1RdHNuZRvOZhTimW0ZUV5WqNp9tf07ZJdYLnMBkGMTaRTkpS8MaCDOvGYgOoVmmSfSXR7QmntmsPiNO/"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"Although the treatment variant significantly increases the primary metric `activated`, it severely breaches the pre-registered `answer_quality` guardrail limit. Because quality degraded past the allowed threshold, launching is blocked.\",\n  \"claims\": [\n    {\n      \"text\": \"The treatment variant significantly increases the primary metric `activated` by +4.24 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The treatment variant breaches the pre-registered `answer_quality` guardrail limit of +0.03 by an estimated 0.0987.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[2].guardrail.harm\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"guardrails[2].max_degradation\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[2].guardrail.status\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"User activation improves significantly, but at the cost of a substantial drop in `answer_quality` and a minor increase in `cost_per_response`.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[2].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Shipping this variant would introduce a quality degradation that exceeds the pre-registered guardrail limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[2].guardrail.status\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Iterating on the treatment model to restore `answer_quality` within the pre-registered limit while retaining user activation gains would allow a launch.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"guardrails[2].max_degradation\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 7265,
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"This experiment uses simulated data. Although the treatment variant significantly increases the primary metric `activated`, it breaches the pre-registered `answer_quality` guardrail limit. Launching is blocked due to the guardrail failure.\",\n  \"claims\": [\n    {\n      \"text\": \"The treatment variant significantly increases the primary metric `activated` by +4.24 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The treatment variant breaches the pre-registered `answer_quality` guardrail limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[2].guardrail.status\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"User activation improves significantly, but at the cost of breaching the `answer_quality` guardrail.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[2].guardrail.status\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Shipping this variant would introduce a quality degradation that breaches the allowed guardrail limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[2].guardrail.status\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Iterating on the variant to satisfy the `answer_quality` guardrail limit while preserving the activation lift would change the launch decision.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[2].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 7881,
+   "tool_calls": []
+  }
+ ]
+}

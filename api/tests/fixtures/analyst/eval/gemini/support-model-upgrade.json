@@ -1,0 +1,80 @@
+{
+ "scenario": "support-model-upgrade",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-26 23:30 UTC",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "inconclusive",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1821,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfROuE2eUKqvfGOkEO0o6i21BVw9vAlOcSxqqmPrcST/fvy22Nw4/3DOZJC9eltmDyI4wrh80hoQRqjP3/QewcXDmsgpt0my0QJFh0AZ87PgWSxuE1AzN57TJTMP1eeZuFkQhBV5Zwq1jbdvqX9hTccoeo02hEEkFUU3Kh3PHvhotcr0AaI4joVtTeinqnwtw"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"The experiment is significantly underpowered at 32% progress and shows no significant effect on the primary metric, while guardrails for cost and latency show massive increases. Peeking under a fixed-horizon design and insufficient sample size make the current data inconclusive.\",\n  \"claims\": [\n    {\n      \"text\": \"The primary metric resolved showed no significant effect.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"metric.p_value\"},\n        {\"call_id\": \"c4\", \"path\": \"metric.significant\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The sample size has only reached 32% of the planned sample size.\",\n      \"evidence\": [\n        {\"call_id\": \"c2\", \"path\": \"progress_display\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The experiment is underpowered with 35% achieved power.\",\n      \"evidence\": [\n        {\"call_id\": \"c6\", \"path\": \"power.details.achieved_power\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Latency p95 increased significantly.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].p_value\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].significant\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Cost per response increased significantly.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].p_value\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].significant\"}\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"The treatment increases latency by +279.1 ms and cost per response by +$0.00514 while showing no reliable gain in resolution rate.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"metric.display.diff\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].display.diff\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Results were viewed multiple times before reaching the planned sample under a fixed-horizon design, inflating false-positive rates.\",\n      \"evidence\": [\n        {\"call_id\": \"c6\", \"path\": \"peeking.message\"}\n      ]\n    },\n    {\n      \"text\": \"Data is simulated, meaning these are not real-user results.\",\n      \"evidence\": [\n        {\"call_id\": \"c1\", \"path\": \"is_simulated\"},\n        {\"call_id\": \"c2\", \"path\": \"is_simulated\"}\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Reaching the planned sample size of 7,526 units without early peeking while demonstrating a statistically significant lift on resolved conversations.\",\n      \"evidence\": [\n        {\"call_id\": \"c3\", \"path\": \"planned_total_units_display\"},\n        {\"call_id\": \"c4\", \"path\": \"metric.significant\"}\n      ]\n    }\n  ]\n}",
+   "tokens": 6490,
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Iterate\", \"summary\": \"The Simulated experiment is significantly underpowered at 32% progress and shows no significant effect on the primary metric, while guardrails for cost and latency show massive increases. Peeking under a fixed-horizon design and insufficient sample size make the current data inconclusive.\", \"claims\": [{\"text\": \"The primary metric resolved showed no significant effect.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.p_value\"}, {\"call_id\": \"c4\", \"path\": \"metric.significant\"}], \"basis\": \"pre_registered\"}, {\"text\": \"The sample size has only reached 32% of the planned sample size.\", \"evidence\": [{\"call_id\": \"c2\", \"path\": \"progress_display\"}], \"basis\": \"pre_registered\"}, {\"text\": \"The experiment is underpowered with 35% achieved power.\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"power.details.achieved_power\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Latency p95 increased significantly.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[0].p_value\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[0].significant\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Cost per response increased significantly.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].p_value\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].significant\"}], \"basis\": \"pre_registered\"}], \"tradeoffs\": [{\"text\": \"The treatment increases latency by +279.1 ms and cost per response by +$0.00514 while showing no reliable gain in resolution rate.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[0].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}]}], \"risks\": [{\"text\": \"Results were viewed multiple times before reaching the planned sample under a fixed-horizon design, inflating false-positive rates.\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"peeking.message\"}]}, {\"text\": \"The experiment uses Simulated data, meaning these are not real-user results.\", \"evidence\": [{\"call_id\": \"c1\", \"path\": \"is_simulated\"}, {\"call_id\": \"c2\", \"path\": \"is_simulated\"}]}], \"what_would_change\": [{\"text\": \"Reaching the planned sample size of 7,526 units without early peeking while demonstrating a statistically significant lift on resolved conversations.\", \"evidence\": [{\"call_id\": \"c3\", \"path\": \"planned_total_units_display\"}, {\"call_id\": \"c4\", \"path\": \"metric.significant\"}]}]}",
+   "tokens": 7226,
+   "tool_calls": []
+  }
+ ]
+}

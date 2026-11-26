@@ -1,4 +1,5 @@
-"""The "Can I trust this?" diagnostics: SRM, peeking, novelty effect, power.
+"""The "Can I trust this?" diagnostics: SRM, peeking, novelty effect, power, and (for mean
+metrics) concentration of the lift in a few heavy users.
 
 Each check returns a CheckResult with status pass / warn / fail / insufficient_data, a
 plain-language message, and the underlying numbers in `details`.
@@ -17,13 +18,14 @@ from scipy.stats import t as t_dist
 
 from stats._types import CheckResult
 from stats._validation import (
+    as_float_array,
     check_alpha,
     check_finite,
     check_int,
     check_open_unit,
     check_positive,
 )
-from stats.means import SampleStats, welch_se
+from stats.means import SampleStats, welch_se, welch_ttest
 from stats.power import mde_from_se, power_from_se
 from stats.proportions import proportion_diff_se
 
@@ -311,3 +313,82 @@ def power_check(
         "here does not show there is no effect.",
         details,
     )
+
+
+# --- Concentration (heavy users), mean metrics -------------------------------------------
+
+MIN_UNITS_FOR_CONCENTRATION = 100  # so the top 1% is at least one unit per arm
+
+
+def _top_share(x: np.ndarray, k: int) -> float | None:
+    total = float(x.sum())
+    return None if total == 0.0 else float(np.sort(x)[-k:].sum() / total)
+
+
+def concentration_check(
+    control: Sequence[float] | np.ndarray,
+    treatment: Sequence[float] | np.ndarray,
+    top_fraction: float = 0.01,
+    alpha: float = 0.05,
+) -> CheckResult:
+    """Is a per-unit mean difference driven by a few heavy users? (D-039)
+
+    Compares the arms with Welch's t-test on all units, and again with each arm's top
+    `top_fraction` of units (by value, ceil(top_fraction * n) units) removed. Warns when
+    the full comparison is significant but the trimmed one is not, or changes sign: the
+    "average" lift then describes a handful of users, not the typical one. Also reports
+    the share of each arm's total that comes from its top units.
+
+    Trimming the top tail of both arms is a robustness diagnostic, not a replacement for
+    the pre-registered test.
+    """
+    alpha = check_alpha(alpha)
+    top_fraction = check_open_unit("top_fraction", top_fraction)
+    if top_fraction >= 0.5:
+        raise ValueError("top_fraction must be below 0.5")
+    c = as_float_array("control", control)
+    t = as_float_array("treatment", treatment)
+    details: dict[str, object] = {"top_fraction": top_fraction, "n_control": int(c.size),
+                                  "n_treatment": int(t.size)}  # fmt: skip
+    if min(c.size, t.size) < MIN_UNITS_FOR_CONCENTRATION:
+        return CheckResult(
+            "concentration",
+            "insufficient_data",
+            f"Needs at least {MIN_UNITS_FOR_CONCENTRATION} units per arm.",
+            details,
+        )
+    k_c = math.ceil(top_fraction * c.size)
+    k_t = math.ceil(top_fraction * t.size)
+    full = welch_ttest(SampleStats.from_array(c), SampleStats.from_array(t), alpha)
+    trimmed_c, trimmed_t = np.sort(c)[: c.size - k_c], np.sort(t)[: t.size - k_t]
+    trimmed = welch_ttest(SampleStats.from_array(trimmed_c), SampleStats.from_array(trimmed_t),
+                          alpha)  # fmt: skip
+    details.update(
+        n_removed_per_arm=[k_c, k_t],
+        diff_all=full.diff,
+        p_value_all=full.p_value,
+        diff_trimmed=trimmed.diff,
+        ci_trimmed=list(trimmed.ci),
+        p_value_trimmed=trimmed.p_value,
+        top_share_control=_top_share(c, k_c),
+        top_share_treatment=_top_share(t, k_t),
+    )
+    pct = f"{top_fraction:.0%}"
+    significant = full.p_value < alpha
+    survives = trimmed.p_value < alpha and (trimmed.diff > 0) == (full.diff > 0)
+    if significant and not survives:
+        return CheckResult(
+            "concentration",
+            "warn",
+            f"The difference is driven by a few heavy users: without each arm's top {pct} of "
+            f"users it is {trimmed.diff:+.3g} (p = {trimmed.p_value:.2g}), versus "
+            f"{full.diff:+.3g} (p = {full.p_value:.2g}) with them. The typical user may not "
+            "benefit.",
+            details,
+        )
+    if significant:
+        message = (f"The difference holds without each arm's top {pct} of users "
+                   f"({trimmed.diff:+.3g}, p = {trimmed.p_value:.2g}).")  # fmt: skip
+    else:
+        message = "No significant difference to explain."
+    return CheckResult("concentration", "pass", message, details)
