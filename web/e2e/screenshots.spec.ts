@@ -31,7 +31,7 @@ async function open(page: Page, path: string, ready: (p: Page) => Promise<void>)
 }
 
 test('experiments list', async ({ page }) => {
-  await open(page, '/', (p) => expect(p.locator('tbody tr')).toHaveCount(3))
+  await open(page, '/', (p) => expect(p.locator('tr[data-key]')).toHaveCount(3))
   await shot(page, '01-experiments-list', 'light')
   await shot(page, '01-experiments-list', 'dark')
 })

@@ -507,3 +507,66 @@ table.compact td { padding: 6px 2px; }
 .warn-box ul { margin: 6px 0 0; padding-left: 18px; }
 .decision-choice { border: 1px solid var(--line); border-radius: var(--radius-sm); padding: 8px 12px; display: grid; gap: 6px; }
 .decision-choice legend { font-size: 12px; color: var(--ink-2); padding: 0 4px; }
+
+/* --- Focus: rings only for keyboard focus; never a stray outline on load or click. --- */
+:focus:not(:focus-visible) { outline: none; }
+.brand { border-radius: var(--radius-sm); }
+.brand:focus-visible { outline-offset: 3px; }
+
+/* --- Home: experiments list -------------------------------------------------------- */
+.home-summary { margin-top: 8px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.link-btn {
+  background: none; border: 0; padding: 0; font: inherit; color: var(--accent); cursor: pointer;
+}
+.link-btn:hover { text-decoration: underline; }
+.exp-table .group-row th {
+  background: var(--surface-sunk); font-size: 11px; font-weight: 650; letter-spacing: 0.05em;
+  text-transform: uppercase; color: var(--ink-2); padding: 7px 12px; text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+.exp-table td { vertical-align: top; padding-top: 12px; padding-bottom: 12px; }
+.row-title { font-weight: 600; color: var(--ink); }
+.row-reason { margin-top: 3px; max-width: 62ch; }
+.exp-table tr.attn td { background: color-mix(in srgb, var(--launch-bg) 55%, transparent); }
+.exp-table tr.attn td:first-child { box-shadow: inset 3px 0 0 var(--launch); }
+.exp-table tr.attn:hover td { background: var(--launch-bg); }
+.attn-label {
+  display: flex; align-items: center; gap: 5px; margin-top: 4px;
+  font-size: 12px; font-weight: 600; color: var(--launch);
+}
+.progress-track {
+  position: relative; height: 8px; border-radius: 4px; background: var(--surface-sunk);
+  border: 1px solid var(--line); overflow: visible;
+}
+.progress-fill { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--collect); }
+.p-reached .progress-fill { background: var(--launch); }
+.p-collecting .progress-fill { background: var(--collect); }
+.p-short .progress-fill { background: var(--iterate); }
+.p-decided .progress-fill { background: var(--ink-3); }
+.progress-mark {
+  position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px;
+  background: var(--ink-2); border-radius: 1px;
+}
+@media (prefers-reduced-motion: no-preference) { .progress-fill { transition: width 0.3s ease; } }
+
+/* --- Settings menu and guide -------------------------------------------------------- */
+.menu-wrap { position: relative; }
+.dot-on { width: 6px; height: 6px; border-radius: 50%; background: var(--launch); margin-left: -2px; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 250px;
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius);
+  padding: 4px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.menu-item {
+  display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 8px; width: 100%;
+  padding: 8px 10px; border: 0; border-radius: var(--radius-sm); background: none;
+  color: var(--ink); font: 500 13px var(--font); text-align: left; cursor: pointer;
+}
+.menu-item:hover { background: var(--surface-sunk); }
+.menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.menu-note { grid-column: 2; font-weight: 400; }
+dialog.guide { max-width: 460px; }
+dialog.guide p { line-height: 1.55; }
+.guide-dots { display: flex; gap: 6px; list-style: none; padding: 0; margin: 4px 0 0; }
+.guide-dots li { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); }
+.guide-dots li.on { background: var(--accent); }

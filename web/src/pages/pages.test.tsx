@@ -17,21 +17,48 @@ const ship = resultsShip as unknown as ResultsT
 const under = resultsUnder as unknown as ResultsT
 
 describe('Experiments list', () => {
-  it('shows status, primary metric, days running, quick verdict and the Simulated label', async () => {
+  it('groups by what needs attention and puts the experiment that reached its plan first', async () => {
     mockApi({ 'GET /experiments': list })
     renderAt('/')
     const table = await screen.findByRole('table', { name: 'Experiments' })
-    const rows = within(table).getAllByRole('row').slice(1)
-    expect(rows).toHaveLength(3)
-    const row = (key: string) => rows.find((r) => r.getAttribute('data-key') === key) as HTMLElement
+    const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tr[data-key]'))
+    expect(rows.map((r) => r.dataset.key)).toEqual(['ai-product-recs', 'ai-onboarding-tips', 'support-model-upgrade'])
+    const row = (key: string) => rows.find((r) => r.dataset.key === key) as HTMLTableRowElement
     const verdict = (key: string) => row(key).querySelector('[data-verdict]')?.getAttribute('data-verdict')
     expect(verdict('ai-onboarding-tips')).toBe('ship')
     expect(verdict('ai-product-recs')).toBe('tradeoff')
     expect(verdict('support-model-upgrade')).toBe('inconclusive')
-    expect(within(row('ai-product-recs')).getByText('Running')).toBeInTheDocument()
-    expect(within(row('ai-onboarding-tips')).getByText('activated')).toBeInTheDocument()
+    // Reached the planned sample: highlighted with a call to decide.
+    expect(within(row('ai-product-recs')).getByText('Reached planned sample, time to decide')).toBeInTheDocument()
+    expect(row('ai-product-recs').querySelector('[data-progress-state]')).toHaveAttribute('data-progress-state', 'reached')
+    expect(row('support-model-upgrade').querySelector('[data-progress-state]')).toHaveAttribute('data-progress-state', 'short')
+    expect(within(row('support-model-upgrade')).queryByText(/Reached planned sample/)).not.toBeInTheDocument()
+    // Human metric names, not keys; the key is only a tooltip.
+    expect(within(row('ai-onboarding-tips')).getByText(/% activated/)).toBeInTheDocument()
+    expect(within(row('ai-product-recs')).getByText(/Purchase rate/)).toBeInTheDocument()
+    expect(within(row('ai-onboarding-tips')).queryByText('ai-onboarding-tips')).not.toBeInTheDocument()
+    // The reason sits under the name; the verdict column is the badge only.
+    expect(within(row('ai-onboarding-tips').cells[0]!).getByText(/^Launch treatment/)).toBeInTheDocument()
+    expect(row('ai-onboarding-tips').cells[4]!.textContent).toBe('Launch')
+    expect(within(row('support-model-upgrade')).getByText('Ran 5.2 days')).toBeInTheDocument()
+    expect(within(row('ai-product-recs')).getByText('Running 12.3 days')).toBeInTheDocument()
     expect(within(table).getAllByText('Simulated')).toHaveLength(3)
-    expect(within(row('ai-onboarding-tips')).getByText('14.2 days')).toBeInTheDocument()
+    expect(screen.getByText('Each verdict follows the rules you set before the test started.')).toBeInTheDocument()
+    expect(document.querySelector('[data-summary]')?.textContent).toBe('3 ready to decide')
+    // One primary action on the page.
+    expect(document.querySelectorAll('.btn.primary:not(dialog .btn)')).toHaveLength(1)
+  })
+
+  it('teaches on the empty state and opens the four-step guide', async () => {
+    mockApi({ 'GET /experiments': [] })
+    renderAt('/')
+    expect(await screen.findByText(/No experiments yet/)).toBeInTheDocument()
+    const user = userEvent.setup()
+    await user.click(within(document.querySelector('.empty') as HTMLElement).getByRole('button', { name: 'How this works' }))
+    const guide = await screen.findByRole('dialog', { name: "What's an experiment?" })
+    await user.click(within(guide).getByRole('button', { name: 'Next' }))
+    expect(within(guide).getByRole('heading', { name: 'Plan and lock' })).toBeInTheDocument()
+    expect(within(guide).getByText('Step 2 of 4')).toBeInTheDocument()
   })
 
   it('shows API errors', async () => {

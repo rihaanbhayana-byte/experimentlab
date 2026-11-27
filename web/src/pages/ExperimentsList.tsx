@@ -2,28 +2,88 @@ import type { ReactElement } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
 import type { ExperimentSummary } from '../api/types'
-import { SimulatedBadge, StatusPill, VerdictBadge } from '../components/Badges'
+import { SimulatedBadge, VerdictBadge } from '../components/Badges'
 import { ErrorBox } from '../components/ErrorBox'
-import { PlusIcon } from '../components/icons'
-import { fmtDays, fmtInt, fmtProgress } from '../format'
+import { FlagIcon, PlusIcon } from '../components/icons'
+import { HowItWorksButton } from '../components/Layout'
+import { HOME } from '../copy/home'
+import { directionHint, fmtElapsed, fmtInt, fmtProgress, metricName } from '../format'
 import { useAsync } from '../useAsync'
+import { groupExperiments, progressState, reachedPlan } from './listGroups'
 
 function target(s: ExperimentSummary): string {
   return s.status === 'draft' || s.status === 'locked' ? `/experiments/${s.key}` : `/experiments/${s.key}/results`
 }
 
+// The track shows 0–125% of plan so overshoot stays visible; the marker sits at 100%.
+const TRACK_MAX = 1.25
+
+function Progress({ s }: { s: ExperimentSummary }): ReactElement {
+  if (s.n_units == null || !s.planned_units) {
+    return <span className="faint small">{s.planned_units ? `Plan: ${fmtInt(s.planned_units)} users` : '–'}</span>
+  }
+  const state = progressState(s)
+  const width = (Math.min(s.progress ?? 0, TRACK_MAX) / TRACK_MAX) * 100
+  return (
+    <div data-progress-state={state}>
+      <div className={`progress-track p-${state}`} aria-hidden="true">
+        <span className="progress-fill" style={{ width: `${width}%` }} />
+        <span className="progress-mark" style={{ left: `${100 / TRACK_MAX}%` }} title="Planned sample (100%)" />
+      </div>
+      <div className="small muted num" style={{ marginTop: 4, textAlign: 'left' }}>
+        {fmtInt(s.n_units)} of {fmtInt(s.planned_units)} users ({fmtProgress(s.progress)})
+      </div>
+    </div>
+  )
+}
+
+function Row({ s, onOpen }: { s: ExperimentSummary; onOpen: () => void }): ReactElement {
+  const reached = reachedPlan(s)
+  const dir = directionHint(s.primary_metric.direction)
+  const stoppedShort = s.status === 'stopped' && !reached && s.progress != null
+  return (
+    <tr className={`clickable${reached ? ' attn' : ''}`} data-key={s.key} onClick={onOpen}>
+      <td>
+        <Link to={target(s)} onClick={(e) => e.stopPropagation()} className="row-title">{s.name}</Link>
+        {reached && (
+          <div className="attn-label" data-reached-plan><FlagIcon width={13} />{HOME.reached}</div>
+        )}
+        {stoppedShort && <div className="small muted" style={{ marginTop: 2 }}>{HOME.stoppedEarly(fmtProgress(s.progress))}</div>}
+        {s.status !== 'draft' && s.status !== 'locked' && <div className="small muted row-reason">{s.headline}</div>}
+        <div className="row" style={{ gap: 6, marginTop: 4 }}>
+          {s.is_simulated && <SimulatedBadge />}
+          {s.amended && <span className="badge outline" title="The plan was changed after locking">Amended</span>}
+        </div>
+      </td>
+      <td title={s.primary_metric.key}>
+        {metricName(s.primary_metric)}{' '}
+        <span className="faint" title={dir.text}>{dir.arrow}<span className="sr-only"> ({dir.text})</span></span>
+      </td>
+      <td className="small" data-experiment-status={s.status}>{fmtElapsed(s.status, s.days_running)}</td>
+      <td style={{ minWidth: 170 }}><Progress s={s} /></td>
+      <td>{s.status === 'draft' || s.status === 'locked' ? <span className="faint small">–</span> : <VerdictBadge verdict={s.verdict} />}</td>
+    </tr>
+  )
+}
+
 export function ExperimentsList(): ReactElement {
   const { data, error, loading } = useAsync(() => api.listExperiments(), [])
   const navigate = useNavigate()
+  const groups = data ? groupExperiments(data) : []
 
   return (
     <>
       <div className="page-head">
         <div>
           <h1>Experiments</h1>
-          <p className="muted small" style={{ marginTop: 4 }}>
-            Every verdict applies the experiment's pre-registered decision rule to the stats engine's results.
-          </p>
+          <p className="muted small" style={{ marginTop: 4 }}>{HOME.subtitle}</p>
+          {groups.length > 0 && (
+            <div className="small home-summary">
+              <span data-summary>{groups.map((g) => HOME.summary[g.group](g.items.length)).join(' · ')}</span>
+              <span className="faint"> · </span>
+              <HowItWorksButton asLink />
+            </div>
+          )}
         </div>
         <Link to="/new" className="btn primary"><PlusIcon width={15} />New experiment</Link>
       </div>
@@ -31,65 +91,30 @@ export function ExperimentsList(): ReactElement {
         {loading && <div className="loading">Loading experiments…</div>}
         {error && <div className="card-body" style={{ paddingTop: 16 }}><ErrorBox error={error} /></div>}
         {data && data.length === 0 && (
-          <div className="empty">No experiments yet. Create one, or run the seed script for simulated examples.</div>
+          <div className="empty stack" style={{ gap: 10, justifyItems: 'center' }}>
+            <p>{HOME.empty}</p>
+            <p className="faint small">{HOME.emptySeed}</p>
+            <HowItWorksButton asLink />
+          </div>
         )}
         {data && data.length > 0 && (
           <div className="table-wrap">
-            <table aria-label="Experiments">
+            <table aria-label="Experiments" className="exp-table">
               <thead>
                 <tr>
-                  <th style={{ minWidth: 300 }}>Experiment</th>
-                  <th>Status</th>
+                  <th style={{ minWidth: 320 }}>Experiment</th>
                   <th>Primary metric</th>
-                  <th className="num">Days running</th>
-                  <th>Sample</th>
-                  <th>Quick verdict</th>
+                  <th>Time</th>
+                  <th>Progress to plan</th>
+                  <th>Verdict</th>
                 </tr>
               </thead>
-              <tbody>
-                {data.map((s) => (
-                  <tr key={s.key} className="clickable" data-key={s.key} onClick={() => navigate(target(s))}>
-                    <td>
-                      <Link to={target(s)} onClick={(e) => e.stopPropagation()} style={{ fontWeight: 600, color: 'var(--ink)' }}>
-                        {s.name}
-                      </Link>
-                      <div className="row" style={{ gap: 6, marginTop: 3 }}>
-                        <span className="faint mono">{s.key}</span>
-                        {s.is_simulated && <SimulatedBadge />}
-                        {s.amended && <span className="badge outline" title="Pre-registration amended after locking">Amended</span>}
-                      </div>
-                    </td>
-                    <td><StatusPill status={s.status} /></td>
-                    <td>
-                      <span className="mono">{s.primary_metric.key}</span>{' '}
-                      <span className="faint small">
-                        {s.primary_metric.direction === 'increase' ? '↑' : '↓'} {s.primary_metric.type}
-                      </span>
-                    </td>
-                    <td className="num">{fmtDays(s.days_running)}</td>
-                    <td style={{ minWidth: 150 }}>
-                      {s.n_units != null && s.planned_units ? (
-                        <>
-                          <div className="progress" aria-hidden="true" title={fmtProgress(s.progress)}>
-                            <span style={{ width: `${Math.min(100, (s.progress ?? 0) * 100)}%` }} />
-                          </div>
-                          <div className="small muted num" style={{ textAlign: 'left', marginTop: 3 }}>
-                            {fmtInt(s.n_units)} / {fmtInt(s.planned_units)} ({fmtProgress(s.progress)})
-                          </div>
-                        </>
-                      ) : (
-                        <span className="faint small">{s.planned_units ? `Plan: ${fmtInt(s.planned_units)}` : '–'}</span>
-                      )}
-                    </td>
-                    <td>
-                      <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
-                        <VerdictBadge verdict={s.verdict} />
-                        <span className="small muted">{s.headline}</span>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
+              {groups.map((g) => (
+                <tbody key={g.group} data-group={g.group}>
+                  <tr className="group-row"><th colSpan={5} scope="colgroup">{HOME.groups[g.group]}</th></tr>
+                  {g.items.map((s) => <Row key={s.key} s={s} onOpen={() => navigate(target(s))} />)}
+                </tbody>
+              ))}
             </table>
           </div>
         )}

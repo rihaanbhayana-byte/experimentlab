@@ -3,17 +3,20 @@ import { expect, test, type Page } from '@playwright/test'
 import { ADMIN_TOKEN } from './stack.ts'
 
 async function setAdminToken(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Settings' }).click()
   await page.getByRole('button', { name: /Admin token/ }).click()
   const dialog = page.getByRole('dialog', { name: 'Admin token' })
   await dialog.getByLabel('Token').fill(ADMIN_TOKEN)
   await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('button', { name: 'Admin: on' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Settings (admin on)' })).toBeVisible()
 }
 
-test('experiments list shows status, verdict and the Simulated label', async ({ page }) => {
+test('experiments list: grouped, reached-plan first, verdict and the Simulated label', async ({ page }) => {
   await page.goto('/')
   const table = page.getByRole('table', { name: 'Experiments' })
-  await expect(table.locator('tbody tr')).toHaveCount(3)
+  await expect(table.locator('tr[data-key]')).toHaveCount(3)
+  await expect(table.locator('tr[data-key]').first()).toHaveAttribute('data-key', 'ai-product-recs')
+  await expect(table.locator('tr[data-key="ai-product-recs"] [data-reached-plan]')).toBeVisible()
   const row = (key: string) => table.locator(`tr[data-key="${key}"]`)
   await expect(row('ai-onboarding-tips').locator('[data-verdict="ship"]')).toBeVisible()
   await expect(row('ai-product-recs').locator('[data-verdict="tradeoff"]')).toBeVisible()
@@ -21,7 +24,7 @@ test('experiments list shows status, verdict and the Simulated label', async ({ 
   await expect(row('ai-product-recs').locator('[data-experiment-status="running"]')).toBeVisible()
   for (const key of ['ai-onboarding-tips', 'ai-product-recs', 'support-model-upgrade']) {
     await expect(row(key).getByText('Simulated')).toBeVisible()
-    await expect(row(key).getByText(/\d+(\.\d)? days/)).toBeVisible()
+    await expect(row(key).getByText(/(Ran|Running) \d+(\.\d)? days/)).toBeVisible()
   }
 })
 

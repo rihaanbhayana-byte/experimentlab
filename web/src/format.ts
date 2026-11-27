@@ -173,3 +173,32 @@ export const DIMENSION_LABEL = {
   latency: 'Latency',
   cost: 'Cost',
 } as const
+
+/**
+ * A readable name for a metric key, for people who don't know the key:
+ * "resolved" (yes/no) → "% resolved", "purchase" (yes/no) → "Purchase rate",
+ * "cost_per_response" → "Cost per response". The key stays available as a tooltip.
+ */
+export function metricName(m: { key: string; type: MetricType; quantile?: number | null }): string {
+  const words = m.key.split(/[_\-\s]+/).filter(Boolean).map((w) => w.toLowerCase())
+  if (words.length === 0) return m.key
+  const text = words.join(' ')
+  const cap = text[0]!.toUpperCase() + text.slice(1)
+  if (m.type === 'proportion') return /ed$/.test(words[words.length - 1]!) ? `% ${text}` : `${cap} rate`
+  if (m.type === 'quantile' && m.quantile != null && !/\bp\d+\b/.test(text)) return `${cap} (p${Math.round(m.quantile * 100)})`
+  return cap
+}
+
+/** Direction arrow plus its meaning, for screen readers and tooltips. */
+export function directionHint(direction: 'increase' | 'decrease'): { arrow: string; text: string } {
+  return direction === 'increase' ? { arrow: '↑', text: 'higher is better' } : { arrow: '↓', text: 'lower is better' }
+}
+
+/** "Ran 5.2 days" once stopped; "Running 12.3 days" while running. Drafts have no time yet. */
+export function fmtElapsed(status: string, days: number | null | undefined): string {
+  if (status === 'draft') return 'Not started'
+  if (status === 'locked') return 'Ready to start'
+  if (days == null) return DASH
+  const d = days < 1 ? '<1 day' : `${days.toFixed(1)} days`
+  return status === 'running' ? `Running ${d}` : `Ran ${d}`
+}
