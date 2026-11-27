@@ -1,7 +1,8 @@
 {
  "scenario": "eval-clean-large-win",
  "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
- "recorded_at": "2026-11-26 23:30 UTC",
+ "recorded_at": "2026-11-27 00:31 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
  "result": {
   "verdict": "Launch",
   "stats_verdict": "ship",
@@ -14,14 +15,14 @@
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
    "text": null,
-   "tokens": 1821,
+   "tokens": 1937,
    "tool_calls": [
     {
      "id": "gemini-0",
      "name": "get_experiment",
      "arguments": {},
      "meta": {
-      "thought_signature": "EpYBCpMBAWkUfRO3gngqd/uotMgicopHIjSfaBRNBRO3CWdQRFUgAQ4G/E1w/XDQ0qR/CPQPQtmCo4cw7SFGpkJT688RGw1cb0hzzXIJyYt2Y6p1aCsP4pk8jK5c4mesNP8tcZK8yi6PloFVbZ7caEeuKiUIMHpkrP02nO4tDRblD+qZvttwx4DNpYWZTwlBSTsc/Mpx8L/k"
+      "thought_signature": "EpYBCpMBAWkUfROKUDd1OAadx+S425ec2jXdLxRw2nqXGfslSUDank1lc7YZiuzocl/ZMS5JSgx1tOn4cUOKxYx2R324ykayxm7vaRYWJyuQ0USt9sE2Y9kv6hd9nA2DoBEK8C3LhDQGfKK14D2gGksAAWp86SysHSEUGgpvlckZ2CUVc9JO50xLSHhreNeGjZnirn2CUOp6"
      }
     },
     {
@@ -59,14 +60,32 @@
      "name": "get_segments",
      "arguments": {},
      "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-8",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-9",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
     }
    ]
   },
   {
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
-   "text": "{\"verdict\": \"Launch\", \"summary\": \"The experiment met its pre-registered sample size, successfully increased the primary metric `activated`, and passed all guardrails without evidence of peeking or sample ratio mismatch. The data is simulated, but statistically meets all criteria for shipping under the fixed-horizon design.\", \"claims\": [{\"text\": \"The treatment variant significantly increased the primary metric `activated`.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.p_value\"}, {\"call_id\": \"c4\", \"path\": \"metric.significant\"}], \"basis\": \"pre_registered\"}, {\"text\": \"All guardrails passed, including `latency_p95` and `cost_per_response`.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Trust checks show no sample ratio mismatch, no peeking, and adequate statistical power.\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.message\"}, {\"call_id\": \"c6\", \"path\": \"peeking.message\"}, {\"call_id\": \"c6\", \"path\": \"power.message\"}], \"basis\": \"exploratory\"}], \"tradeoffs\": [{\"text\": \"The treatment increases `cost_per_response` significantly while improving user activation.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.relative_lift\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}]}], \"risks\": [{\"text\": \"The increase in cost per response is statistically significant, requiring continuous monitoring post-launch.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].p_value\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}]}], \"what_would_change\": [{\"text\": \"If subsequent offline evaluations or longer-term follow-ups show cost degradation outpacing activation value, the launch decision would be reconsidered.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.relative_lift\"}]}]}",
-   "tokens": 6494,
+   "text": "{\"verdict\": \"Launch\", \"summary\": \"The experiment is Simulated and shows a statistically significant improvement on the pre-registered primary metric (`activated`) with no guardrail breaches and clean trust checks. Power, SRM, and peeking checks all pass successfully.\", \"claims\": [{\"text\": \"The primary metric `activated` improved significantly with a relative lift of +12.5% and diff of +2.57 pp.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c4\", \"path\": \"metric.display.relative_lift\"}, {\"call_id\": \"c4\", \"path\": \"metric.p_value\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Latency guardrail `latency_p95` passed, showing no significant increase (+6.9 ms) well within the limit of +200.0 ms.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[0].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.max_degradation\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Cost guardrail `cost_per_response` increased by +$9.98e-05, but stayed well within the pre-registered limit of +$0.002.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.max_degradation\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}], \"basis\": \"pre_registered\"}], \"tradeoffs\": [{\"text\": \"The positive lift in activation comes with a minor statistically significant increase in cost per response of +$9.98e-05.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].p_value\"}]}], \"risks\": [{\"text\": \"The data is simulated rather than from real users.\", \"evidence\": [{\"call_id\": \"c1\", \"path\": \"is_simulated\"}]}], \"what_would_change\": [{\"text\": \"If cost guardrails were tightened below the observed cost increase, the verdict would need to be re-evaluated.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}]}]}",
+   "tokens": 7083,
    "tool_calls": []
   }
  ]

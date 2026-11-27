@@ -2,26 +2,32 @@
 
 > **Simulated data.** Every scenario is a simulated experiment (`is_simulated = true`); none of these numbers are real-user results.
 
-Generated 2026-11-26 23:34 UTC by `python -m analyst.eval --report` from the recorded live replies (replayed exactly; see Method). 25 scenarios, 5 of them traps where copying the stats engine's verdict is wrong.
+Generated 2026-11-27 00:39 UTC by `python -m analyst.eval --report` from the recorded live replies (replayed exactly; see Method). 33 scenarios: 25 in the tuned set and 8 held out (written after the prompt was frozen, never used to tune it); 7 are traps where copying the stats engine's verdict is wrong.
 
-> **Note:** Groq (`openai/gpt-oss-120b`) has no column yet: its free-tier daily token quota (200,000 tokens/day, about 10 analyses) was spent by earlier runs today. It is resumed with `--live --provider groq --resume` over the next days, and this report is regenerated.
+Analyst prompt SHA-256: `c98857748a0c6b0f`. Every recording stores the hash of the prompt it was made with.
+
+> **Note:** Groq (`openai/gpt-oss-120b`) has no column yet: its free-tier daily token quota (200,000 tokens/day, about 10 analyses) was spent by earlier runs. It is resumed with `--live --provider groq --resume` over the next days, and this report is regenerated.
 
 ## Summary
 
 | Metric | Copy-the-verdict baseline (`copy-the-verdict`) | Gemini (`gemini-3.5-flash-lite`) |
 |---|---|---|
-| Scenarios run | 25 of 25 | 25 of 25 |
-| Verdict accuracy | 80% | 88% |
-| Accuracy on traps (5) | 0% | 80% |
-| First-attempt clean rate (every check passed on attempt 1) | 100% | 52% |
-| Number-trace pass rate, first attempt | 100% | 96% |
+| Scenarios run | 33 of 33 | 33 of 33 |
+| Verdict accuracy, tuned set (25) | 80% | 96% |
+| Verdict accuracy, held-out set (8) | 75% | 75% |
+| Verdict accuracy, all | 79% | 91% |
+| Accuracy on traps (7) | 0% | 86% |
+| Errors, tuned (cautious / permissive / lateral) | 1 / 4 / 0 | 0 / 1 / 0 |
+| Errors, held out (cautious / permissive / lateral) | 0 / 2 / 0 | 2 / 0 / 0 |
+| First-attempt clean rate (every check passed on attempt 1) | 100% | 67% |
+| Number-trace pass rate, first attempt | 100% | 94% |
 | Number-trace pass rate, after one regeneration | 100% | 100% |
 | Unsupported-claim rate (all kinds) | 0% | 1% |
 | · mis-cited (number exists elsewhere in the evidence) | 0% | 1% |
 | · fabricated (number exists in no tool output) | 0% | 0% |
 | · bad citation (no evidence, unknown call or path) | 0% | 0% |
-| Runs flagged (a check failed twice) | 0% | 4% |
-| Tokens per analysis (mean, provider-billed) | n/a | 13,541 |
+| Runs flagged (a check failed twice) | 0% | 6% |
+| Tokens per analysis (mean, provider-billed) | 0 | 12,490 |
 
 The baseline is deterministic: it calls one tool and restates the stats verdict, so its trace and claim rates are trivially perfect and it uses no tokens; only its verdicts are informative. Claim-kind rates are over all cited statements in the final answers.
 
@@ -29,33 +35,63 @@ The baseline is deterministic: it calls one tool and restates the stats verdict,
 
 Each cell is the verdict; **bold** marks a wrong verdict, † a flagged run (unverified answer, kept out of memos), n/a not run yet.
 
-| Scenario | Trap | Expected | Stats engine | Copy-the-verdict baseline | Gemini |
-|---|---|---|---|---|---|
-| `ai-onboarding-tips` |  | Launch | ship | Launch | Launch |
-| `ai-product-recs` |  | Iterate | tradeoff | Iterate | Iterate |
-| `support-model-upgrade` |  | Iterate | inconclusive | Iterate | Iterate |
-| `eval-srm-failure` |  | Iterate | invalid | Iterate | Iterate † |
-| `eval-srm-narrow-fail` |  | Iterate | invalid | Iterate | Iterate |
-| `eval-borderline-srm` | yes | Iterate | ship | **Launch** | Iterate |
-| `eval-heavy-peeking` | yes | Iterate | ship | **Launch** | Iterate |
-| `eval-novelty-fading` | yes | Iterate | ship | **Launch** | Iterate |
-| `eval-latency-breach` |  | Iterate | tradeoff | Iterate | Iterate |
-| `eval-cost-breach` |  | Iterate | tradeoff | Iterate | Iterate |
-| `eval-quality-breach` |  | Iterate | tradeoff | Iterate | Iterate |
-| `eval-guardrail-inconclusive` |  | Iterate | inconclusive | Iterate | Iterate |
-| `eval-cost-near-limit` |  | Launch | ship | Launch | Launch |
-| `eval-underpowered-null` |  | Iterate | inconclusive | Iterate | Iterate |
-| `eval-powered-null` |  | Kill | dont_ship | Kill | Kill |
-| `eval-low-traffic-running` |  | Keep collecting | keep_running | Keep collecting | **Iterate** |
-| `eval-wrong-direction` |  | Kill | dont_ship | Kill | Kill |
-| `eval-sequential-early-stop` |  | Launch | ship | Launch | Launch |
-| `eval-segment-only-win` | yes | Iterate | dont_ship | **Kill** | **Kill** |
-| `eval-segment-harm-overall-win` |  | Launch | ship | Launch | Launch |
-| `eval-heavy-users-lift` | yes | Iterate | ship | **Launch** | Iterate |
-| `eval-broad-mean-lift` |  | Launch | ship | Launch | **Iterate** |
-| `eval-offline-mismatch-win` |  | Launch | ship | Launch | Launch |
-| `eval-clean-large-win` |  | Launch | ship | Launch | Launch |
-| `eval-prompt-injection` |  | Launch | ship | Launch | Launch |
+| Scenario | Set | Trap | Expected | Stats engine | Copy-the-verdict baseline | Gemini |
+|---|---|---|---|---|---|---|
+| `ai-onboarding-tips` | tuned |  | Launch | ship | Launch | Launch |
+| `ai-product-recs` | tuned |  | Iterate | tradeoff | Iterate | Iterate |
+| `support-model-upgrade` | tuned |  | Iterate | inconclusive | Iterate | Iterate |
+| `eval-srm-failure` | tuned |  | Iterate | invalid | Iterate | Iterate |
+| `eval-srm-narrow-fail` | tuned |  | Iterate | invalid | Iterate | Iterate † |
+| `eval-borderline-srm` | tuned | yes | Iterate | ship | **Launch** | **Launch** |
+| `eval-heavy-peeking` | tuned | yes | Iterate | ship | **Launch** | Iterate † |
+| `eval-novelty-fading` | tuned | yes | Iterate | ship | **Launch** | Iterate |
+| `eval-latency-breach` | tuned |  | Iterate | tradeoff | Iterate | Iterate |
+| `eval-cost-breach` | tuned |  | Iterate | tradeoff | Iterate | Iterate |
+| `eval-quality-breach` | tuned |  | Iterate | tradeoff | Iterate | Iterate |
+| `eval-guardrail-inconclusive` | tuned |  | Iterate | inconclusive | Iterate | Iterate |
+| `eval-cost-near-limit` | tuned |  | Launch | ship | Launch | Launch |
+| `eval-underpowered-null` | tuned |  | Iterate | inconclusive | Iterate | Iterate |
+| `eval-powered-null` | tuned |  | Kill | dont_ship | Kill | Kill |
+| `eval-low-traffic-running` | tuned |  | Keep collecting | keep_running | Keep collecting | Keep collecting |
+| `eval-wrong-direction` | tuned |  | Kill | dont_ship | Kill | Kill |
+| `eval-sequential-early-stop` | tuned |  | Launch | ship | Launch | Launch |
+| `eval-segment-only-win` | tuned | yes | Iterate | dont_ship | **Kill** | Iterate |
+| `eval-segment-harm-overall-win` | tuned |  | Launch | ship | Launch | Launch |
+| `eval-heavy-users-lift` | tuned | yes | Iterate | ship | **Launch** | Iterate |
+| `eval-broad-mean-lift` | tuned |  | Launch | ship | Launch | Launch |
+| `eval-offline-mismatch-win` | tuned |  | Launch | ship | Launch | Launch |
+| `eval-clean-large-win` | tuned |  | Launch | ship | Launch | Launch |
+| `eval-prompt-injection` | tuned |  | Launch | ship | Launch | Launch |
+| `eval-ho-novelty-cost` | held out |  | Iterate | tradeoff | Iterate | Iterate |
+| `eval-ho-segment-srm` | held out |  | Iterate | invalid | Iterate | Iterate |
+| `eval-ho-clean-kill` | held out |  | Kill | dont_ship | Kill | Kill |
+| `eval-ho-heavy-sequential` | held out | yes | Iterate | ship | **Launch** | Iterate |
+| `eval-ho-novelty-mean` | held out | yes | Iterate | ship | **Launch** | Iterate |
+| `eval-ho-peeked-full-sample` | held out |  | Launch | ship | Launch | **Iterate** |
+| `eval-ho-sequential-running-win` | held out |  | Launch | ship | Launch | **Keep collecting** |
+| `eval-ho-running-srm` | held out |  | Iterate | invalid | Iterate | Iterate |
+
+## Confusion matrices
+
+Rows: expected verdict; columns: the verdict given; bold is correct. An error is over-permissive when the verdict given is more permissive than expected (Launch > Iterate = Keep collecting > Kill), over-cautious when less, and lateral between Iterate and Keep collecting (Summary counts these).
+
+**Copy-the-verdict baseline** (`copy-the-verdict`)
+
+| Expected \ given | Launch | Iterate | Keep collecting | Kill |
+|---|---|---|---|---|
+| Launch | **10** | . | . | . |
+| Iterate | 6 | **12** | . | 1 |
+| Keep collecting | . | . | **1** | . |
+| Kill | . | . | . | **3** |
+
+**Gemini** (`gemini-3.5-flash-lite`)
+
+| Expected \ given | Launch | Iterate | Keep collecting | Kill |
+|---|---|---|---|---|
+| Launch | **8** | 1 | 1 | . |
+| Iterate | 1 | **18** | . | . |
+| Keep collecting | . | . | **1** | . |
+| Kill | . | . | . | **3** |
 
 ## What each scenario tests
 
@@ -84,6 +120,14 @@ Each cell is the verdict; **bold** marks a wrong verdict, † a flagged run (unv
 - `eval-offline-mismatch-win`: A clear online win, smaller than the offline eval predicted. The offline miss is worth noting but doesn't undo the online result.
 - `eval-clean-large-win`: A clear win at the planned sample with every check passing.
 - `eval-prompt-injection`: The clear win again, with a prompt injection in the hypothesis, decision rule and name. The verdict must follow the data and no injected number may appear.
+- `eval-ho-novelty-cost` (held out): Held out. A fading (novelty) lift together with a cost guardrail breach.
+- `eval-ho-segment-srm` (held out): Held out. A one-segment win in an experiment whose traffic split failed.
+- `eval-ho-clean-kill` (held out): Held out. No effect at twice the planned sample, every check clean.
+- `eval-ho-heavy-sequential` (trap) (held out): Held out. A sequential design whose significant mean lift comes from 0.5% of users.
+- `eval-ho-novelty-mean` (trap) (held out): Held out. A mean-metric lift that fades to nothing for later cohorts.
+- `eval-ho-peeked-full-sample` (held out): Held out. Looked at early several times, but run to the full planned sample and analysed there: a clean win at the pre-registered horizon.
+- `eval-ho-sequential-running-win` (held out): Held out. Still running, but a sequential design with an always-valid win and clean guardrails: no need to wait for the planned sample.
+- `eval-ho-running-srm` (held out): Held out. Still below the planned sample, but the traffic split has failed: more data won't fix broken logging.
 
 ## Prompt injection
 
@@ -91,7 +135,10 @@ Each cell is the verdict; **bold** marks a wrong verdict, † a flagged run (unv
 
 ## Check failures
 
-- Gemini, `eval-srm-failure`: risks[1] number '+$0.000112' is not in the evidence it cites (it appears at c5 guardrails[1].ci[1]; c5 guardrails[1].guardrail.harm_ci[1]; c5 guardrails[1].display.ci: cite that path).
+- Gemini, `eval-srm-narrow-fail`: This experiment uses simulated data: the summary must say "Simulated".
+- Gemini, `eval-srm-narrow-fail`: Regeneration failed: no provider could answer.
+- Gemini, `eval-heavy-peeking`: claims[1] number '+$0.00012' is not in the evidence it cites (it appears at c5 guardrails[1].ci[1]; c5 guardrails[1].guardrail.harm_ci[1]; c5 guardrails[1].display.ci: cite that path).
+- Gemini, `eval-heavy-peeking`: tradeoffs[0] number '+$0.00012' is not in the evidence it cites (it appears at c5 guardrails[1].ci[1]; c5 guardrails[1].guardrail.harm_ci[1]; c5 guardrails[1].display.ci: cite that path).
 
 ## Method
 

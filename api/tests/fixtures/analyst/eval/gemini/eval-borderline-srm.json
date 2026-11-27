@@ -1,9 +1,10 @@
 {
  "scenario": "eval-borderline-srm",
  "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
- "recorded_at": "2026-11-26 23:30 UTC",
+ "recorded_at": "2026-11-27 00:19 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
  "result": {
-  "verdict": "Iterate",
+  "verdict": "Launch",
   "stats_verdict": "ship",
   "flagged": false,
   "attempts": 1,
@@ -14,14 +15,14 @@
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
    "text": null,
-   "tokens": 1821,
+   "tokens": 1922,
    "tool_calls": [
     {
      "id": "gemini-0",
      "name": "get_experiment",
      "arguments": {},
      "meta": {
-      "thought_signature": "EpYBCpMBAWkUfROEGWeb//8RvYxqGSNKdeD5g1baCANQYa0bR2QjKA1k9spIhGPrs9PHUMT7unqGYPsbZh+yzsphW1NFkZz9GJDMsKrW6d3Gxeh6HIe6f/Bnvx6HviYYNnhImMmczUab/Kug0t8EJ38NVGEk84Yv1HgYWbXYFor45ayro1lrwmLFm+fKICegrmJTU3ugDPll"
+      "thought_signature": "EpYBCpMBAWkUfRMnsevf/T14lLmeYsrxuFjfdg0jlrviqPTKSHn/mYXHqNPR+WUBgLWCqvrl/4vMtBht+Yn/a+YhW8wDn0AON+DNFr+dGPXt+rqbKzIqStbhVX1vorS3tLgiSIWT9JlLYOankr4GLv8BkEWvTHsqRYr8wpc8TcX9b55rdcE3BkEhGX481OBxU+sjarAGKmnB"
      }
     },
     {
@@ -56,7 +57,19 @@
     },
     {
      "id": "gemini-6",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
      "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-8",
+     "name": "get_offline_online",
      "arguments": {},
      "meta": {}
     }
@@ -65,8 +78,26 @@
   {
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
-   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"Although the primary metric improved significantly and guardrails passed, the data is simulated and there is a borderline Sample Ratio Mismatch (p = 0.0057) that warrants investigation into logging loss before launching.\",\n  \"claims\": [\n    {\n      \"text\": \"The primary metric activated increased significantly.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"metric.display.diff\"},\n        {\"call_id\": \"c4\", \"path\": \"metric.display.p_value\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"All guardrails passed their pre-registered degradation limits.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Cost per response increased significantly while remaining within the guardrail limit.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.relative_lift\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The Sample Ratio Mismatch p-value is below 0.01, indicating a potential logging or assignment issue that should be explained.\",\n      \"evidence\": [\n        {\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.details.p_value\"}\n      ]\n    },\n    {\n      \"text\": \"The data is simulated rather than collected from real users.\",\n      \"evidence\": [\n        {\"call_id\": \"c1\", \"path\": \"is_simulated\"}\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Investigating and resolving the borderline SRM to ensure no logging loss or assignment bias occurred.\",\n      \"evidence\": [\n        {\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.details.p_value\"}\n      ]\n    }\n  ]\n}",
-   "tokens": 6525,
+   "text": null,
+   "tokens": 6219,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_sample_size_scenarios",
+     "arguments": {
+      "variant": "treatment"
+     },
+     "meta": {
+      "thought_signature": "EiYKJGUyNDgzMGE3LTVjZDYtNDJmZS05OThiLWVlNTM5ZTcyYjljMw=="
+     }
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Launch\",\n  \"summary\": \"Simulated data shows the pre-registered primary metric activated increased significantly by +3.98 pp, every guardrail passed within limits, and trust checks passed including no peeking or novelty trend.\",\n  \"claims\": [\n    {\n      \"text\": \"The primary metric activated increased significantly by +3.98 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Latency p95 increased by +17.0 ms, which is within the guardrail limit of +200.0 ms.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.max_degradation\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Cost per response increased by +$0.000102, which is within the guardrail limit of +$0.002.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.max_degradation\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Achieving the +20.2% relative lift in activated comes with a statistically significant increase in cost per response of +$0.000102, though it remains well within pre-registered limits.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.relative_lift\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.max_degradation\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The sample ratio mismatch check shows a p-value of 0.0057, which passes the threshold of 0.001 but warrants monitoring.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.details.p_value\"\n        },\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.details.threshold\"\n        },\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.status\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"A breach of the cost per response or latency p95 guardrails would change the verdict from Launch to Iterate or Kill.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 7446,
    "tool_calls": []
   }
  ]

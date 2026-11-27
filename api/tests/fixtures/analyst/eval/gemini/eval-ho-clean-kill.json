@@ -1,0 +1,92 @@
+{
+ "scenario": "eval-ho-clean-kill",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-27 00:33 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
+ "result": {
+  "verdict": "Kill",
+  "stats_verdict": "dont_ship",
+  "flagged": false,
+  "attempts": 1,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1937,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRPTLbPQWEuPnMkVvkmh+2OlsIVyiM9aSLhC8ePsR8/GJ5ksaHt3fvDlp0ntmIoXuna9GBhPhm1rwp8DGsoY0gIeWOEHGh+3j1FeKzRDX9Bk/HorLWQo9bTOqNMfxAzTGaHE2OVtGGpYAZRtcW3xEmDM/8PiG2xPeuKNaJxtslLT4/4fHhgv89Rigq+G8s2e"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-8",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-9",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Kill\",\n  \"summary\": \"The experiment is Simulated and ran beyond its planned sample size with adequate power, but showed no statistically significant positive effect on the pre-registered primary metric activated. Furthermore, secondary guardrails detected statistically significant increases in cost and latency, making the treatment variant a clear candidate to kill.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is Simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Treatment had no worthwhile effect, with enough data to tell.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"per_variant[0].reasons[0]\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The primary metric activated showed a non-significant decrease of -1.14 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"The treatment increased latency by +26.8 ms (p = 0.032), though it remained within the pre-registered max degradation limit of +200.0 ms.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].p_value\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.max_degradation\"\n        }\n      ]\n    },\n    {\n      \"text\": \"The treatment increased cost per response by +$0.000106 (p < 0.001), remaining within the pre-registered max degradation limit of +$0.002.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].p_value\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.max_degradation\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Achieved sample size exceeded planned units (12,000 units collected vs 5,886 planned), representing over-collection.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"n_units\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"planned_units\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"A redesign of the AI variant that substantially improves user activation without degrading latency or increasing cost could justify a confirmatory pre-registered test.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"hypothesis\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 7369,
+   "tool_calls": []
+  }
+ ]
+}

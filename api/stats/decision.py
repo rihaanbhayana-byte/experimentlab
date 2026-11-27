@@ -205,3 +205,26 @@ def overall_verdict(
         return "not_started", None
     best = min(per_variant, key=lambda vv: _PRIORITY.index(vv[1]))
     return best[1], best[0]
+
+
+def keep_collecting(
+    collecting: bool,
+    srm: Status,
+    guardrails: Mapping[str, GuardrailStatus],
+    checks: Mapping[str, Status | None],
+) -> bool:
+    """The deterministic "Keep collecting" rule, applied before the AI analyst (D-042).
+
+    True when a fixed-horizon experiment is still running below its planned sample
+    (`collecting`, as computed for the verdict) and nothing needs a decision now: the
+    traffic split hasn't failed, no guardrail has failed (harm already detected is a
+    reason to stop), and no diagnostic in `checks` (novelty, heavy-user concentration)
+    warns or fails. Power and peeking are deliberately not inputs: below the planned
+    sample they warn by construction. Sequential designs never get here, because their
+    always-valid results may conclude early (`collecting` is False for them).
+    """
+    if not collecting or srm == "fail":
+        return False
+    if any(s == "fail" for s in guardrails.values()):
+        return False
+    return not any(s in ("warn", "fail") for s in checks.values())

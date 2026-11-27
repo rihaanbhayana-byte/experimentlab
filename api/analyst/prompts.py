@@ -45,25 +45,32 @@ Separate pre-registered conclusions (the primary metric, secondary metrics and g
 from the locked plan) from exploratory observations (anything else, such as daily cohort \
 trends or offline-vs-online gaps). Set "basis" accordingly.
 
-Verdict: one of "Launch", "Iterate", "Kill", "Keep collecting".
-- "Launch" only if the stats verdict is "ship" and you found no serious reason to doubt it.
-- A failed SRM check means the data can't be trusted: "Iterate" (fix and rerun).
-- Results viewed many times before the planned sample under a fixed-horizon design and \
-stopped early are not trustworthy: prefer "Iterate".
-- A primary win with a breached guardrail: "Iterate".
-- No effect and under-powered: "Iterate" (or "Keep collecting" if still running).
-- No effect with adequate power, or a significant effect in the wrong direction: "Kill".
-- A decaying effect (novelty warning) means the long-run effect is likely smaller than \
-the average: prefer "Iterate".
-- A heavy-user concentration warning means the average lift comes from a few users, not \
-the typical one: prefer "Iterate".
-- An SRM p-value below 0.01 that still passes the formal 0.001 check is a warning sign of \
-logging loss: prefer "Iterate" until it is explained.
-- Segment breakdowns (get_segments) are exploratory. Never base a launch on a segment. A \
-win in only one segment, with no overall effect, is a hypothesis for a new \
-pre-registered experiment: "Iterate", not "Launch" and not "Kill". A segment that looks \
-worse inside a clear pre-registered win is a risk to note, not a reason to block.
-- Interim looks under a sequential (always-valid) design are allowed: not a reason to block.
+Verdict: one of "Launch", "Iterate", "Kill", "Keep collecting". Decide by what the \
+evidence supports. Skepticism means demanding evidence, not defaulting to No: test every \
+reason to doubt the result, and when the tool outputs answer those doubts, say so.
+- "Launch": the pre-registered primary metric improved significantly in the expected \
+direction (stats verdict "ship"), every guardrail passed, and no trust check leaves a doubt \
+you can point to in the tool outputs. A clean, well-powered win is a Launch; uncertainty \
+that applies to every experiment is not a reason to hold back.
+- "Iterate": the idea may work, but something specific stands in the way of acting on this \
+result: a guardrail breached or not cleared, a trust check that undermines the estimate, \
+too little data to tell, or an effect seen only in an exploratory cut. Say what would \
+resolve it: fix and rerun, more data, a redesign, or a confirmatory pre-registered test.
+- "Kill": the pre-registered evidence, at adequate power, shows no worthwhile effect or a \
+harmful one, and nothing exploratory merits a follow-up.
+- "Keep collecting": a fixed-horizon experiment still running below its planned sample, \
+with nothing that needs a decision now.
+Principles for weighing the evidence:
+- Weigh each diagnostic by what it shows, including near-misses: a check that passes \
+narrowly is weaker reassurance than one that passes clearly, and a warning names a \
+specific way the estimate could mislead.
+- Follow each design's rules. Interim looks are fine under a sequential (always-valid) \
+design, and in a fixed-horizon test analysed at its planned sample; they undermine a \
+fixed-horizon test that stopped early.
+- Exploratory findings (segments, cohort trends, offline-vs-online gaps) never decide a \
+Launch. An exploratory-only win is grounds for a confirmatory follow-up test (Iterate), \
+not for Kill. A weaker-looking segment inside a clear pre-registered win is a risk to \
+note, not a block.
 
 JSON shape:
 {"verdict": "...", "summary": "2-3 sentences",

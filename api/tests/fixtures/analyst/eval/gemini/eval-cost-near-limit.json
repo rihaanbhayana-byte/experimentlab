@@ -1,7 +1,8 @@
 {
  "scenario": "eval-cost-near-limit",
  "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
- "recorded_at": "2026-11-26 23:30 UTC",
+ "recorded_at": "2026-11-27 00:23 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
  "result": {
   "verdict": "Launch",
   "stats_verdict": "ship",
@@ -14,14 +15,14 @@
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
    "text": null,
-   "tokens": 1821,
+   "tokens": 1898,
    "tool_calls": [
     {
      "id": "gemini-0",
      "name": "get_experiment",
      "arguments": {},
      "meta": {
-      "thought_signature": "EpYBCpMBAWkUfRP4NVGtK8N5kHCzhooDCAumy8gXEovjtFrYRWF8rdJgdY0rLOUbbOjXstSNLldc6NVOVtbM4z8+/HuK1x1z7TYe5+77dZsjiYGNMEPRXCsNJ0pCobF6q0iGviMFvhrUbO+IOoxSJLq7HZkfl9IF0vzcfXwg/lmwOh+DenzUO+TZwNFJbrr4hoETZiv1H1qf"
+      "thought_signature": "EpYBCpMBAWkUfRMrd2ezMjFQsjIKWQ7+IsN7HKuqa4L4yLc97ZPpyB2f43AY+OHKXhqZ46Hs0drKuC+HS2KYTP+LpNG/y9DvFv8lwsDU6Xu9bOkMWzXO/K5zMYaCXl3HaFlaBk2Ymqwj8B403pf2OTX+UC/BStZ9rnElpQufm7JR5QgaPeG3XFCu+406ZmPcE5VtAJmUdlm7"
      }
     },
     {
@@ -65,8 +66,8 @@
   {
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
-   "text": "{\n  \"verdict\": \"Launch\",\n  \"summary\": \"The experiment is Simulated and meets all criteria for launch: the primary metric improved significantly and every pre-registered guardrail passed.\",\n  \"claims\": [\n    {\n      \"text\": \"The primary metric activated increased significantly.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"metric.significant\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The cost_per_response guardrail passed within its pre-registered limit.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The latency_p95 guardrail passed within its pre-registered limit.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"}\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Cost per response increased relative to control while improving activation.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.relative_lift\"}\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The data is Simulated, so real-user behavior could diverge from these results.\",\n      \"evidence\": [\n        {\"call_id\": \"c1\", \"path\": \"is_simulated\"}\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"If subsequent offline evaluations reveal cost issues or real-world traffic shows regressions, launch plans would be re-evaluated.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.relative_lift\"}\n      ]\n    }\n  ]\n}",
-   "tokens": 6399,
+   "text": "{\n  \"verdict\": \"Launch\",\n  \"summary\": \"The experiment is Simulated and meets all criteria for a Launch. The pre-registered primary metric (`activated`) increased significantly with no sample ratio mismatch, no peeking, and adequate power, while all guardrails passed.\",\n  \"claims\": [\n    {\n      \"text\": \"The primary metric `activated` improved significantly in the expected direction.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"All guardrails passed their pre-registered limits.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Cost per response increased significantly alongside the positive lift in activation.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.relative_lift\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Cost per response increased by a substantial relative amount.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.relative_lift\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"A breach of the cost guardrail limit would change the verdict to Iterate or Kill.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"guardrails[1].max_degradation\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 6550,
    "tool_calls": []
   }
  ]

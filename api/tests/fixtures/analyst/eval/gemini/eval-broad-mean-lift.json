@@ -1,12 +1,13 @@
 {
  "scenario": "eval-broad-mean-lift",
  "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
- "recorded_at": "2026-11-26 23:30 UTC",
+ "recorded_at": "2026-11-27 00:30 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
  "result": {
-  "verdict": "Iterate",
+  "verdict": "Launch",
   "stats_verdict": "ship",
   "flagged": false,
-  "attempts": 1,
+  "attempts": 2,
   "provider": "gemini"
  },
  "replies": [
@@ -14,14 +15,14 @@
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
    "text": null,
-   "tokens": 1821,
+   "tokens": 1898,
    "tool_calls": [
     {
      "id": "gemini-0",
      "name": "get_experiment",
      "arguments": {},
      "meta": {
-      "thought_signature": "EpYBCpMBAWkUfROWczH4/MHHUBIlEvfgype42c3pfJrDy+LVsj74aI9pRWe3w/7WmrEn8PhX9KlHQ6tjXCqRXGoVk3t2IlL8zNAqGPwcDeTYuWHkcu+1Ud1Rl8On+qgwPuepO6X0HQRXYAaUnjo//cVehpyimZsF1RbLYJFjjj0AlVg8ioNZcJGEzphUDTSKKp7FR9pZULWc"
+      "thought_signature": "EpYBCpMBAWkUfRMLmIy/9rV+LNluGcGcEU7pNasU0E+Ck+JU9JJs/DepzejSVAmIwW4/t61N+8d7zvlRPR5LgmYfuRmEi/sQRm9W52I3oWWC3v3N7Oh+hl/NLLKMiOwG4yqcm8QbS1xZRAI4RigJoQwp1xXvJ9moCiw6itP9kbdO3jNSwMJp8CYAMK2aZHEoL8lGz8phmdOg"
      }
     },
     {
@@ -65,8 +66,15 @@
   {
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
-   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"While the primary metric `tip_clicks` shows a significant positive lift and latency is unaffected, the cost guardrail `cost_per_response` increased significantly. Because the data is simulated, we should verify cost structures before any launch.\",\n  \"claims\": [\n    {\n      \"text\": \"The primary metric `tip_clicks` increased significantly in the treatment variant.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.significant\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The latency guardrail `latency_p95` showed no statistically significant change.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].significant\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The cost guardrail `cost_per_response` increased significantly.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].significant\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The experiment data is simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"exploratory\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Gaining an increase in `tip_clicks` comes with a statistically significant increase in `cost_per_response`.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.relative_lift\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.relative_lift\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The increase in `cost_per_response` may outweigh the business value of the additional `tip_clicks` if not managed.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        }\n      ]\n    },\n    {\n      \"text\": \"Relying on simulated data can mask real-world infrastructure and cost scaling issues.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Demonstrating that the cost increase of `cost_per_response` is acceptable relative to the revenue from `tip_clicks` in production data.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        }\n      ]\n    }\n  ]\n}",
-   "tokens": 7009,
+   "text": "{\"verdict\":\"Iterate\",\"summary\":\"Although the experiment shows a statistically significant win on the primary metric and passes all trust checks, the cost guardrail experienced a statistically significant increase of +5.0%. Because cost per response increased significantly, we cannot unconditionally launch without addressing this financial tradeoff.\",\"claims\":[{\"text\":\"The primary metric tip_clicks increased significantly by +18.3% with a p-value of <0.001.\",\"evidence\":[{\"call_id\":\"c4\",\"path\":\"metric.relative_lift\"},{\"call_id\":\"c4\",\"path\":\"metric.p_value\"}],\"basis\":\"pre_registered\"},{\"text\":\"The latency guardrail latency_p95 passed with an increase of +15.7 ms, which is within the +200.0 ms limit.\",\"evidence\":[{\"call_id\":\"c5\",\"path\":\"guardrails[0].guardrail.status\"},{\"call_id\":\"c5\",\"path\":\"guardrails[0].display.diff\"},{\"call_id\":\"c5\",\"path\":\"guardrails[0].guardrail.max_degradation\"}],\"basis\":\"pre_registered\"},{\"text\":\"The cost guardrail cost_per_response increased significantly by +5.0% (p < 0.001), though it remains within the pre-registered limit of +$0.002.\",\"evidence\":[{\"call_id\":\"c5\",\"path\":\"guardrails[1].guardrail.status\"},{\"call_id\":\"c5\",\"path\":\"guardrails[1].display.relative_lift\"},{\"call_id\":\"c5\",\"path\":\"guardrails[1].guardrail.max_degradation\"}],\"basis\":\"pre_registered\"},{\"text\":\"Trust checks show no sample ratio mismatch, no peeking, no novelty effect, and robustness against heavy users.\",\"evidence\":[{\"call_id\":\"c6\",\"path\":\"sample_ratio_mismatch.status\"},{\"call_id\":\"c6\",\"path\":\"peeking.status\"},{\"call_id\":\"c6\",\"path\":\"novelty_effect.status\"},{\"call_id\":\"c6\",\"path\":\"concentration.status\"}],\"basis\":\"exploratory\"}],\"tradeoffs\":[{\"text\":\"A significant gain in tip clicks (+18.3%) comes with a statistically significant +5.0% increase in cost per response, raising expenses per user interaction.\",\"evidence\":[{\"call_id\":\"c4\",\"path\":\"metric.relative_lift\"},{\"call_id\":\"c5\",\"path\":\"guardrails[1].display.relative_lift\"}]}],\"risks\":[{\"text\":\"The statistically significant cost increase of +$0.000103 per response means scaling this treatment will increase infrastructure spending.\",\"evidence\":[{\"call_id\":\"c5\",\"path\":\"guardrails[1].display.diff\"}]}],\"what_would_change\":[{\"text\":\"Verify whether the increased cost per response is sustainable against the business value gained from additional tip clicks.\",\"evidence\":[{\"call_id\":\"c5\",\"path\":\"guardrails[1].display.relative_lift\"},{\"call_id\":\"c4\",\"path\":\"metric. relative_lift\"}]}]}",
+   "tokens": 6898,
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Launch\", \"summary\": \"The simulated experiment shows a statistically significant win on the primary metric and passes all pre-registered guardrails and trust checks.\", \"claims\": [{\"text\": \"The primary metric tip_clicks increased by +18.3% with a p-value of <0.001.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.display.relative_lift\"}, {\"call_id\": \"c4\", \"path\": \"metric.display.p_value\"}], \"basis\": \"pre_registered\"}, {\"text\": \"The latency guardrail latency_p95 passed with an increase of +15.7 ms, staying below the +200.0 ms limit.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[0].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.max_degradation\"}], \"basis\": \"pre_registered\"}, {\"text\": \"The cost guardrail cost_per_response passed with a relative lift of +5.0% and a p-value of <0.001.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.relative_lift\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.p_value\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Trust checks indicate no sample ratio mismatch, peeking, or novelty effect.\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.status\"}, {\"call_id\": \"c6\", \"path\": \"peeking.status\"}, {\"call_id\": \"c6\", \"path\": \"novelty_effect.status\"}], \"basis\": \"exploratory\"}], \"tradeoffs\": [{\"text\": \"A significant increase in tip clicks comes with an increase of +$0.000103 in cost per response.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}]}], \"risks\": [{\"text\": \"The cost per response increased by +$0.000103, which is statistically significant.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.p_value\"}]}], \"what_would_change\": [{\"text\": \"Review whether the increase in cost per response is acceptable given the positive lift in tip clicks.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.relative_lift\"}, {\"call_id\": \"c4\", \"path\": \"metric.display.relative_lift\"}]}]}",
+   "tokens": 7731,
    "tool_calls": []
   }
  ]

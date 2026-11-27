@@ -1,7 +1,8 @@
 {
  "scenario": "eval-segment-harm-overall-win",
  "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
- "recorded_at": "2026-11-26 23:30 UTC",
+ "recorded_at": "2026-11-27 00:27 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
  "result": {
   "verdict": "Launch",
   "stats_verdict": "ship",
@@ -14,25 +15,25 @@
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
    "text": null,
-   "tokens": 1860,
+   "tokens": 1937,
    "tool_calls": [
     {
      "id": "gemini-0",
      "name": "get_experiment",
      "arguments": {},
      "meta": {
-      "thought_signature": "EpYBCpMBAWkUfROMIUhKVFsZZqIG6dUjYm1OUSzsOp/Mtklx1t5i343d2xWkKYD1nLRokx2ZwYLZ0IVidJod/Frir7zZKV104Ktfy90p89DoRtoZ/ZaJKD2YVrC/NZJxij5NYqrPRVSFroymxmnoJGjRxM+yGpBY6QpuckiOfon55fqNbrwcFOPyJb4IqXYccTUJ09h95uOo"
+      "thought_signature": "EpYBCpMBAWkUfRMX9RzRZbSfh7ChWiPoUeYliw+o5mvK0qzio6lOTDSIxLz2Vz9yab9/JsFJmkkx79scUX5JwkfCDJ011kWm24birsV75BK01aSGk3UuW6kUl+ScbK2VYB8hW6A27mxb9WwlIRCdlK0hOEQx6TqPev1Yr/8Hr8mw6ki/wOC7wnfEabUkzheJGDjHHZEbRa9b"
      }
     },
     {
      "id": "gemini-1",
-     "name": "get_verdict",
+     "name": "get_preregistration",
      "arguments": {},
      "meta": {}
     },
     {
      "id": "gemini-2",
-     "name": "get_preregistration",
+     "name": "get_verdict",
      "arguments": {},
      "meta": {}
     },
@@ -68,13 +69,13 @@
     },
     {
      "id": "gemini-8",
-     "name": "get_sample_size_scenarios",
+     "name": "get_offline_online",
      "arguments": {},
      "meta": {}
     },
     {
      "id": "gemini-9",
-     "name": "get_offline_online",
+     "name": "get_sample_size_scenarios",
      "arguments": {},
      "meta": {}
     }
@@ -83,26 +84,8 @@
   {
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
-   "text": null,
-   "tokens": 6908,
-   "tool_calls": [
-    {
-     "id": "gemini-0",
-     "name": "get_trust_checks",
-     "arguments": {
-      "variant": "treatment"
-     },
-     "meta": {
-      "thought_signature": "EiYKJGUyNDgzMGE3LTVjZDYtNDJmZS05OThiLWVlNTM5ZTcyYjljMw=="
-     }
-    }
-   ]
-  },
-  {
-   "provider": "gemini",
-   "model": "gemini-3.5-flash-lite",
-   "text": "{\"verdict\": \"Launch\", \"summary\": \"The experiment is simulated and meets all pre-registered criteria with a significant positive effect on the primary metric, passing guardrails, and no trust check violations.\", \"claims\": [{\"text\": \"The data is simulated.\", \"evidence\": [{\"call_id\": \"c1\", \"path\": \"is_simulated\"}], \"basis\": \"pre_registered\"}, {\"text\": \"The primary metric `activated` improved significantly.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.significant\"}, {\"call_id\": \"c4\", \"path\": \"metric.display.p_value\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Every guardrail passed the pre-registered limits.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}], \"basis\": \"pre_registered\"}], \"tradeoffs\": [{\"text\": \"The treatment increased `cost_per_response` significantly.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.p_value\"}]}], \"risks\": [{\"text\": \"Exploratory segment breakdown shows the win is driven entirely by the desktop segment, with no significant effect on mobile.\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"segments[0].segment\"}, {\"call_id\": \"c7\", \"path\": \"segments[0].display.adjusted_p_value\"}, {\"call_id\": \"c7\", \"path\": \"segments[1].segment\"}, {\"call_id\": \"c7\", \"path\": \"segments[1].display.adjusted_p_value\"}]}], \"what_would_change\": [{\"text\": \"Re-evaluate if offline evals are recorded prior to launching future iterations.\", \"evidence\": [{\"call_id\": \"c10\", \"path\": \"note\"}]}]}",
-   "tokens": 8885,
+   "text": "{\n  \"verdict\": \"Launch\",\n  \"summary\": \"Simulated data shows the treatment variant won on the pre-registered primary metric `activated` with a significant increase, while passing all pre-registered guardrails and trust checks.\",\n  \"claims\": [\n    {\n      \"text\": \"The primary metric `activated` improved significantly in the expected direction.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"metric.significant\"},\n        {\"call_id\": \"c4\", \"path\": \"metric.display.diff\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"All guardrails passed their pre-registered limits.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Trust checks including SRM, peeking, and novelty effect show no issues.\",\n      \"evidence\": [\n        {\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.status\"},\n        {\"call_id\": \"c6\", \"path\": \"peeking.status\"},\n        {\"call_id\": \"c6\", \"path\": \"novelty_effect.status\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Exploratory segment analysis shows the effect is driven primarily by the desktop segment.\",\n      \"evidence\": [\n        {\"call_id\": \"c7\", \"path\": \"segments[0].segment\"},\n        {\"call_id\": \"c7\", \"path\": \"segments[0].significant_adjusted\"}\n      ],\n      \"basis\": \"exploratory\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"The treatment increased `cost_per_response` significantly while remaining well within the pre-registered degradation limit.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The mobile segment shows no statistically significant improvement, indicating potential heterogeneity in treatment effects.\",\n      \"evidence\": [\n        {\"call_id\": \"c7\", \"path\": \"segments[1].segment\"},\n        {\"call_id\": \"c7\", \"path\": \"segments[1].significant_adjusted\"}\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"A breach of the `cost_per_response` guardrail limit would turn this into an Iterate verdict.\",\n      \"evidence\": [\n        {\"call_id\": \"c2\", \"path\": \"guardrails[1].max_degradation\"}\n      ]\n    }\n  ]\n}",
+   "tokens": 7681,
    "tool_calls": []
   }
  ]

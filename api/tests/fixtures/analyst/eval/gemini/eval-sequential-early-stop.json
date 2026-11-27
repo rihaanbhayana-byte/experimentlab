@@ -1,12 +1,13 @@
 {
  "scenario": "eval-sequential-early-stop",
  "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
- "recorded_at": "2026-11-26 23:30 UTC",
+ "recorded_at": "2026-11-27 00:26 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
  "result": {
   "verdict": "Launch",
   "stats_verdict": "ship",
   "flagged": false,
-  "attempts": 1,
+  "attempts": 2,
   "provider": "gemini"
  },
  "replies": [
@@ -14,14 +15,14 @@
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
    "text": null,
-   "tokens": 1821,
+   "tokens": 1937,
    "tool_calls": [
     {
      "id": "gemini-0",
      "name": "get_experiment",
      "arguments": {},
      "meta": {
-      "thought_signature": "EpYBCpMBAWkUfROOje12JiMRXD1hagxXbV655uNO2c6cOXMOD8P6QYr2u5QHUUEyftT8E1SRQa0WVWJpXlkz708DRSx9Za0BmO3TN+Si9Q08o/vctA/NCsKiBc5T/i3rwvwr3ZPjk3OM8MJDBBP7baAnz5Ij8Cphx0basUCOnN8K09ou7E7cIpzjyP5E385hATMaodRPxCxu"
+      "thought_signature": "EpYBCpMBAWkUfRPOkd7q7uULau39zoIRpJf5sBBbUtjwECKv6PDfIOBS6QOQ6ca8x1PjTstMYZ8XcC++uDiLCS1kB/uok4/Jxf2z/ZpjXNVXo8UMnX67igMMqBKunApfu7iHyEadrDllHkU386LSCqXKKiJZ8zP0QHek6mvuxvl4P1B18nguUsTfeoODXA34N0auSs4rn6n/"
      }
     },
     {
@@ -59,14 +60,39 @@
      "name": "get_segments",
      "arguments": {},
      "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-8",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-9",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
     }
    ]
   },
   {
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
-   "text": "{\n  \"verdict\": \"Launch\",\n  \"summary\": \"The experiment is simulated, but it demonstrates a statistically significant improvement on the primary metric with all guardrails holding. Although the sample size is under-powered relative to the original plan, the sequential design allows early stopping and the traffic split shows no SRM.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is simulated.\",\n      \"evidence\": [\n        {\"call_id\": \"c1\", \"path\": \"is_simulated\"},\n        {\"call_id\": \"c2\", \"path\": \"is_simulated\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The primary metric improved significantly.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"metric.display.p_value\"},\n        {\"call_id\": \"c4\", \"path\": \"metric.display.diff\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"All guardrails passed their max degradation limits.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Cost per response increased significantly while delivering a positive lift in the primary metric.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The experiment is under-powered relative to the planned sample size.\",\n      \"evidence\": [\n        {\"call_id\": \"c6\", \"path\": \"power.message\"}\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"A breach of the cost or latency guardrails would invalidate the launch verdict.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[0].guardrail.status\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ]\n    }\n  ]\n}",
-   "tokens": 6674,
+   "text": "{\n  \"verdict\": \"Keep collecting\",\n  \"summary\": \"The experiment is simulated and currently running below its planned sample size with a sequential analysis method. Although the primary metric and guardrails pass at the current sample, the experiment has only reached 51% of its planned units and power is below target, warranting continued data collection.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The primary metric improved significantly with a diff of +6.76 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"All pre-registered guardrails passed successfully.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Sample ratio mismatch check shows arm sizes are consistent with the planned split (p = 0.91).\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.message\"\n        }\n      ],\n      \"basis\": \"exploratory\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"The treatment increases activation significantly (+6.76 pp), but also increases cost per response by +$9.83e-05.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The experiment is under-powered at 50% power for the pre-registered MDE because it is at 51% progress.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.message\"\n        },\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"progress_display\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Reaching the planned sample size of 5,886 units would resolve power concerns under the fixed sample design.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"planned_total_units_display\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 7378,
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Launch\",\n  \"summary\": \"The simulated experiment has stopped after reaching 51% progress with the pre-registered primary metric improving significantly and all guardrails passing.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is Simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The primary metric improved with a relative lift of +35.1% and diff of +6.76 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.relative_lift\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Every guardrail passed.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"per_variant[0].reasons\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Arm sizes are consistent with the planned split (p = 0.91).\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.message\"\n        }\n      ],\n      \"basis\": \"exploratory\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Treatment improves activated by +6.76 pp while increasing cost_per_response by +$0.000129.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.ci\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The power check notes the experiment is under-powered at 50% power for the pre-registered effect (0.03).\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.message\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"A confirmatory test reaching the planned total units of 5,886 would provide full power.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"planned_total_units_display\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 8129,
    "tool_calls": []
   }
  ]

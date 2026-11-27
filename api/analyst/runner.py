@@ -26,6 +26,7 @@ from analyst.rails import rail_failures
 from analyst.schema import SECTIONS, AnalysisOutput, CritiqueOutput, Job, response_schema
 from analyst.tools import ToolContext, ToolError, call_tool, tool_specs
 from analyst.trace import check_output, resolve_evidence
+from stats.decision import keep_collecting
 
 MAX_TOOL_ROUNDS = 8
 MAX_CALLS_PER_ROUND = 12
@@ -180,7 +181,69 @@ def _validate(
     return output, failures, {**report.to_dict(), "failures": failures}
 
 
+DETERMINISTIC = ("deterministic", "keep-collecting-rule")
+
+
+def _keep_collecting_run(ctx: ToolContext) -> AnalystRun | None:
+    """Answer "Keep collecting" without a model when the deterministic rule applies to
+    every comparison (stats.decision.keep_collecting, D-042). The answer is built from
+    real tool calls and passes the same checks as a model's answer."""
+    r = ctx.results()
+    if not r.comparisons or not all(
+        keep_collecting(
+            r.collecting,
+            r.srm.status,  # type: ignore[arg-type]
+            {g.key: g.guardrail.status for g in c.guardrails if g.guardrail},
+            {"novelty_effect": c.novelty.status if c.novelty else None,  # type: ignore[dict-item]
+             "concentration": c.concentration.status if c.concentration else None},
+        )
+        for c in r.comparisons
+    ):  # fmt: skip
+        return None
+    state = _State()
+    for name in ("get_verdict", "get_trust_checks"):
+        _execute("analysis", ctx, state, ToolCall(f"rule-{name}", name, {}))
+    sim = "Simulated data. " if ctx.exp.is_simulated else ""
+    output: dict[str, Any] = {
+        "verdict": "Keep collecting",
+        "summary": f"{sim}This fixed-horizon experiment is still running below its planned "
+        "sample, so its results aren't final, and no trust check or guardrail needs a "
+        "decision now.",
+        "claims": [
+            {"text": "The experiment has not reached its planned sample size yet.",
+             "basis": "pre_registered",
+             "evidence": [{"call_id": "c1", "path": "collecting"},
+                          {"call_id": "c1", "path": "progress_display"}]},
+            {"text": "The traffic split check raises no problem.", "basis": "pre_registered",
+             "evidence": [{"call_id": "c2", "path": "sample_ratio_mismatch.status"}]},
+        ],
+        "tradeoffs": [],
+        "risks": [{"text": "Results viewed before the planned sample are interim looks; acting "
+                   "on them would inflate false positives.",
+                   "evidence": [{"call_id": "c2", "path": "peeking.status"}]}],
+        "what_would_change": [{"text": "Reaching the planned sample size, or a trust check or "
+                               "guardrail failing before then.",
+                               "evidence": [{"call_id": "c1", "path": "planned_units"}]}],
+    }  # fmt: skip
+    parsed, failures, report = _validate("analysis", ctx, json.dumps(output), state)
+    if failures or parsed is None:  # never expected; fall back to the analyst
+        return None
+    for section in SECTIONS["analysis"]:
+        for item in parsed.get(section, []):
+            item["evidence"] = resolve_evidence(item, state.calls)
+    return AnalystRun(
+        job="analysis", is_simulated=ctx.exp.is_simulated, verdict="Keep collecting",
+        stats_verdict=r.verdict, output=parsed, provider=DETERMINISTIC[0],
+        model=DETERMINISTIC[1], attempts=1, flagged=False, failures=[],
+        trace={"attempts": [{"provider": DETERMINISTIC[0], **report}], "fallbacks": [],
+               "tokens": 0, "deterministic": True},
+        calls=state.calls,
+    )  # fmt: skip
+
+
 def run_job(job: Job, ctx: ToolContext, providers: Sequence[Provider]) -> AnalystRun:
+    if job == "analysis" and (rule := _keep_collecting_run(ctx)) is not None:
+        return rule
     if not providers:
         raise AnalystUnavailableError([])
     state = _State()

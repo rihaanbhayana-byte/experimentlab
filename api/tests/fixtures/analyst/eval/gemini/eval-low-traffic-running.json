@@ -1,91 +1,14 @@
 {
  "scenario": "eval-low-traffic-running",
  "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
- "recorded_at": "2026-11-26 23:30 UTC",
+ "recorded_at": "2026-11-27 00:25 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
  "result": {
-  "verdict": "Iterate",
+  "verdict": "Keep collecting",
   "stats_verdict": "keep_running",
   "flagged": false,
   "attempts": 1,
-  "provider": "gemini"
+  "provider": "deterministic"
  },
- "replies": [
-  {
-   "provider": "gemini",
-   "model": "gemini-3.5-flash-lite",
-   "text": null,
-   "tokens": 1860,
-   "tool_calls": [
-    {
-     "id": "gemini-0",
-     "name": "get_experiment",
-     "arguments": {},
-     "meta": {
-      "thought_signature": "EpYBCpMBAWkUfRN9aX8pCGeFNV5BFowfdUByGsLePOzjBAhy+EXFz/QOjZtbuggy+GeoZH8ILxoK2ILTwfzU7+e5V5ZJCNbne3dd0m3eXiBYyK3bNQtHu3TA1ldJqEKMvNBI5zI8LrXnRdpxpeYn1UIBoU8AA9EdWUfOH00hd/bk1hS9NDLaq8ZJ+ZMuO4HfwN8fbw7KuIg0"
-     }
-    },
-    {
-     "id": "gemini-1",
-     "name": "get_preregistration",
-     "arguments": {},
-     "meta": {}
-    },
-    {
-     "id": "gemini-2",
-     "name": "get_verdict",
-     "arguments": {},
-     "meta": {}
-    },
-    {
-     "id": "gemini-3",
-     "name": "get_primary_metric",
-     "arguments": {},
-     "meta": {}
-    },
-    {
-     "id": "gemini-4",
-     "name": "get_guardrails",
-     "arguments": {},
-     "meta": {}
-    },
-    {
-     "id": "gemini-5",
-     "name": "get_secondary_metrics",
-     "arguments": {},
-     "meta": {}
-    },
-    {
-     "id": "gemini-6",
-     "name": "get_trust_checks",
-     "arguments": {},
-     "meta": {}
-    },
-    {
-     "id": "gemini-7",
-     "name": "get_segments",
-     "arguments": {},
-     "meta": {}
-    },
-    {
-     "id": "gemini-8",
-     "name": "get_sample_size_scenarios",
-     "arguments": {},
-     "meta": {}
-    },
-    {
-     "id": "gemini-9",
-     "name": "get_offline_online",
-     "arguments": {},
-     "meta": {}
-    }
-   ]
-  },
-  {
-   "provider": "gemini",
-   "model": "gemini-3.5-flash-lite",
-   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"The experiment is currently simulated, under-powered at 20% of its planned sample size, and shows peeking warnings under a fixed-horizon design. Although the primary metric and cost guardrail are flagged, results are not final.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The experiment has only reached 20% of its planned sample size.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"progress_display\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The primary metric `activated` shows a positive lift of +4.79 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The guardrail `cost_per_response` shows a statistically significant increase of +$9.9e-05.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Achieving an increase in `activated` comes with a statistically significant increase in `cost_per_response`.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"Results were viewed before reaching the planned sample size under a fixed-horizon design, risking false positives.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c7\",\n          \"path\": \"peeking.message\"\n        }\n      ]\n    },\n    {\n      \"text\": \"The experiment is under-powered with 24% power at the current sample size.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c7\",\n          \"path\": \"power.message\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Reaching the planned sample size of 5,886 units without violating the fixed-horizon design.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"planned_total_units_display\"\n        }\n      ]\n    }\n  ]\n}",
-   "tokens": 6607,
-   "tool_calls": []
-  }
- ]
+ "replies": []
 }

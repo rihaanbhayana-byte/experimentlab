@@ -277,7 +277,11 @@ def _events(
             if rng.random() < p:
                 yield i + 1, row(name, t0 + timedelta(seconds=float(rng.uniform(3600, 5 * 3600))))
         if demo.tip_clicks:
-            clicks = int(rng.poisson(demo.tip_clicks[variant]))
+            rate = demo.tip_clicks[variant]
+            if demo.fade and variant != "control":  # novelty on a mean metric too
+                base_rate = demo.tip_clicks["control"]
+                rate = base_rate + (rate - base_rate) * (1.0 - demo.fade * float(offset) / span)
+            clicks = int(rng.poisson(rate))
             if demo.heavy_users and variant != "control" and rng.random() < demo.heavy_users[0]:
                 clicks += int(rng.poisson(demo.heavy_users[1]))
             for _ in range(clicks):

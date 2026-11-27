@@ -191,3 +191,15 @@ describe('Design critique on the Studio', () => {
     expect(within(panel).queryByRole('button')).not.toBeInTheDocument()
   })
 })
+
+describe('Deterministic Keep collecting', () => {
+  it('says the verdict came from a rule, not the AI', async () => {
+    const rule: AnalystRun = { ...goodRun, provider: 'deterministic', model: 'keep-collecting-rule', verdict: 'Keep collecting',
+      output: { ...goodRun.output!, verdict: 'Keep collecting' } }
+    mockApi({ ...RESULTS, 'GET /experiments/ai-onboarding-tips/analyst/latest': rule })
+    renderAt('/experiments/ai-onboarding-tips/results')
+    const panel = await screen.findByRole('region', { name: 'Skeptic analyst' })
+    expect(await within(panel).findByText(/Answered by a deterministic rule \(no AI\)/)).toBeInTheDocument()
+    expect(panel.querySelector('[data-analyst-verdict]')).toHaveAttribute('data-analyst-verdict', 'Keep collecting')
+  })
+})

@@ -203,6 +203,7 @@ The API must allow the dashboard origin (`EXPERIMENTLAB_DASHBOARD_ORIGIN`, defau
 - **Segments** (D-038): event wire `schema_version` 2 adds an optional exposure `segment` (SDK `expose({segment})`, Worker, migration 005, shared `testdata/event_vectors.json`). Breakdowns are BH-adjusted and exploratory everywhere; the analyst can't base a Launch on a segment.
 - **Heavy users** (D-039): `stats.trust.concentration_check` for mean primaries.
 - **Eval** (D-040, D-041): 25 SIMULATED scenarios, 5 of them traps for a copy-the-verdict baseline; per-provider columns built from recordings. Gemini column complete; **Groq column pending** (daily quota): run `--live --provider groq --resume` on later days, then `--report`.
+- **Keep collecting** (D-042) is decided by `stats.decision.keep_collecting` before any model call. The skeptic prompt uses general principles (D-043). The eval has a **held-out set** (`eval-ho-*`) that must never be used to tune the prompt: after any prompt change, add new held-out scenarios.
 - **Analyst checks** (D-041): `get_preregistration` makes plan thresholds citable; unsupported claims are classified mis-cited vs fabricated; retries get exact fixes; Gemini uses native JSON-schema output (Groq can't with tools).
 
 **Never hand-edit `testdata/event_vectors.json`**; change and run the script.

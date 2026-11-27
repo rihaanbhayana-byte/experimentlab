@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import copy
 import json
+from typing import Any
 
 import pytest
 
@@ -468,3 +469,69 @@ def test_get_preregistration_exposes_citable_thresholds() -> None:
     assert claim_problem(item, {"c1": {"tool": "get_preregistration", "result": out}}) is None
     exp = call_tool("analysis", ctx, "get_experiment", {})
     assert "hypothesis" not in exp and "get_preregistration" in exp["note"]
+
+
+# --- deterministic Keep collecting (D-042) ------------------------------------------------
+
+
+class _NoCalls:
+    name, model = "groq", "must-not-be-called"
+
+    def complete(self, *a: Any, **k: Any) -> Any:
+        raise AssertionError("the model must not be called")
+
+
+def _collecting_ctx(**result_updates: Any) -> ToolContext:
+    ctx, _ = context(status="running")
+    r = ctx.results().model_copy(update={"collecting": True, "verdict": "keep_running",
+                                         "progress": 0.4, **result_updates})  # fmt: skip
+    ctx._results = r
+    return ctx
+
+
+def test_keep_collecting_is_decided_without_the_model() -> None:
+    run = run_job("analysis", _collecting_ctx(), [_NoCalls()])  # type: ignore[list-item]
+    assert run.verdict == "Keep collecting" and not run.flagged
+    assert (run.provider, run.model) == ("deterministic", "keep-collecting-rule")
+    assert run.trace["tokens"] == 0 and run.trace["deterministic"] is True
+    assert [c["tool"] for c in run.calls.values()] == ["get_verdict", "get_trust_checks"]
+    assert run.output["claims"][0]["evidence"][1]["value"] == "40%"  # type: ignore[index]
+    assert run.output["summary"].startswith("Simulated data.")  # type: ignore[index]
+    # No providers configured is fine: nothing needs a model.
+    assert run_job("analysis", _collecting_ctx(), []).verdict == "Keep collecting"
+
+
+def test_keep_collecting_rule_defers_to_the_analyst_when_something_needs_a_decision() -> None:
+    def srm_fail(ctx: ToolContext) -> None:
+        r = ctx.results()
+        ctx._results = r.model_copy(update={"srm": r.srm.model_copy(update={"status": "fail"})})
+
+    def guardrail_fail(ctx: ToolContext) -> None:
+        r = ctx.results()
+        c = r.comparisons[0]
+        g = c.guardrails[0]
+        bad = g.model_copy(update={"guardrail": g.guardrail.model_copy(update={"status": "fail"})})  # type: ignore[union-attr]
+        ctx._results = r.model_copy(update={"comparisons": [
+            c.model_copy(update={"guardrails": [bad, *c.guardrails[1:]]})]})  # fmt: skip
+
+    def novelty_warn(ctx: ToolContext) -> None:
+        r = ctx.results()
+        c = r.comparisons[0]
+        nov = c.novelty.model_copy(update={"status": "warn"})  # type: ignore[union-attr]
+        ctx._results = r.model_copy(update={"comparisons": [c.model_copy(update={"novelty": nov})]})
+
+    for breaks in (srm_fail, guardrail_fail, novelty_warn):
+        ctx = _collecting_ctx()
+        breaks(ctx)
+        with pytest.raises(AssertionError, match="must not be called"):
+            run_job("analysis", ctx, [_NoCalls()])  # type: ignore[list-item]
+    # Not collecting (stopped, or a sequential design): the analyst decides.
+    ctx, _ = context()
+    with pytest.raises(AssertionError, match="must not be called"):
+        run_job("analysis", ctx, [_NoCalls()])  # type: ignore[list-item]
+
+
+def test_critique_never_uses_the_rule() -> None:
+    ctx = _draft_ctx()
+    with pytest.raises(AssertionError, match="must not be called"):
+        run_job("critique", ctx, [_NoCalls()])  # type: ignore[list-item]

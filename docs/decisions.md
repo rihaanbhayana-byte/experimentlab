@@ -519,3 +519,59 @@ Record of significant technical and product decisions. Add new entries at the bo
 - **Consequences:**
   - The Phase 5 recordings are superseded; the eval was re-recorded on Gemini.
   - Tool-output paths changed (the plan moved to `get_preregistration`), so older recordings wouldn't replay.
+
+## D-042: "Keep collecting" is decided deterministically, before the analyst
+- **Date:** 2026-11-26
+- **Phase:** 5 follow-up (requested by the user)
+- **Status:** accepted
+- **Context:** Whether to keep collecting is a mechanical question, not an interpretive one. In the first 25-scenario run, Gemini answered a running, under-sampled experiment with Iterate instead of Keep collecting.
+- **Decision:** `stats.decision.keep_collecting` (tests first, with an exhaustive truth table) returns True when all of these hold:
+  - the experiment is **collecting** (fixed-horizon, running, below its planned sample: the same flag the verdict uses);
+  - the traffic split hasn't **failed** (pass, or too early to test);
+  - no guardrail has **failed** (harm already detected needs a decision, not more data);
+  - no diagnostic (novelty, heavy-user concentration) warns or fails.
+
+  **Power and peeking are deliberately not inputs:** below the planned sample they warn by construction (the analyst's own read is a peek). **Sequential designs never qualify,** because always-valid results may conclude early.
+
+  When the rule holds for every comparison, `analyst.runner` answers "Keep collecting" **without calling a model**:
+  - the answer is built from real `get_verdict` and `get_trust_checks` calls and passes the same schema, trace and rail checks;
+  - it is recorded as provider `deterministic`, model `keep-collecting-rule`, 0 tokens;
+  - the UI says "a deterministic rule (no AI)", and the memo says it was decided by the rule.
+- **Alternatives considered:** Telling the model to say Keep collecting (it didn't reliably). Making stopped experiments eligible (a stopped experiment can't collect more).
+- **Consequences:** No LLM cost or variance for the commonest "too early" case. An experiment with a failed SRM or guardrail while running still goes to the analyst (held-out scenario `eval-ho-running-srm`).
+
+## D-043: General skeptic principles, a held-out eval set, and error direction
+- **Date:** 2026-11-26
+- **Phase:** 5 follow-up (requested by the user)
+- **Status:** accepted
+- **Context:**
+  - **Scenario-shaped prompt:** the verdict guidance had grown into scenario-shaped rules (a numeric SRM cutoff, one bullet per failure mode).
+  - **Mistakes in both directions:** the model killed a segment-only win and held back a clean win.
+  - **No held-out test:** an eval used to tune the prompt can't show whether the analyst generalizes.
+- **Decision:**
+  - **Prompt** (`analyst/prompts.py`): general principles.
+    - Skepticism means demanding evidence, not defaulting to No.
+    - Launch when the pre-registered win is clean, every guardrail passed and no trust check leaves a doubt you can point to.
+    - Iterate when something specific stands in the way, saying what would resolve it.
+    - Kill when adequately powered evidence shows no worthwhile or a harmful effect, and nothing exploratory merits follow-up.
+    - Weigh near-misses.
+    - Follow each design's rules on interim looks.
+    - Exploratory findings never decide a Launch; an exploratory-only win means a confirmatory follow-up (Iterate), not Kill.
+  - **Prompt hash:** the prompt's SHA-256 is printed in the report and stored in every recording.
+  - **Held-out set:** 8 scenarios (`eval-ho-*`), written after the prompt was frozen and never used to tune it. They are new mixes:
+    - novelty plus a cost breach;
+    - a segment win plus a failed SRM;
+    - a clean Kill at twice the planned sample;
+    - heavy users under a sequential design (trap);
+    - novelty on a mean metric (trap);
+    - early looks but analysed at the full planned sample (Launch: an over-caution check);
+    - a sequential design winning while still running (Launch);
+    - a running experiment with a failed SRM (Iterate: the deterministic rule must not fire).
+
+    Only the scenario *data* was adjusted so each one produces its intended stats verdict (one heavy-user share was lowered so the top-1% trim covers it). The prompt was not touched.
+  - **Report:**
+    - accuracy for the tuned set (25), the held-out set (8) and all;
+    - error counts by direction: **over-permissive** (the verdict given is more permissive than expected, on the order Launch > Iterate = Keep collecting > Kill), **over-cautious** (less permissive) and **lateral** (Iterate versus Keep collecting);
+    - a confusion matrix per column.
+- **Alternatives considered:** Adding a rule per missed scenario (overfits the eval). Splitting the existing 25 into train and test (they had already shaped the prompt, so none were clean).
+- **Consequences:** Held-out accuracy is the number to watch. Any later prompt change must be followed by new held-out scenarios, or the held-out label no longer means anything.

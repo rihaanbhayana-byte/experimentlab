@@ -12,7 +12,7 @@ import { ErrorBox } from './ErrorBox'
 import { AlertIcon, CheckIcon } from './icons'
 import { useAdminToken } from './Layout'
 
-const PROVIDER: Record<string, string> = { groq: 'Groq', gemini: 'Gemini' }
+const PROVIDER: Record<string, string> = { groq: 'Groq', gemini: 'Gemini', deterministic: 'a deterministic rule (no AI)' }
 
 const VERDICT_TONE: Record<string, string> = {
   Launch: 'v-launch',

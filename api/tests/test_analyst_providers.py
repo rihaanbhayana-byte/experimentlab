@@ -272,13 +272,17 @@ def test_eval_retrying_provider_waits_out_rate_limits() -> None:
         {"provider": "groq", "error": "rate_limited", "status": 429},
         {"provider": "groq", "error": "rate_limited", "status": 429},
         {"provider": "groq", "model": "m", "text": "ok", "tool_calls": []},
-        {"provider": "groq", "error": "server_error", "status": 500},
+        {"provider": "groq", "error": "server_error", "status": 503},
+        {"provider": "groq", "model": "m", "text": "ok2", "tool_calls": []},
+        {"provider": "groq", "error": "auth", "status": 401},
     ])[0]  # fmt: skip
     p = RetryingProvider(inner, retries=2, default_wait=3.0, sleep=waits.append)
     assert p.complete([], []).text == "ok" and waits == [3.0, 3.0]
-    with pytest.raises(ProviderError) as e:  # non-429 errors propagate at once
+    # A transient 5xx is retried too; then it succeeds.
+    assert p.complete([], []).text == "ok2" and waits == [3.0, 3.0, 3.0]
+    with pytest.raises(ProviderError) as e:  # anything else propagates at once
         p.complete([], [])
-    assert e.value.kind == "server_error" and waits == [3.0, 3.0]
+    assert e.value.kind == "auth" and waits == [3.0, 3.0, 3.0]
 
     class _Daily:
         name, model = "groq", "m"
@@ -288,7 +292,7 @@ def test_eval_retrying_provider_waits_out_rate_limits() -> None:
 
     with pytest.raises(ProviderError):  # a daily quota: no waiting, fall back at once
         RetryingProvider(_Daily(), sleep=waits.append).complete([], [])  # type: ignore[arg-type]
-    assert waits == [3.0, 3.0]
+    assert waits == [3.0, 3.0, 3.0]  # no wait added
     exhausted = RetryingProvider(
         replay_providers([{"provider": "groq", "error": "rate_limited", "status": 429}] * 2)[0],
         retries=1, sleep=waits.append,

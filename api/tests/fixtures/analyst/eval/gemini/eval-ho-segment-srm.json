@@ -1,0 +1,81 @@
+{
+ "scenario": "eval-ho-segment-srm",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-27 00:33 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "invalid",
+  "flagged": false,
+  "attempts": 2,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1898,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRP7nmMpq5NWKqdZxAOf/ADSOkfTgzqLLVi/Ab+9yM3Wrd7GFoGRr4jEpBNhx+fYCVa1V+l5A/7T2z+kZm1Y7v0mRnXfo8ueVcSO+dLCwr06wfVHJHkHHSQ4ZJJi23Rjl0zEPLf4Q3M+bR1wfIMrA+fVJUHrPRNR38iL/r4ePw6zSCiYsArx6YTwPuxRFCy8"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"Although the pre-registered primary metric improved and power reached targets, a severe sample ratio mismatch invalidates the assignment or logging mechanism. This technical failure prevents a safe launch until routing and data collection are fixed and re-tested.\",\n  \"claims\": [\n    {\n      \"text\": \"The pre-registered primary metric activated showed a statistically significant increase in the treatment variant.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"metric.significant\"},\n        {\"call_id\": \"c4\", \"path\": \"metric.display.p_value\"},\n        {\"call_id\": \"c4\", \"path\": \"metric.display.diff\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The cost_per_response guardrail increased significantly, though it remained within the pre-registered degradation limit.\",\n      \"evidence\": [\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.p_value\"}\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Exploratory segment analysis indicates the lift is heavily concentrated in the mobile segment.\",\n      \"evidence\": [\n        {\"call_id\": \"c7\", \"path\": \"segments[1].segment\"},\n        {\"call_id\": \"c7\", \"path\": \"segments[1].display.adjusted_p_value\"}\n      ],\n      \"basis\": \"exploratory\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Gaining +2.57 pp in activation comes with an statistically significant increase in cost_per_response of +$0.000109, which passes the pre-registered guardrail limit.\",\n      \"evidence\": [\n        {\"call_id\": \"c4\", \"path\": \"metric.display.diff\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"},\n        {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"A severe sample ratio mismatch indicates assignment or logging is broken, rendering all variant estimates untrustworthy.\",\n      \"evidence\": [\n        {\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.details.p_value\"},\n        {\"call_id\": \"c2\", \"path\": \"headline\"}\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Fixing the assignment or logging issue causing the sample ratio mismatch and running a confirmatory pre-registered experiment.\",\n      \"evidence\": [\n        {\"call_id\": \"c2\", \"path\": \"headline\"},\n        {\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.details.p_value\"}\n      ]\n    }\n  ]\n}",
+   "tokens": 7355,
+   "tool_calls": []
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\"verdict\": \"Iterate\", \"summary\": \"Simulated data shows a positive primary metric lift, but a severe sample ratio mismatch invalidates the assignment mechanism. We must fix the pipeline and re-run before launching.\", \"claims\": [{\"text\": \"The pre-registered primary metric activated showed a statistically significant increase in the treatment variant.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.significant\"}, {\"call_id\": \"c4\", \"path\": \"metric.display.p_value\"}, {\"call_id\": \"c4\", \"path\": \"metric.display.diff\"}], \"basis\": \"pre_registered\"}, {\"text\": \"The cost_per_response guardrail increased significantly, though it remained within the pre-registered degradation limit.\", \"evidence\": [{\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.p_value\"}], \"basis\": \"pre_registered\"}, {\"text\": \"Exploratory segment analysis indicates the lift is heavily concentrated in the mobile segment.\", \"evidence\": [{\"call_id\": \"c7\", \"path\": \"segments[1].segment\"}, {\"call_id\": \"c7\", \"path\": \"segments[1].display.adjusted_p_value\"}], \"basis\": \"exploratory\"}], \"tradeoffs\": [{\"text\": \"Gaining +2.57 pp in activation comes with an statistically significant increase in cost_per_response of +$0.000109, which passes the pre-registered guardrail limit.\", \"evidence\": [{\"call_id\": \"c4\", \"path\": \"metric.display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].display.diff\"}, {\"call_id\": \"c5\", \"path\": \"guardrails[1].guardrail.status\"}]}], \"risks\": [{\"text\": \"A severe sample ratio mismatch indicates assignment or logging is broken, rendering all variant estimates untrustworthy.\", \"evidence\": [{\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.details.p_value\"}, {\"call_id\": \"c2\", \"path\": \"headline\"}]}], \"what_would_change\": [{\"text\": \"Fixing the assignment or logging issue causing the sample ratio mismatch and running a confirmatory pre-registered experiment.\", \"evidence\": [{\"call_id\": \"c2\", \"path\": \"headline\"}, {\"call_id\": \"c6\", \"path\": \"sample_ratio_mismatch.details.p_value\"}]}]}",
+   "tokens": 8024,
+   "tool_calls": []
+  }
+ ]
+}

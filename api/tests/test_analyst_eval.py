@@ -46,9 +46,12 @@ def baseline(fresh: Callable[[], str]) -> Column:
 
 def test_scenario_set_shape() -> None:
     keys = [s.key for s in SCENARIOS]
-    assert len(keys) == len(set(keys)) == 25
+    assert len(keys) == len(set(keys)) == 33
     assert {s.expected for s in SCENARIOS} == {"Launch", "Iterate", "Kill", "Keep collecting"}
-    assert sum(s.trap for s in SCENARIOS) == 5
+    assert sum(s.trap for s in SCENARIOS) == 7
+    held = [s for s in SCENARIOS if s.held_out]
+    assert len(held) == 8 and all(s.key.startswith("eval-ho-") for s in held)
+    assert SCENARIOS[-8:] == held  # appended after the tuned set
 
 
 def test_baseline_is_wrong_exactly_on_the_traps(baseline: Column) -> None:
@@ -57,7 +60,11 @@ def test_baseline_is_wrong_exactly_on_the_traps(baseline: Column) -> None:
     wrong = {k for k, r in by_key.items() if not r.correct}
     assert wrong == {s.key for s in SCENARIOS if s.trap}
     m = baseline.metrics()
-    assert m["verdict_accuracy"] == pytest.approx(20 / 25) and m["trap_accuracy"] == 0.0
+    assert m["verdict_accuracy"] == pytest.approx(26 / 33) and m["trap_accuracy"] == 0.0
+    assert baseline.metrics(held_out=False)["verdict_accuracy"] == pytest.approx(20 / 25)
+    assert baseline.metrics(held_out=True)["verdict_accuracy"] == pytest.approx(6 / 8)
+    # Copying "ship" on a trap is always too permissive.
+    assert (m["over_permissive"], m["over_cautious"], m["lateral"]) == (6, 1, 0)
     assert m["trace_pass_final"] == 1.0 and m["unsupported_claim_rate"] == 0.0
     assert by_key["eval-heavy-peeking"].stats_verdict == "ship"
     assert by_key["eval-novelty-fading"].stats_verdict == "ship"
@@ -76,10 +83,14 @@ def test_columns_see_identical_data(fresh: Callable[[], str], baseline: Column) 
 def test_report_rendering(baseline: Column) -> None:
     md = render_report([baseline], generated="2026-11-26 00:00 UTC", notes=["A note."])
     assert md.startswith("# Analyst evaluation") and "**Simulated data.**" in md
-    assert "| Verdict accuracy | 80% |" in md and "| Accuracy on traps (5) | 0% |" in md
-    assert "| `eval-heavy-peeking` | yes | Iterate | ship | **Launch** |" in md
+    assert "| Verdict accuracy, tuned set (25) | 80% |" in md
+    assert "| Verdict accuracy, held-out set (8) | 75% |" in md
+    assert "| Accuracy on traps (7) | 0% |" in md
+    assert "| `eval-heavy-peeking` | tuned | yes | Iterate | ship | **Launch** |" in md
+    assert "| `eval-ho-novelty-mean` | held out | yes | Iterate | ship | **Launch** |" in md
+    assert "## Confusion matrices" in md and "| Iterate | 6 | **" in md
     assert "> **Note:** A note." in md
-    assert json.loads(json.dumps(baseline.to_dict()))["metrics"]["scenarios_run"] == 25
+    assert json.loads(json.dumps(baseline.to_dict()))["metrics"]["scenarios_run"] == 33
 
 
 def _recorded(provider: str) -> list[Scenario]:
@@ -161,5 +172,27 @@ def test_resumable_live_run_and_report(
 
     md = cli.build_report(fresh, [])
     assert "Copy-the-verdict baseline (`copy-the-verdict`)" in md and "Gemini (`scripted`)" in md
-    assert "Gemini has run 3 of 25 scenarios so far" in md
-    assert "| Scenarios run | 25 of 25 | 3 of 25 |" in md
+    assert "Gemini has run 3 of 33 scenarios so far" in md
+    assert "| Scenarios run | 33 of 33 | 3 of 33 |" in md
+    rec = json.loads(next(tmp_path.glob("gemini/*.json")).read_text())
+    assert rec["prompt_sha256"] == harness.prompt_sha256()
+
+
+def test_error_kinds() -> None:
+    from analyst.eval.harness import error_kind
+
+    assert error_kind("Launch", "Launch") is None
+    assert error_kind("Iterate", "Launch") == "over_permissive"
+    assert error_kind("Kill", "Iterate") == "over_permissive"
+    assert error_kind("Launch", "Iterate") == "over_cautious"
+    assert error_kind("Iterate", "Kill") == "over_cautious"  # a segment-only win killed
+    assert error_kind("Keep collecting", "Iterate") == "lateral"
+    assert error_kind("Launch", None) == "over_cautious"  # no verdict at all
+
+
+def test_confusion_matrix(baseline: Column) -> None:
+    conf = baseline.confusion()
+    assert sum(sum(row.values()) for row in conf.values()) == 33
+    assert conf["Iterate"]["Launch"] == 6  # the "ship" traps
+    assert conf["Iterate"]["Kill"] == 1  # the tuned segment-only win
+    assert conf["Keep collecting"]["Keep collecting"] == 1

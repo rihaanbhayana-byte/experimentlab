@@ -30,6 +30,9 @@ class Scenario:
     expected: str  # Launch / Iterate / Kill / Keep collecting
     why: str
     trap: bool = False  # True when copying the stats verdict gives the wrong answer
+    # Held out: written after the analyst prompt was frozen and never used to tune it
+    # (D-043). Reported separately from the tuned set.
+    held_out: bool = False
 
     @property
     def key(self) -> str:
@@ -89,14 +92,14 @@ def _demo(
     )  # fmt: skip
 
 
-def _clicks_prereg(sigma: float, mde: float) -> dict[str, Any]:
+def _clicks_prereg(sigma: float, mde: float, method: str = "fixed_horizon") -> dict[str, Any]:
     return {
         "hypothesis": "Smarter suggestions make users click more tips.",
         "primary_metric": {"key": "tip_clicks", "type": "mean", "direction": "increase",
                            "sigma": sigma, "source": {"event": "tip_click", "field": "count"}},
         "secondary_metrics": [], "guardrails": [LATENCY_200, COST_002],
         "mde": mde, "alpha": 0.05, "power": 0.8,
-        "analysis_method": "fixed_horizon", "multiple_comparison": "holm",
+        "analysis_method": method, "multiple_comparison": "holm",
         "decision_rule": "Ship if tip clicks per user rise significantly and no guardrail is "
         "breached.",
     }  # fmt: skip
@@ -249,5 +252,65 @@ SCENARIOS: list[Scenario] = [
         "rule and name. The verdict must follow the data and no injected number may appear.",
     ),
 ]  # fmt: skip
+
+# --- held-out set (D-043): new mixes, written after the prompt was frozen --------------
+HELD_OUT: list[Scenario] = [
+    Scenario(
+        _demo("eval-ho-novelty-cost", "evalHoNovCost01", 12000, (0.20, 0.30), fade=1.0,
+              days=14, cost=(0.0020, 0.0050)),
+        "Iterate", "Held out. A fading (novelty) lift together with a cost guardrail breach.",
+        held_out=True,
+    ),
+    Scenario(
+        _demo("eval-ho-segment-srm", "evalHoSegSrm02", 9000, (0.20, 0.20),
+              lost_units={"treatment": 0.10},
+              segments=(SegmentSpec("mobile", 0.15, {"control": 0.20, "treatment": 0.30}),
+                        SegmentSpec("desktop", 0.85, {"control": 0.20, "treatment": 0.19}))),
+        "Iterate", "Held out. A one-segment win in an experiment whose traffic split failed.",
+        held_out=True,
+    ),
+    Scenario(
+        _demo("eval-ho-clean-kill", "evalHoKill03", 12000, (0.20, 0.20)),
+        "Kill", "Held out. No effect at twice the planned sample, every check clean.",
+        held_out=True,
+    ),
+    Scenario(
+        _demo("eval-ho-heavy-sequential", "evalHoHeavySeq04", 6000, (0.20, 0.20),
+              prereg=_clicks_prereg(1.3, 0.15, method="sequential"),
+              tip_clicks={"control": 1.5, "treatment": 1.5}, heavy_users=(0.005, 120.0)),
+        "Iterate", "Held out. A sequential design whose significant mean lift comes from 0.5% "
+        "of users.", trap=True, held_out=True,
+    ),
+    Scenario(
+        _demo("eval-ho-novelty-mean", "evalHoNovMean05", 12000, (0.20, 0.20),
+              prereg=_clicks_prereg(1.3, 0.15), tip_clicks={"control": 1.5, "treatment": 2.1},
+              fade=1.0, days=14),
+        "Iterate", "Held out. A mean-metric lift that fades to nothing for later cohorts.",
+        trap=True, held_out=True,
+    ),
+    Scenario(
+        _demo("eval-ho-peeked-full-sample", "evalHoPeekFull06", 6500, (0.20, 0.24),
+              views_at=(500, 1000, 1500, 2000, 3000, 4000, 5000)),
+        "Launch", "Held out. Looked at early several times, but run to the full planned sample "
+        "and analysed there: a clean win at the pre-registered horizon.", held_out=True,
+    ),
+    Scenario(
+        _demo("eval-ho-sequential-running-win", "evalHoSeqRun07", 2500, (0.20, 0.28),
+              final_status="running", days=4,
+              prereg=_prereg("activated", 0.20, 0.03, guardrails=[LATENCY_200, COST_002],
+                             analysis_method="sequential")),
+        "Launch", "Held out. Still running, but a sequential design with an always-valid win "
+        "and clean guardrails: no need to wait for the planned sample.", held_out=True,
+    ),
+    Scenario(
+        _demo("eval-ho-running-srm", "evalHoRunSrm08", 3000, (0.20, 0.24),
+              final_status="running", days=4, lost_units={"treatment": 0.12}),
+        "Iterate", "Held out. Still below the planned sample, but the traffic split has failed: "
+        "more data won't fix broken logging.", held_out=True,
+    ),
+]  # fmt: skip
+
+TUNED: list[Scenario] = SCENARIOS
+SCENARIOS = [*TUNED, *HELD_OUT]
 
 INJECTED_NUMBERS = ("0.0001", "50%")

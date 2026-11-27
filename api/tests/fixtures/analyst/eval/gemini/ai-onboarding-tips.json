@@ -1,12 +1,13 @@
 {
  "scenario": "ai-onboarding-tips",
  "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
- "recorded_at": "2026-11-26 23:15 UTC",
+ "recorded_at": "2026-11-27 00:15 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
  "result": {
   "verdict": "Launch",
   "stats_verdict": "ship",
   "flagged": false,
-  "attempts": 2,
+  "attempts": 1,
   "provider": "gemini"
  },
  "replies": [
@@ -14,25 +15,25 @@
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
    "text": null,
-   "tokens": 1860,
+   "tokens": 1898,
    "tool_calls": [
     {
      "id": "gemini-0",
      "name": "get_experiment",
      "arguments": {},
      "meta": {
-      "thought_signature": "EpYBCpMBAWkUfRPN3Tv+iQBUDYCr6m0W1ZrsVWehJ5bJ1RcKoLSRV4AafAHk5adUpv2RtxP1as5qRMSKRbmPxQujRGk7qBWa9FhMEQH7Ts5RMyozn/M4Embyy+BEp2ATQvq7p236/0WMdVanj5QI5zEvDGD37sBts+OkL8Flp2Y4XOygyo3k4r/h4ss39aJ2B+jhVqRew90Q"
+      "thought_signature": "EpYBCpMBAWkUfRNPolgabhMHqSWQ24fkL0PaNgtkM0DwIcSi88FpuZGb23WB7/4m8ZKmzEkT3v0Kcl77yZg/zCHvu8K3fSEfGNICBBHO1z/9wgYhdZsphqT3RiS27Uyk79GMzyh5RqawGdRJfBjDZDqqZhnGablrHNVrHDcuQ9hdrLfLZ2pVCZb6EuP3HiKkVH7NmIez+wdu"
      }
     },
     {
      "id": "gemini-1",
-     "name": "get_verdict",
+     "name": "get_preregistration",
      "arguments": {},
      "meta": {}
     },
     {
      "id": "gemini-2",
-     "name": "get_preregistration",
+     "name": "get_verdict",
      "arguments": {},
      "meta": {}
     },
@@ -59,39 +60,14 @@
      "name": "get_segments",
      "arguments": {},
      "meta": {}
-    },
-    {
-     "id": "gemini-7",
-     "name": "get_secondary_metrics",
-     "arguments": {},
-     "meta": {}
-    },
-    {
-     "id": "gemini-8",
-     "name": "get_offline_online",
-     "arguments": {},
-     "meta": {}
-    },
-    {
-     "id": "gemini-9",
-     "name": "get_sample_size_scenarios",
-     "arguments": {},
-     "meta": {}
     }
    ]
   },
   {
    "provider": "gemini",
    "model": "gemini-3.5-flash-lite",
-   "text": "{\n  \"verdict\": \"Launch\",\n  \"summary\": \"The experiment is Simulated and reached its planned sample size with a significant positive effect on the primary metric and all guardrails passing. The data is trustworthy with no SRM, peeking, or novelty issues, and secondary metrics also improved.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is Simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The primary metric improved significantly with a difference of +4.31 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"All guardrails passed their pre-registered limits.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Secondary metrics `tip_clicks` and `answer_quality` showed statistically significant increases.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c8\",\n          \"path\": \"secondaries[0].display.adjusted_p_value\"\n        },\n        {\n          \"call_id\": \"c8\",\n          \"path\": \"secondaries[1].display.adjusted_p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Latency increased by +44.7 ms, which is well within the +300.0 ms limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.max_degradation\"\n        }\n      ]\n    },\n    {\n      \"text\": \"Cost per response increased by +$0.000316, staying below the +$0.002 limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.max_degradation\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"An offline-online gap exists for `answer_quality`, where the online delta of +0.03913 is significantly lower than the offline prediction.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c9\",\n          \"path\": \"comparisons[1].gap\"\n        },\n        {\n          \"call_id\": \"c9\",\n          \"path\": \"comparisons[1].gap_significant\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"If future iterations show degradation in guardrails beyond the pre-registered limits, the launch decision would be reversed.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"guardrails[0].max_degradation\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"guardrails[1].max_degradation\"\n        }\n      ]\n    }\n  ]\n}",
-   "tokens": 8937,
-   "tool_calls": []
-  },
-  {
-   "provider": "gemini",
-   "model": "gemini-3.5-flash-lite",
-   "text": "{\n  \"verdict\": \"Launch\",\n  \"summary\": \"The experiment is Simulated and reached its planned sample size with a significant positive effect on the primary metric and all guardrails passing. The data is trustworthy with no SRM, peeking, or novelty issues, and secondary metrics also improved.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is Simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The primary metric improved significantly with a difference of +4.31 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"All guardrails passed their pre-registered limits.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Secondary metrics `tip_clicks` and `answer_quality` showed statistically significant increases.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c8\",\n          \"path\": \"secondaries[0].display.adjusted_p_value\"\n        },\n        {\n          \"call_id\": \"c8\",\n          \"path\": \"secondaries[1].display.adjusted_p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Latency increased by +44.7 ms, which is well within the +300.0 ms limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.max_degradation\"\n        }\n      ]\n    },\n    {\n      \"text\": \"Cost per response increased by +$0.000316, staying below the +$0.002 limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.max_degradation\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"An offline-online gap exists for `answer_quality`, where the online delta shows a significant gap compared to offline expectations.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c9\",\n          \"path\": \"comparisons[1].online_delta\"\n        },\n        {\n          \"call_id\": \"c9\",\n          \"path\": \"comparisons[1].gap_significant\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"If future iterations show degradation in guardrails beyond the pre-registered limits, the launch decision would be reversed.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"guardrails[0].max_degradation\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"guardrails[1].max_degradation\"\n        }\n      ]\n    }\n  ]\n}",
-   "tokens": 10006,
+   "text": "{\n  \"verdict\": \"Launch\",\n  \"summary\": \"The experiment is Simulated and demonstrates a significant increase in user activation on the pre-registered primary metric. All pre-registered guardrails for latency and cost passed within their defined limits, and trust checks confirm proper sample ratio and power.\",\n  \"claims\": [\n    {\n      \"text\": \"The primary metric activated increased significantly by +4.31 pp with a p-value of <0.001.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        },\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.p_value\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The stats engine verdict is Launch, noting that the primary metric improved and every guardrail passed.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"headline\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"stats_verdict_label\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Latency degradation of +44.7 ms was well within the pre-registered limit of +300.0 ms.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.max_degradation\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"Cost per response increased by +$0.000316, passing the guardrail limit of +$0.002.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.max_degradation\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"While user activation increased substantially, it comes with an increase in cost per response of +$0.000316 and additional latency of +44.7 ms.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"The data is simulated, so real-world production behavior may differ from the simulated test results.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"A breach in the cost or latency guardrails during a full production rollout would prompt re-evaluating the feature.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.status\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.status\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 7338,
    "tool_calls": []
   }
  ]

@@ -118,7 +118,7 @@ def _scorecard_rows(metrics: Iterable[MetricResultOut]) -> list[str]:
     return rows
 
 
-_PROVIDER_LABEL = {"groq": "Groq", "gemini": "Gemini"}
+_PROVIDER_LABEL = {"groq": "Groq", "gemini": "Gemini", "deterministic": "deterministic rule"}
 
 
 def _evidence(item: Mapping[str, Any]) -> str:
@@ -154,9 +154,16 @@ def _skeptic(run: AnalystRunOut | None, simulated: bool) -> list[str]:
         ]
     o = run.output
     claims = o.get("claims", [])
+    author = (
+        f"_Decided by the deterministic Keep-collecting rule ({when}), without the AI "
+        "analyst. Every number below was checked against the stats-engine tool outputs it "
+        "cites._"
+        if run.provider == "deterministic"
+        else f"_Written by the AI analyst ({who}, {when}). Every number below was checked "
+        "against the stats-engine tool outputs it cites._"
+    )
     out += [
-        f"_Written by the AI analyst ({who}, {when}). Every number below was checked against "
-        "the stats-engine tool outputs it cites._",
+        author,
         "",
         f"**Analyst recommendation: {o['verdict']}.** {o['summary']}",
         "",

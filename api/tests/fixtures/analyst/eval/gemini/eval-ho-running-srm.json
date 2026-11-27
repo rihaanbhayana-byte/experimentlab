@@ -1,0 +1,92 @@
+{
+ "scenario": "eval-ho-running-srm",
+ "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
+ "recorded_at": "2026-11-27 00:36 UTC",
+ "prompt_sha256": "c98857748a0c6b0fa770ac2678e5e19271ba0f44697607ecda913436adeac7c7",
+ "result": {
+  "verdict": "Iterate",
+  "stats_verdict": "invalid",
+  "flagged": false,
+  "attempts": 1,
+  "provider": "gemini"
+ },
+ "replies": [
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": null,
+   "tokens": 1937,
+   "tool_calls": [
+    {
+     "id": "gemini-0",
+     "name": "get_experiment",
+     "arguments": {},
+     "meta": {
+      "thought_signature": "EpYBCpMBAWkUfRNMgN2axUo+JgQfm4zrSAnca+cgA/cxa3lEq6tNwhj9k949qeqV5R2w0uyPU+tJsVvwwAExVSg6KlMyyqyzMXiuQUQ98DaDyPjI7rQGEfd2fawA5TcDvf2dWyPgFWAsHo9+NaAoaX1hammtRzl0nOvDRFyeJJDz02jC2SZDEfKA6gae44TF4eoROmh9jJ6O"
+     }
+    },
+    {
+     "id": "gemini-1",
+     "name": "get_verdict",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-2",
+     "name": "get_preregistration",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-3",
+     "name": "get_primary_metric",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-4",
+     "name": "get_guardrails",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-5",
+     "name": "get_trust_checks",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-6",
+     "name": "get_secondary_metrics",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-7",
+     "name": "get_offline_online",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-8",
+     "name": "get_sample_size_scenarios",
+     "arguments": {},
+     "meta": {}
+    },
+    {
+     "id": "gemini-9",
+     "name": "get_segments",
+     "arguments": {},
+     "meta": {}
+    }
+   ]
+  },
+  {
+   "provider": "gemini",
+   "model": "gemini-3.5-flash-lite",
+   "text": "{\n  \"verdict\": \"Iterate\",\n  \"summary\": \"The experiment is Simulated and currently running below its planned sample size, exhibiting a severe sample ratio mismatch and peeking warnings. Although the pre-registered primary metric shows a positive lift, the broken traffic split and under-powered state mean the results cannot be trusted for a launch decision.\",\n  \"claims\": [\n    {\n      \"text\": \"The data is Simulated.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c1\",\n          \"path\": \"is_simulated\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    },\n    {\n      \"text\": \"The pre-registered primary metric activated increased by +3.25 pp.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c4\",\n          \"path\": \"metric.display.diff\"\n        }\n      ],\n      \"basis\": \"pre_registered\"\n    }\n  ],\n  \"tradeoffs\": [\n    {\n      \"text\": \"Cost per response increased by +$0.000133 while remaining within the pre-registered degradation limit of +$0.002.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[1].guardrail.max_degradation\"\n        }\n      ]\n    },\n    {\n      \"text\": \"Latency p95 increased by +32.0 ms while staying below the +200.0 ms degradation limit.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].display.diff\"\n        },\n        {\n          \"call_id\": \"c5\",\n          \"path\": \"guardrails[0].guardrail.max_degradation\"\n        }\n      ]\n    }\n  ],\n  \"risks\": [\n    {\n      \"text\": \"A severe sample ratio mismatch indicates that assignment or logging is broken.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.message\"\n        }\n      ]\n    },\n    {\n      \"text\": \"The experiment has reached only 48% of its planned sample size and is under-powered.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"power.message\"\n        },\n        {\n          \"call_id\": \"c2\",\n          \"path\": \"progress_display\"\n        }\n      ]\n    },\n    {\n      \"text\": \"Peeking warning: results were viewed before the planned sample size under a fixed-horizon design.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"peeking.message\"\n        }\n      ]\n    }\n  ],\n  \"what_would_change\": [\n    {\n      \"text\": \"Fix the assignment or logging issue causing the sample ratio mismatch and rerun the test to the planned sample size.\",\n      \"evidence\": [\n        {\n          \"call_id\": \"c6\",\n          \"path\": \"sample_ratio_mismatch.message\"\n        },\n        {\n          \"call_id\": \"c3\",\n          \"path\": \"planned_sample_size.total_units\"\n        }\n      ]\n    }\n  ]\n}",
+   "tokens": 6934,
+   "tool_calls": []
+  }
+ ]
+}

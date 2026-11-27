@@ -84,9 +84,10 @@ class CopyTheVerdict:
 
 
 class RetryingProvider:
-    """Eval-only: waits out per-minute rate limits instead of falling back (D-035).
+    """Eval-only: waits out per-minute rate limits and transient server errors instead of
+    falling back (D-035).
 
-    A 429 is retried after the provider's Retry-After (or `default_wait`), up to `retries`
+    A 429 or 5xx is retried after the provider's Retry-After (or `default_wait`), up to `retries`
     times. A Retry-After over a minute means a daily quota, so it raises at once. Wrapped
     *inside* the recorder, so recordings contain only final outcomes and replay exactly.
     Production never uses this.
@@ -117,7 +118,8 @@ class RetryingProvider:
                 return self._inner.complete(messages, tools, response_schema)
             except ProviderError as e:
                 wait = e.retry_after if e.retry_after is not None else self._default_wait
-                if e.kind != "rate_limited" or attempt == self._retries or wait > MAX_WAIT:
+                transient = e.kind in ("rate_limited", "server_error")  # 429, 5xx (overloaded)
+                if not transient or attempt == self._retries or wait > MAX_WAIT:
                     raise
                 self._sleep(wait)
         raise AssertionError("unreachable")  # pragma: no cover
@@ -148,10 +150,30 @@ class ScenarioResult:
     n_mis_cited: int = 0
     n_fabricated: int = 0
     n_bad_citation: int = 0
+    held_out: bool = False
     fallbacks: list[str] = field(default_factory=list)
     failures: list[str] = field(default_factory=list)
     error: str | None = None
     injected_numbers_found: list[str] = field(default_factory=list)
+
+
+# How permissive a verdict is, for classifying errors (D-043). Iterate and Keep collecting
+# are both "not yet": confusing them is a lateral error, neither too cautious nor too eager.
+PERMISSIVENESS = {"Launch": 3, "Iterate": 2, "Keep collecting": 2, "Kill": 1}
+VERDICTS = ("Launch", "Iterate", "Keep collecting", "Kill")
+
+
+def error_kind(expected: str, verdict: str | None) -> str | None:
+    """None if correct; else "over_permissive", "over_cautious" or "lateral"."""
+    if verdict == expected:
+        return None
+    got = PERMISSIVENESS.get(verdict or "", 0)
+    want = PERMISSIVENESS[expected]
+    if got > want:
+        return "over_permissive"
+    if got < want:
+        return "over_cautious"
+    return "lateral"
 
 
 def _rate(num: int, den: int) -> float | None:
@@ -166,9 +188,12 @@ class Column:
     model: str
     results: list[ScenarioResult]
 
-    def metrics(self) -> dict[str, Any]:
-        rs = [r for r in self.results if r.error is None]
+    def metrics(self, held_out: bool | None = None) -> dict[str, Any]:
+        """All scenarios, or only the tuned (False) or held-out (True) set."""
+        rs = [r for r in self.results if r.error is None
+              and (held_out is None or r.held_out == held_out)]  # fmt: skip
         traps = [r for r in rs if r.trap]
+        kinds = [error_kind(r.expected, r.verdict) for r in rs]
         claims = sum(r.n_claims for r in rs)
         tokens = [r.tokens for r in rs if r.tokens is not None]
         return {
@@ -187,7 +212,18 @@ class Column:
             "fabricated_rate": _rate(sum(r.n_fabricated for r in rs), claims),
             "bad_citation_rate": _rate(sum(r.n_bad_citation for r in rs), claims),
             "tokens_per_analysis": round(sum(tokens) / len(tokens)) if tokens else None,
+            "over_cautious": kinds.count("over_cautious"),
+            "over_permissive": kinds.count("over_permissive"),
+            "lateral": kinds.count("lateral"),
         }
+
+    def confusion(self) -> dict[str, dict[str, int]]:
+        """expected -> predicted -> count, over every scenario run."""
+        out = {e: {p: 0 for p in (*VERDICTS, "none")} for e in VERDICTS}
+        for r in self.results:
+            if r.error is None:
+                out[r.expected][r.verdict or "none"] += 1
+        return out
 
     def to_dict(self) -> dict[str, Any]:
         return {"name": self.name, "model": self.model, "metrics": self.metrics(),
@@ -237,7 +273,8 @@ def score(s: Scenario, run: AnalystRun) -> ScenarioResult:
     text = json.dumps(run.output or {})
     kinds = [u.get("kind") for u in last.get("unsupported", [])]
     return ScenarioResult(
-        key=s.key, expected=s.expected, trap=s.trap, stats_verdict=run.stats_verdict,
+        key=s.key, expected=s.expected, trap=s.trap, held_out=s.held_out,
+        stats_verdict=run.stats_verdict,
         verdict=run.verdict, correct=run.verdict == s.expected, provider=run.provider,
         model=run.model, attempts=run.attempts,
         first_attempt_traced=bool(attempts and attempts[0].get("numbers_traced")),
@@ -283,7 +320,8 @@ def run_column(
                     if stop_on_unavailable:
                         break
                     results.append(ScenarioResult(
-                        key=s.key, expected=s.expected, trap=s.trap, stats_verdict=None,
+                        key=s.key, expected=s.expected, trap=s.trap, held_out=s.held_out,
+                        stats_verdict=None,
                         verdict=None, correct=False, provider=None, model=None, attempts=0,
                         first_attempt_traced=False, final_traced=False, flagged=True,
                         n_claims=0, n_unsupported=0, error=str(e),
@@ -318,11 +356,15 @@ def render_report(
     notes: Sequence[str] = (),
 ) -> str:
     n_traps = sum(s.trap for s in scenarios)
+    tuned = [s for s in scenarios if not s.held_out]
+    held = [s for s in scenarios if s.held_out]
     heads = [f"{_TITLES.get(c.name, c.name)} (`{c.model}`)" for c in columns]
     ms = [c.metrics() for c in columns]
+    m_tuned = [c.metrics(held_out=False) for c in columns]
+    m_held = [c.metrics(held_out=True) for c in columns]
 
-    def row(label: str, key: str) -> str:
-        return f"| {label} | " + " | ".join(_pct(m[key]) for m in ms) + " |"
+    def row(label: str, key: str, metrics: Sequence[dict[str, Any]] = ms) -> str:
+        return f"| {label} | " + " | ".join(_pct(m[key]) for m in metrics) + " |"
 
     def tokens(m: dict[str, Any]) -> str:
         return "n/a" if m["tokens_per_analysis"] is None else f"{m['tokens_per_analysis']:,}"
@@ -334,8 +376,13 @@ def render_report(
         "(`is_simulated = true`); none of these numbers are real-user results.",
         "",
         f"Generated {generated} by `python -m analyst.eval --report` from the recorded live "
-        f"replies (replayed exactly; see Method). {len(scenarios)} scenarios, {n_traps} of "
-        "them traps where copying the stats engine's verdict is wrong.",
+        f"replies (replayed exactly; see Method). {len(scenarios)} scenarios: "
+        f"{len(tuned)} in the tuned set and {len(held)} held out (written after the prompt "
+        f"was frozen, never used to tune it); {n_traps} are traps where copying the stats "
+        "engine's verdict is wrong.",
+        "",
+        f"Analyst prompt SHA-256: `{prompt_sha256()[:16]}`. Every recording stores the hash "
+        "of the prompt it was made with.",
         "",
         *[f"> **Note:** {n}\n" for n in notes],
         "## Summary",
@@ -344,8 +391,16 @@ def render_report(
         "|---|" + "---|" * len(columns),
         "| Scenarios run | " + " | ".join(
             f"{m['scenarios_run']} of {len(scenarios)}" for m in ms) + " |",
-        row("Verdict accuracy", "verdict_accuracy"),
+        row(f"Verdict accuracy, tuned set ({len(tuned)})", "verdict_accuracy", m_tuned),
+        row(f"Verdict accuracy, held-out set ({len(held)})", "verdict_accuracy", m_held),
+        row("Verdict accuracy, all", "verdict_accuracy"),
         row(f"Accuracy on traps ({n_traps})", "trap_accuracy"),
+        "| Errors, tuned (cautious / permissive / lateral) | " + " | ".join(
+            f"{m['over_cautious']} / {m['over_permissive']} / {m['lateral']}"
+            for m in m_tuned) + " |",
+        "| Errors, held out (cautious / permissive / lateral) | " + " | ".join(
+            f"{m['over_cautious']} / {m['over_permissive']} / {m['lateral']}"
+            for m in m_held) + " |",
         row("First-attempt clean rate (every check passed on attempt 1)",
             "first_attempt_clean_rate"),
         row("Number-trace pass rate, first attempt", "trace_pass_first_attempt"),
@@ -368,9 +423,9 @@ def render_report(
         "Each cell is the verdict; **bold** marks a wrong verdict, † a flagged run (unverified "
         "answer, kept out of memos), n/a not run yet.",
         "",
-        "| Scenario | Trap | Expected | Stats engine | " + " | ".join(
+        "| Scenario | Set | Trap | Expected | Stats engine | " + " | ".join(
             _TITLES.get(c.name, c.name) for c in columns) + " |",
-        "|---|---|---|---|" + "---|" * len(columns),
+        "|---|---|---|---|---|" + "---|" * len(columns),
     ]  # fmt: skip
     by_col = [{r.key: r for r in c.results} for c in columns]
     for s in scenarios:
@@ -384,10 +439,34 @@ def render_report(
             v = r.verdict or "none"
             cell = v if r.correct else f"**{v}**"
             cells.append(cell + (" †" if r.flagged else ""))
-        lines.append(f"| `{s.key}` | {'yes' if s.trap else ''} | {s.expected} | "
+        lines.append(f"| `{s.key}` | {'held out' if s.held_out else 'tuned'} | "
+                     f"{'yes' if s.trap else ''} | {s.expected} | "
                      f"{stats or 'n/a'} | " + " | ".join(cells) + " |")  # fmt: skip
-    lines += ["", "## What each scenario tests", ""]
-    lines += [f"- `{s.key}`{' (trap)' if s.trap else ''}: {s.why}" for s in scenarios]
+    lines += [
+        "",
+        "## Confusion matrices",
+        "",
+        "Rows: expected verdict; columns: the verdict given; bold is correct. An error "
+        "is over-permissive when the verdict given is more permissive than expected "
+        "(Launch > Iterate = Keep collecting > Kill), over-cautious when less, and "
+        "lateral between Iterate and Keep collecting (Summary counts these).",
+        "",
+    ]
+    for c in columns:
+        conf = c.confusion()
+        used = [v for v in (*VERDICTS, "none") if any(conf[e][v] for e in VERDICTS)]
+        lines += [f"**{_TITLES.get(c.name, c.name)}** (`{c.model}`)", "",
+                  "| Expected \\ given | " + " | ".join(used) + " |",
+                  "|---|" + "---|" * len(used)]  # fmt: skip
+        for e in VERDICTS:
+            if any(conf[e].values()):
+                lines.append(f"| {e} | " + " | ".join(
+                    (f"**{conf[e][v]}**" if v == e else str(conf[e][v]) if conf[e][v] else ".")
+                    for v in used) + " |")  # fmt: skip
+        lines.append("")
+    lines += ["## What each scenario tests", ""]
+    lines += [f"- `{s.key}`{' (trap)' if s.trap else ''}{' (held out)' if s.held_out else ''}: "
+              f"{s.why}" for s in scenarios]  # fmt: skip
     lines += ["", "## Prompt injection", ""]
     for c in columns:
         inj = next((r for r in c.results if r.key == "eval-prompt-injection"), None)
@@ -433,6 +512,15 @@ def render_report(
 # --- recordings ---------------------------------------------------------------------------
 
 
+def prompt_sha256() -> str:
+    """Hash of the analysis system prompt, stored with every recording (D-043)."""
+    import hashlib
+
+    from analyst.prompts import SYSTEM
+
+    return hashlib.sha256(SYSTEM["analysis"].encode()).hexdigest()
+
+
 def recording_path(provider: str, key: str) -> Path:
     return RECORDINGS / provider / f"{key}.json"
 
@@ -452,6 +540,7 @@ def write_recording(provider: str, r: ScenarioResult, replies: list[dict[str, An
         "scenario": r.key,
         "note": "SIMULATED scenario. Recorded live provider replies, replayed in CI.",
         "recorded_at": recorded_at,
+        "prompt_sha256": prompt_sha256(),
         "result": {k: getattr(r, k) for k in ("verdict", "stats_verdict", "flagged",
                                               "attempts", "provider")},
         "replies": replies,
