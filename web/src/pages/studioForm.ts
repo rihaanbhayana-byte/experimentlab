@@ -36,6 +36,16 @@ export interface StudioForm {
   multipleComparison: 'holm' | 'benjamini_hochberg'
   decisionRule: string
   plannedTotalUnits: string
+  // UI-only state for the guided Studio (never sent to the API).
+  /** The hypothesis as three prompts, joined into `hypothesis` (docs/design.md §5.2). */
+  hypChange: string
+  hypWhom: string
+  hypWhy: string
+  /** An existing hypothesis that doesn't split into the three prompts: edit it as one text. */
+  hypFree: boolean
+  /** Once the user edits the key or the decision rule, it stops following the form. */
+  keyEdited: boolean
+  ruleEdited: boolean
 }
 
 export const emptyMetric = (over: Partial<FormMetric> = {}): FormMetric => ({
@@ -83,7 +93,60 @@ export function newForm(): StudioForm {
     multipleComparison: 'holm',
     decisionRule: '',
     plannedTotalUnits: '',
+    hypChange: '',
+    hypWhom: '',
+    hypWhy: '',
+    hypFree: false,
+    keyEdited: false,
+    ruleEdited: false,
   }
+}
+
+const trimEnd = (s: string) => s.trim().replace(/[.\s]+$/, '')
+
+/** "{change} for {whom}, because {why}." Empty parts are left out. */
+export function composeHypothesis(change: string, whom: string, why: string): string {
+  const c = trimEnd(change)
+  const w = trimEnd(whom)
+  const y = trimEnd(why)
+  if (!c && !w && !y) return ''
+  let out = c || 'The change'
+  if (w) out += ` for ${w}`
+  if (y) out += `, because ${y}`
+  return `${out}.`
+}
+
+/** The inverse of composeHypothesis, or null when the text doesn't have that shape. */
+export function splitHypothesis(text: string): { change: string; whom: string; why: string } | null {
+  if (!text.trim()) return { change: '', whom: '', why: '' }
+  const m = /^(.+?) for (.+?), because (.+)\.$/s.exec(text.trim())
+  return m ? { change: m[1]!, whom: m[2]!, why: m[3]! } : null
+}
+
+/** "AI onboarding tips" → "ai-onboarding-tips" (the API's key pattern). */
+export function slugify(name: string): string {
+  return name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60)
+}
+
+/** The default decision rule, written from the form. */
+export function generateRule(f: StudioForm): string {
+  const metric = f.primary.key.trim() || 'the primary metric'
+  const moves = f.primary.direction === 'increase' ? 'rises' : 'falls'
+  const guard = f.guardrails.length > 0 ? ' and every guardrail stays within its limit' : ''
+  return `Launch if ${metric} ${moves} significantly at the planned sample size${guard}. Otherwise iterate or kill.`
+}
+
+/** Apply a patch, keeping derived fields (hypothesis, key, decision rule) in step. */
+export function updateForm(f: StudioForm, patch: Partial<StudioForm>): StudioForm {
+  const next = { ...f, ...patch }
+  if (!next.hypFree && ('hypChange' in patch || 'hypWhom' in patch || 'hypWhy' in patch)) {
+    next.hypothesis = composeHypothesis(next.hypChange, next.hypWhom, next.hypWhy)
+  }
+  if ('key' in patch) next.keyEdited = true
+  else if (!next.keyEdited && 'name' in patch) next.key = slugify(next.name)
+  if ('decisionRule' in patch) next.ruleEdited = true
+  else if (!next.ruleEdited) next.decisionRule = generateRule(next)
+  return next
 }
 
 const num = (s: string): number | null => (s.trim() === '' ? null : Number(s))
@@ -200,5 +263,13 @@ export function formFrom(
     multipleComparison: doc.multiple_comparison,
     decisionRule: doc.decision_rule,
     plannedTotalUnits: str(doc.planned_total_units),
+    ...(() => {
+      const parts = splitHypothesis(doc.hypothesis)
+      return parts
+        ? { hypChange: parts.change, hypWhom: parts.whom, hypWhy: parts.why, hypFree: false }
+        : { hypChange: '', hypWhom: '', hypWhy: '', hypFree: true }
+    })(),
+    keyEdited: true,
+    ruleEdited: doc.decision_rule.trim() !== '',
   }
 }

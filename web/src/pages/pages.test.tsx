@@ -10,7 +10,7 @@ import list from '../test/fixtures/list.json'
 import memo from '../test/fixtures/memo.json'
 import resultsShip from '../test/fixtures/results-ship.json'
 import resultsUnder from '../test/fixtures/results-underpowered.json'
-import { mockApi, renderAt } from '../test/render'
+import { mockApi, pagePrimaryButtons, renderAt } from '../test/render'
 
 // Fixtures are real API responses for the seeded SIMULATED experiments.
 const ship = resultsShip as unknown as ResultsT
@@ -46,7 +46,7 @@ describe('Experiments list', () => {
     expect(screen.getByText('Each verdict follows the rules you set before the test started.')).toBeInTheDocument()
     expect(document.querySelector('[data-summary]')?.textContent).toBe('3 ready to decide')
     // One primary action on the page.
-    expect(document.querySelectorAll('.btn.primary:not(dialog .btn)')).toHaveLength(1)
+    expect(pagePrimaryButtons()).toHaveLength(1)
   })
 
   it('teaches on the empty state and opens the four-step guide', async () => {
@@ -69,7 +69,7 @@ describe('Experiments list', () => {
 })
 
 describe('Results', () => {
-  it('leads with the verdict and trust status, and shows API numbers as-is', async () => {
+  it('answers first, with trust chips, then the primary metric and guardrails; stats behind details', async () => {
     mockApi({
       'GET /experiments/ai-onboarding-tips/results': ship,
       'GET /experiments/ai-onboarding-tips': experimentShip,
@@ -77,25 +77,44 @@ describe('Results', () => {
     renderAt('/experiments/ai-onboarding-tips/results')
     const verdict = await screen.findByRole('region', { name: 'Verdict' })
     expect(within(verdict).getByText('Launch')).toBeInTheDocument()
+    expect(within(verdict).getByTestId('answer')).toHaveTextContent('Launch it.')
     expect(within(verdict).getByRole('heading', { name: /^Launch treatment/ })).toBeInTheDocument()
     expect(within(verdict).getByText(/13,600 of 13,020 planned users/)).toBeInTheDocument()
     const srm = verdict.querySelector('[data-trust="sample_ratio_mismatch"]') as HTMLElement
     expect(srm).toHaveAttribute('data-status', 'pass')
-    expect(within(srm).getByText('Traffic split as planned')).toBeInTheDocument()
-    // Verdict and trust come before the primary metric and guardrails.
-    const order = ['Verdict', 'Primary metric', 'Guardrails', 'Scorecard'].map((name) => screen.getByRole('region', { name }))
+    expect(within(srm).getByText('Traffic split')).toBeInTheDocument()
+    expect(within(srm).getByText('As planned')).toBeInTheDocument()
+    for (const name of ['peeking', 'novelty_effect', 'power']) {
+      expect(verdict.querySelector(`[data-trust="${name}"]`)).toHaveAttribute('data-status', 'pass')
+    }
+    // Every trust chip explains its term.
+    expect(verdict.querySelectorAll('.trust-chip [data-term]')).toHaveLength(4)
+    // Answer, then primary metric, guardrails, second opinion.
+    const order = ['Verdict', 'Primary metric', 'Guardrails', 'Skeptic analyst'].map((name) => screen.getByRole('region', { name }))
     for (let i = 1; i < order.length; i++) {
       expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
     expect(screen.getByText(/This experiment uses simulated users/)).toBeInTheDocument()
 
     const c = ship.comparisons[0]!
-    // diff 0.04307... is displayed in percentage points, no recomputation.
-    expect(screen.getByTestId('primary-diff')).toHaveTextContent(`+${(c.primary.diff! * 100).toFixed(2)} pp`)
+    // Human formats of API numbers: points with one decimal, relative lift, a range in words.
+    expect(screen.getByTestId('primary-diff')).toHaveTextContent(`+${(c.primary.diff! * 100).toFixed(1)} pts`)
+    expect(screen.getByText(`likely between +${(c.primary.ci![0]! * 100).toFixed(1)} and +${(c.primary.ci![1]! * 100).toFixed(1)} pts`)).toBeInTheDocument()
+    // p-values and Bayesian probability wait behind "Show details".
+    expect(screen.queryByTestId('prob-improvement')).toBeNull()
+    const user = userEvent.setup()
+    const primary = screen.getByRole('region', { name: 'Primary metric' })
+    await user.click(within(primary).getByRole('button', { name: 'Show details' }))
     expect(screen.getByTestId('prob-improvement')).toHaveTextContent('>99.9%')
+    expect(within(primary).getByText(/p < 0.001/)).toBeInTheDocument()
 
     const guard = screen.getByRole('region', { name: 'Guardrails' })
-    expect(within(guard).getAllByText('Pass')).toHaveLength(2)
+    expect(guard.querySelectorAll('li[data-status="pass"]')).toHaveLength(2)
+    expect(within(guard).getAllByText(/still within the limit/)).toHaveLength(2)
+
+    // Everything else is one disclosure away.
+    expect(screen.queryByRole('region', { name: 'Scorecard' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Show all details' }))
     const scorecard = screen.getByRole('region', { name: 'Scorecard' })
     for (const dim of ['Behavior', 'Quality', 'Latency', 'Cost']) {
       expect(within(scorecard).getByText(dim)).toBeInTheDocument()
@@ -108,7 +127,7 @@ describe('Results', () => {
     expect(within(trust).getByRole('img', { name: /Effect by day of first exposure/ })).toBeInTheDocument()
   })
 
-  it('explains an under-powered result and the peeking warning', async () => {
+  it('explains an under-powered result and the peeking warning with nudges', async () => {
     mockApi({
       'GET /experiments/support-model-upgrade/results': under,
       'GET /experiments/support-model-upgrade': experimentUnder,
@@ -116,9 +135,16 @@ describe('Results', () => {
     renderAt('/experiments/support-model-upgrade/results')
     const verdict = await screen.findByRole('region', { name: 'Verdict' })
     expect(within(verdict).getByText('Iterate')).toBeInTheDocument()
+    expect(within(verdict).getByTestId('answer')).toHaveTextContent('No clear winner. Rework and retest.')
     expect(within(verdict).getByText(/^Under-powered: this can't/)).toBeInTheDocument()
     expect(within(verdict).getByText('Looked early 2×')).toBeInTheDocument()
-    expect(within(verdict).getByText('Under-powered (35%)')).toBeInTheDocument()
+    expect(within(verdict).getByText('Not enough (35% power)')).toBeInTheDocument()
+    // At most two nudges, the most important first; the peeking count comes from the API.
+    const nudges = document.querySelectorAll('[data-nudge]')
+    expect(nudges.length).toBeLessThanOrEqual(2)
+    expect(nudges[0]).toHaveTextContent('Results were checked 2 times before the planned sample.')
+    expect(screen.getByText(/'No difference' here means 'not enough data'/)).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show all details' }))
     const trust = screen.getByRole('complementary', { name: 'Can I trust this?' })
     expect(within(trust).getByText(/With low power/)).toBeInTheDocument()
     expect(within(trust).getByText('35%')).toBeInTheDocument()
@@ -128,30 +154,38 @@ describe('Results', () => {
     mockApi({ 'GET /experiments/x/results': [409, { detail: 'experiment has not started yet (status: locked)' }], 'GET /experiments/x': experimentShip })
     renderAt('/experiments/x/results')
     expect(await screen.findByText(/has not started yet/)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
   })
 })
 
 describe('Memo', () => {
-  it('renders the Markdown memo with the Simulated label and offers download', async () => {
+  it('renders the Markdown memo as a document with the Simulated label and offers download', async () => {
     mockApi({ 'GET /experiments/ai-product-recs/memo': memo })
     renderAt('/experiments/ai-product-recs/memo')
     const article = await screen.findByRole('article', { name: 'Decision memo' })
     expect(within(article).getByRole('heading', { level: 1 })).toHaveTextContent('Decision memo: LLM product recommendations')
     expect(within(article).getByText(/Every number in this memo comes from simulated users/)).toBeInTheDocument()
+    expect(within(article).getByText('Simulated')).toBeInTheDocument()
     expect(screen.getByText(/This memo uses simulated users/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Download .md/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Download .md/ })).toHaveClass('primary')
+    expect(screen.getByRole('button', { name: /Print/ })).not.toHaveClass('primary')
+    expect(pagePrimaryButtons()).toHaveLength(1)
   })
 })
 
 describe('Offline vs online', () => {
-  it('shows calibration from the API and labels simulated data', async () => {
+  it('answers in one sentence from the API, with calibration behind details', async () => {
     mockApi({ 'GET /offline-online': calibration })
     renderAt('/offline-online')
-    const cal = await screen.findByRole('complementary', { name: 'Calibration' })
-    expect(within(cal).getByText('100%')).toBeInTheDocument()
-    expect(within(cal).getByText(/With only 3 experiments/)).toBeInTheDocument()
+    expect(await screen.findByTestId('offline-answer')).toHaveTextContent('Across 3 comparisons, offline evals called the direction right 100% of the time.')
     expect(screen.getByRole('img', { name: /3 experiments/ })).toBeInTheDocument()
     expect(screen.getByText(/At least one experiment in this comparison uses simulated users/)).toBeInTheDocument()
+    expect(screen.getByText(/Only 3 comparisons so far/)).toBeInTheDocument()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Show details' }))
+    const cal = screen.getByRole('complementary', { name: 'Calibration' })
+    expect(within(cal).getByText('100%')).toBeInTheDocument()
+    expect(within(cal).getByText(/With only 3 experiments/)).toBeInTheDocument()
+    expect(pagePrimaryButtons()).toHaveLength(0)
   })
 })
 
@@ -169,40 +203,45 @@ describe('Studio', () => {
   }
   const plan = { method: 'computed', total_units: 12950, per_variant: { control: 6475, treatment: 6475 }, control_variant: 'control', daily_units: 1000, estimated_days: 13 }
 
-  it('shows the Designer from the stats engine and locks through a confirm step', async () => {
+  it('reviews the plan in plain English and locks through a confirm step', async () => {
     setAdminToken('t'.repeat(40))
     const locked: Experiment = { ...(experimentShip as unknown as Experiment), status: 'locked' }
     const calls = mockApi({
       'GET /experiments/draft-exp': draft,
       'POST /plan': plan,
       'GET /experiments/draft-exp/offline-evals': [],
+      'GET /experiments/draft-exp/analyst/latest': null,
       'PUT /experiments/draft-exp/preregistration': draft,
       'POST /experiments/draft-exp/preregistration/lock': locked,
     })
-    renderAt('/experiments/draft-exp')
+    renderAt('/experiments/draft-exp?step=4')
     await waitFor(() => expect(screen.getByTestId('designer-total')).toHaveTextContent('12,950'))
     expect(screen.getByTestId('designer-days')).toHaveTextContent('13 days')
+    expect(screen.getByTestId('plan-summary')).toHaveTextContent(
+      "We'll show 50% of users the treatment and measure % activated. We need ~12,950 users, about 13 days at 1,000 a day.")
     const planCall = calls.find((c) => c.path === '/plan')!
     expect(planCall.body).toMatchObject({ mde: 0.02, daily_units: 1000 })
+    // One primary button on the review step.
+    expect(pagePrimaryButtons()).toHaveLength(1)
 
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /Lock pre-registration/ }))
-    const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(/can't be unlocked/)).toBeInTheDocument()
-    // After locking, the page reloads the experiment: serve the locked version.
+    await user.click(screen.getByRole('button', { name: /Lock plan/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Lock this plan?' })
+    expect(within(dialog).getByText(/Once locked, this plan can't be edited, only amended. That keeps results honest./)).toBeInTheDocument()
     mockApi({
       'GET /experiments/draft-exp': locked,
       'PUT /experiments/draft-exp/preregistration': draft,
       'POST /experiments/draft-exp/preregistration/lock': locked,
       'GET /experiments/draft-exp/offline-evals': [],
+      'GET /experiments/draft-exp/analyst/latest': null,
       'POST /plan': plan,
     })
-    await user.click(within(dialog).getByRole('button', { name: 'Lock pre-registration' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Lock plan' }))
     expect(await screen.findByTestId('prereg-hash')).toHaveTextContent(locked.preregistration.sha256!)
     expect(screen.getByTestId('integrity')).toHaveTextContent('hash chain verified')
   })
 
-  it('sends writes with the admin token and surfaces validation errors', async () => {
+  it('walks the steps, sends writes with the admin token and returns to the step with the error', async () => {
     setAdminToken('secret-token-'.padEnd(40, 'x'))
     const calls = mockApi({
       'POST /plan': plan,
@@ -211,24 +250,33 @@ describe('Studio', () => {
     renderAt('/new')
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('Name'), 'Hero copy')
-    await user.click(screen.getByRole('button', { name: 'Create draft' }))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('region', { name: 'Variants & metric' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('region', { name: 'Guardrails' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Save and review' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('key: String should match pattern')
+    // Back on step 1, flagged in the stepper.
+    expect(screen.getByRole('region', { name: 'Hypothesis' })).toBeInTheDocument()
+    expect(screen.getByText('(needs attention)')).toBeInTheDocument()
     const create = calls.find((c) => c.method === 'POST' && c.path === '/experiments')!
     expect(create.auth).toBe(`Bearer ${'secret-token-'.padEnd(40, 'x')}`)
-    expect(create.body).toMatchObject({ name: 'Hero copy', is_simulated: false })
+    expect(create.body).toMatchObject({ key: 'hero-copy', name: 'Hero copy', is_simulated: false })
     // Reads never send the token.
     await waitFor(() => expect(calls.some((c) => c.path === '/plan')).toBe(true))
     expect(calls.find((c) => c.path === '/plan')!.auth).toBeNull()
   })
 
   it('shows the lock record and append-only history for a locked experiment', async () => {
-    mockApi({ 'GET /experiments/ai-onboarding-tips': experimentShip, 'GET /experiments/ai-onboarding-tips/offline-evals': [] })
+    mockApi({ 'GET /experiments/ai-onboarding-tips': experimentShip, 'GET /experiments/ai-onboarding-tips/offline-evals': [], 'GET /experiments/ai-onboarding-tips/analyst/latest': null })
     renderAt('/experiments/ai-onboarding-tips')
     expect(await screen.findByTestId('prereg-hash')).toHaveTextContent((experimentShip as unknown as Experiment).preregistration.sha256!)
     expect(screen.getByRole('region', { name: 'Amendment history' })).toHaveTextContent('No amendments.')
     expect(screen.getByText(/Read-only: set the admin token/)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Lock pre-registration/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Lock plan/ })).toBeNull()
     expect(screen.getAllByText('Simulated').length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: 'View results' })).toHaveClass('primary')
+    expect(pagePrimaryButtons()).toHaveLength(1)
   })
 })
 

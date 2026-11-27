@@ -31,15 +31,18 @@ describe('Analyst panel on Results', () => {
     mockApi({ ...RESULTS, 'GET /experiments/ai-onboarding-tips/analyst/latest': goodRun })
     renderAt('/experiments/ai-onboarding-tips/results')
     const panel = await screen.findByRole('region', { name: 'Skeptic analyst' })
-    expect(await within(panel).findByText(/Answered by Groq/)).toBeInTheDocument()
+    expect(await within(panel).findByText(/Reviewed by Groq/)).toBeInTheDocument()
     expect(within(panel).getByText('groq-test')).toBeInTheDocument()
-    expect(panel.querySelector('[data-trace="passed"]')).toHaveTextContent('Every number traced')
+    // The count comes from the API's trace of the accepted attempt.
+    expect(panel.querySelector('[data-trace="passed"]')).toHaveTextContent('All 5 numbers verified')
+    expect(within(panel).getByRole('heading', { name: 'Second opinion' })).toBeInTheDocument()
+    expect(panel.querySelector('[data-disagree]')).toBeNull() // math and reviewer agree
     expect(panel.querySelector('[data-analyst-verdict]')).toHaveAttribute('data-analyst-verdict', 'Launch')
     expect(within(panel).getByText('Simulated')).toBeInTheDocument()
     expect(within(panel).getByText(/^Simulated data: activation rose/)).toBeInTheDocument()
     // Pre-registered and exploratory claims are separate.
-    const pre = within(panel).getByRole('heading', { name: 'Pre-registered conclusions' }).parentElement as HTMLElement
-    const exp = within(panel).getByRole('heading', { name: 'Exploratory observations' }).parentElement as HTMLElement
+    const pre = within(panel).getByRole('heading', { name: 'From the plan' }).parentElement as HTMLElement
+    const exp = within(panel).getByRole('heading', { name: /^Exploratory/ }).parentElement as HTMLElement
     expect(within(pre).getByText(/Activation rose by \+4\.31 pp/)).toBeInTheDocument()
     expect(within(exp).getByText(/exposure-day cohorts/)).toBeInTheDocument()
     // Evidence chips show the values the API resolved, as-is.
@@ -47,6 +50,8 @@ describe('Analyst panel on Results', () => {
     expect(within(chips).getAllByText('get_primary_metric')[0]).toBeInTheDocument()
     expect(within(chips).getByText('+4.31 pp')).toBeInTheDocument()
     expect(within(chips).getByText('metric.display.ci')).toBeInTheDocument()
+    // Claims are numbered across both groups.
+    expect(exp.querySelector('ol')).toHaveAttribute('start', String(pre.querySelectorAll('li').length + 1))
     expect(within(panel).getByRole('heading', { name: 'What would change the decision' })).toBeInTheDocument()
   })
 
@@ -58,7 +63,7 @@ describe('Analyst panel on Results', () => {
     })
     renderAt('/experiments/support-model-upgrade/results')
     const panel = await screen.findByRole('region', { name: 'Skeptic analyst' })
-    expect(await within(panel).findByText(/Flagged: failed checks twice/)).toBeInTheDocument()
+    expect(await within(panel).findByText(/Failed number checks/)).toBeInTheDocument()
     const alert = within(panel).getByRole('alert')
     expect(alert).toHaveTextContent('Unverified')
     expect(alert).toHaveTextContent("The number '+4.80 pp' does not appear in any tool output.")
@@ -72,14 +77,14 @@ describe('Analyst panel on Results', () => {
     })
     renderAt('/experiments/ai-onboarding-tips/results')
     const panel = await screen.findByRole('region', { name: 'Skeptic analyst' })
-    expect(await within(panel).findByText('No analysis has been run yet.')).toBeInTheDocument()
-    expect(within(panel).getByRole('button', { name: 'Run analysis' })).toBeDisabled()
+    expect(await within(panel).findByText(/No second opinion yet/)).toBeInTheDocument()
+    expect(within(panel).getByRole('button', { name: 'Get second opinion' })).toBeDisabled()
     expect(screen.queryByRole('button', { name: 'Conclude' })).not.toBeInTheDocument()
 
     setAdminToken('t'.repeat(40))
     const user = userEvent.setup()
-    await user.click(await within(panel).findByRole('button', { name: 'Run analysis' }))
-    expect(await within(panel).findByText(/Answered by Groq/)).toBeInTheDocument()
+    await user.click(await within(panel).findByRole('button', { name: 'Get second opinion' }))
+    expect(await within(panel).findByText(/Reviewed by Groq/)).toBeInTheDocument()
     const post = calls.find((c) => c.method === 'POST')!
     expect(post.path).toBe('/experiments/ai-onboarding-tips/analyst/analysis')
     expect(post.auth).toBe(`Bearer ${'t'.repeat(40)}`)
@@ -94,9 +99,9 @@ describe('Analyst panel on Results', () => {
     })
     renderAt('/experiments/ai-onboarding-tips/results')
     const panel = await screen.findByRole('region', { name: 'Skeptic analyst' })
-    await userEvent.setup().click(await within(panel).findByRole('button', { name: 'Run analysis' }))
+    await userEvent.setup().click(await within(panel).findByRole('button', { name: 'Get second opinion' }))
     expect(await within(panel).findByText(/groq: rate_limited/)).toBeInTheDocument()
-    expect(within(panel).getByText('No analysis has been run yet.')).toBeInTheDocument()
+    expect(within(panel).getByText(/No second opinion yet/)).toBeInTheDocument()
   })
 })
 
@@ -114,24 +119,26 @@ describe('Conclude', () => {
     })
     renderAt('/experiments/ai-onboarding-tips/results')
     const user = userEvent.setup()
-    await screen.findByText(/Answered by Groq/)
-    await user.click(screen.getByRole('button', { name: 'Conclude' }))
+    await screen.findByText(/Reviewed by Groq/)
+    const conclude = screen.getByRole('button', { name: 'Conclude' })
+    expect(conclude).toHaveClass('primary') // stopped: ready to decide
+    await user.click(conclude)
     const dialog = await screen.findByRole('dialog', { name: 'Conclude the experiment' })
     expect(within(dialog).getByRole('radio', { name: /Launch/ })).toBeChecked()
     expect(within(dialog).getByText(/simulated/)).toBeInTheDocument()
     const submit = within(dialog).getByRole('button', { name: 'Conclude: Launch' })
     expect(submit).toBeDisabled() // rationale and name are required
     await user.click(within(dialog).getByRole('radio', { name: /Iterate/ }))
-    expect(within(dialog).getByText(/overriding the analyst \(Launch\)/)).toBeInTheDocument()
-    await user.type(within(dialog).getByLabelText('Rationale'), 'Cost per response is close to its limit.')
-    await user.type(within(dialog).getByLabelText('Decided by'), 'PM')
+    expect(within(dialog).getByText(/choosing differently from the reviewer \(Launch\)/)).toBeInTheDocument()
+    await user.type(within(dialog).getByLabelText('Why? (required)'), 'Cost per response is close to its limit.')
+    await user.type(within(dialog).getByLabelText('Decided by (required)'), 'PM')
     await user.click(within(dialog).getByRole('button', { name: 'Conclude: Iterate' }))
     await waitFor(() => expect(calls.some((c) => c.path.endsWith('/conclude'))).toBe(true))
     expect(calls.find((c) => c.path.endsWith('/conclude'))!.body).toEqual({
       decision: 'Iterate', rationale: 'Cost per response is close to its limit.', decided_by: 'PM', analysis_run_id: 41,
     })
     // Lands on the frozen memo.
-    expect(await screen.findByText(/Frozen at conclusion/)).toBeInTheDocument()
+    expect(await screen.findByText(/Frozen on/)).toBeInTheDocument()
     expect(document.querySelector('[data-memo="frozen"]')).toHaveTextContent('decision Iterate by PM')
   })
 
@@ -147,7 +154,8 @@ describe('Conclude', () => {
     expect(screen.getByText('Concluded', { selector: '[data-experiment-status]' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Conclude' })).not.toBeInTheDocument()
     const panel = screen.getByRole('region', { name: 'Skeptic analyst' })
-    expect(within(panel).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /Run again|Get second opinion/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /View memo/ })).toHaveClass('primary')
   })
 })
 
@@ -167,9 +175,9 @@ describe('Design critique on the Studio', () => {
       'GET /experiments/dr/analyst/latest': null,
       'POST /experiments/dr/analyst/critique': critiqueDraft,
     })
-    renderAt('/experiments/dr')
+    renderAt('/experiments/dr?step=4')
     const panel = await screen.findByRole('region', { name: 'Design critique' })
-    await userEvent.setup().click(await within(panel).findByRole('button', { name: 'Critique design' }))
+    await userEvent.setup().click(await within(panel).findByRole('button', { name: 'Get second opinion' }))
     expect(await within(panel).findByText('No guardrail covers quality.')).toBeInTheDocument()
     expect(calls.find((c) => c.path.endsWith('/critique'))!.body).toEqual({ daily_units: 1000 })
     const findings = panel.querySelectorAll('[data-severity]')
@@ -188,7 +196,7 @@ describe('Design critique on the Studio', () => {
     renderAt('/experiments/ai-onboarding-tips')
     const panel = await screen.findByRole('region', { name: 'Design critique' })
     expect(await within(panel).findByText('No guardrail covers quality.')).toBeInTheDocument()
-    expect(within(panel).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(panel).queryByRole('button', { name: /Run again|Get second opinion/ })).not.toBeInTheDocument()
   })
 })
 
@@ -199,7 +207,35 @@ describe('Deterministic Keep collecting', () => {
     mockApi({ ...RESULTS, 'GET /experiments/ai-onboarding-tips/analyst/latest': rule })
     renderAt('/experiments/ai-onboarding-tips/results')
     const panel = await screen.findByRole('region', { name: 'Skeptic analyst' })
-    expect(await within(panel).findByText(/Answered by a deterministic rule \(no AI\)/)).toBeInTheDocument()
+    expect(await within(panel).findByText(/Decided by a rule \(no AI\)/)).toBeInTheDocument()
     expect(panel.querySelector('[data-analyst-verdict]')).toHaveAttribute('data-analyst-verdict', 'Keep collecting')
+  })
+})
+
+describe('Disagreement between the math and the reviewer', () => {
+  it("highlights it, quoting the reviewer's own verified first sentence", async () => {
+    const disagree: AnalystRun = {
+      ...goodRun, verdict: 'Iterate',
+      output: { ...goodRun.output!, verdict: 'Iterate', summary: 'Results were checked 8 times early. Wait for the planned sample.' },
+    }
+    mockApi({ ...RESULTS, 'GET /experiments/ai-onboarding-tips/analyst/latest': disagree })
+    renderAt('/experiments/ai-onboarding-tips/results')
+    const panel = await screen.findByRole('region', { name: 'Skeptic analyst' })
+    await waitFor(() => expect(panel.querySelector('[data-disagree]')).not.toBeNull())
+    const note = panel.querySelector('[data-disagree]') as HTMLElement
+    expect(note).toHaveTextContent('The math says Launch, but the reviewer says Iterate: Results were checked 8 times early.')
+    expect(note).not.toHaveTextContent('Wait for the planned sample')
+  })
+
+  it('is not shown for a flagged review', async () => {
+    mockApi({
+      'GET /experiments/support-model-upgrade/results': resultsUnder,
+      'GET /experiments/support-model-upgrade': experimentUnder,
+      'GET /experiments/support-model-upgrade/analyst/latest': { ...flaggedRun, stats_verdict: 'ship' },
+    })
+    renderAt('/experiments/support-model-upgrade/results')
+    const panel = await screen.findByRole('region', { name: 'Skeptic analyst' })
+    await within(panel).findByText(/Failed number checks/)
+    expect(panel.querySelector('[data-disagree]')).toBeNull()
   })
 })

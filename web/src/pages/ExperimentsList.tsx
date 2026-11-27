@@ -2,11 +2,13 @@ import type { ReactElement } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
 import type { ExperimentSummary } from '../api/types'
-import { SimulatedBadge, VerdictBadge } from '../components/Badges'
+import { SimulatedBadge, StatusIcon, VerdictBadge } from '../components/Badges'
 import { ErrorBox } from '../components/ErrorBox'
 import { FlagIcon, PlusIcon } from '../components/icons'
-import { HowItWorksButton } from '../components/Layout'
+import { GuideCard, HowItWorksButton } from '../components/Layout'
+import { Loading } from '../components/Loading'
 import { HOME } from '../copy/home'
+import { TRUST_LIGHT } from '../copy/verdicts'
 import { directionHint, fmtElapsed, fmtInt, fmtProgress, metricName } from '../format'
 import { useAsync } from '../useAsync'
 import { groupExperiments, progressState, reachedPlan } from './listGroups'
@@ -37,6 +39,16 @@ function Progress({ s }: { s: ExperimentSummary }): ReactElement {
   )
 }
 
+/** The trust light: icon and word, never color alone. */
+function TrustLight({ s }: { s: ExperimentSummary }): ReactElement {
+  if (!s.trust) return <span className="faint small">–</span>
+  return (
+    <span className={`trust-light s-${s.trust}`} data-trust-light={s.trust}>
+      <StatusIcon status={s.trust} />{TRUST_LIGHT[s.trust]}
+    </span>
+  )
+}
+
 function Row({ s, onOpen }: { s: ExperimentSummary; onOpen: () => void }): ReactElement {
   const reached = reachedPlan(s)
   const dir = directionHint(s.primary_metric.direction)
@@ -45,6 +57,7 @@ function Row({ s, onOpen }: { s: ExperimentSummary; onOpen: () => void }): React
     <tr className={`clickable${reached ? ' attn' : ''}`} data-key={s.key} onClick={onOpen}>
       <td>
         <Link to={target(s)} onClick={(e) => e.stopPropagation()} className="row-title">{s.name}</Link>
+        {s.hypothesis && <div className="row-hypothesis" title={s.hypothesis}>{s.hypothesis}</div>}
         {reached && (
           <div className="attn-label" data-reached-plan><FlagIcon width={13} />{HOME.reached}</div>
         )}
@@ -55,21 +68,25 @@ function Row({ s, onOpen }: { s: ExperimentSummary; onOpen: () => void }): React
           {s.amended && <span className="badge outline" title="The plan was changed after locking">Amended</span>}
         </div>
       </td>
-      <td title={s.primary_metric.key}>
+      <td title={s.primary_metric.key} className="nowrap">
         {metricName(s.primary_metric)}{' '}
         <span className="faint" title={dir.text}>{dir.arrow}<span className="sr-only"> ({dir.text})</span></span>
       </td>
-      <td className="small" data-experiment-status={s.status}>{fmtElapsed(s.status, s.days_running)}</td>
-      <td style={{ minWidth: 170 }}><Progress s={s} /></td>
+      <td style={{ minWidth: 170 }}>
+        <Progress s={s} />
+        <div className="small muted" data-experiment-status={s.status}>{fmtElapsed(s.status, s.days_running)}</div>
+      </td>
+      <td><TrustLight s={s} /></td>
       <td>{s.status === 'draft' || s.status === 'locked' ? <span className="faint small">–</span> : <VerdictBadge verdict={s.verdict} />}</td>
     </tr>
   )
 }
 
 export function ExperimentsList(): ReactElement {
-  const { data, error, loading } = useAsync(() => api.listExperiments(), [])
+  const { data, error, loading, slow, reload } = useAsync(() => api.listExperiments(), [])
   const navigate = useNavigate()
   const groups = data ? groupExperiments(data) : []
+  const example = data?.find((s) => s.is_simulated && s.status !== 'draft' && s.status !== 'locked')
 
   return (
     <>
@@ -87,12 +104,14 @@ export function ExperimentsList(): ReactElement {
         </div>
         <Link to="/new" className="btn primary"><PlusIcon width={15} />New experiment</Link>
       </div>
+      {data && <GuideCard example={example ? { to: target(example), name: example.name } : null} />}
       <div className="card">
-        {loading && <div className="loading">Loading experiments…</div>}
-        {error && <div className="card-body" style={{ paddingTop: 16 }}><ErrorBox error={error} /></div>}
+        {loading && <Loading label="Loading experiments…" slow={slow} lines={3} />}
+        {error && <div className="card-body" style={{ paddingTop: 16 }}><ErrorBox error={error} onRetry={reload} /></div>}
         {data && data.length === 0 && (
           <div className="empty stack" style={{ gap: 10, justifyItems: 'center' }}>
             <p>{HOME.empty}</p>
+            <p><Link to="/new" className="btn">Create your first experiment</Link></p>
             <p className="faint small">{HOME.emptySeed}</p>
             <HowItWorksButton asLink />
           </div>
@@ -102,10 +121,10 @@ export function ExperimentsList(): ReactElement {
             <table aria-label="Experiments" className="exp-table">
               <thead>
                 <tr>
-                  <th style={{ minWidth: 320 }}>Experiment</th>
+                  <th style={{ minWidth: 260 }}>Experiment</th>
                   <th>Primary metric</th>
-                  <th>Time</th>
                   <th>Progress to plan</th>
+                  <th>Trust</th>
                   <th>Verdict</th>
                 </tr>
               </thead>

@@ -206,4 +206,9 @@ The API must allow the dashboard origin (`EXPERIMENTLAB_DASHBOARD_ORIGIN`, defau
 - **Keep collecting** (D-042) is decided by `stats.decision.keep_collecting` before any model call. The skeptic prompt uses general principles (D-043). The eval has a **held-out set** (`eval-ho-*`) that must never be used to tune the prompt: after any prompt change, add new held-out scenarios.
 - **Analyst checks** (D-041): `get_preregistration` makes plan thresholds citable; unsupported claims are classified mis-cited vs fabricated; retries get exact fixes; Gemini uses native JSON-schema output (Groq can't with tools).
 
+**Dashboard redesign (D-044, D-045; spec `docs/design.md`).**
+- **For PMs:** answer first, one primary button per screen, a 4-step Studio, and the analyst shown as a "Second opinion". `GET /experiments` adds `trust` and `hypothesis`.
+- **Copy:** all glossary copy lives in `web/src/copy/glossary.ts`; use `<Term id>` for any technical term. Nudges live in `copy/nudges.ts`.
+- **Colors:** colors only in `web/src/styles/tokens.css` (AA-checked by `contrast.test.ts`).
+
 **Never hand-edit `testdata/event_vectors.json`**; change and run the script.

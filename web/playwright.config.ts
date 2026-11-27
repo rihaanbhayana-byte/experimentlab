@@ -24,7 +24,7 @@ export default defineConfig({
     { name: 'e2e', testMatch: /flows\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } },
     // Needs a freshly seeded stack of its own, so it only runs via `npm run screenshots`.
     ...(process.env.SCREENSHOTS === '1'
-      ? [{ name: 'screenshots', testMatch: /screenshots\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }]
+      ? [{ name: 'screenshots', testMatch: /screenshots\.spec\.ts/, use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 860 } } }]
       : []),
   ],
 })

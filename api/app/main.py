@@ -171,6 +171,8 @@ def _summary(exp: ExperimentOut, r: results.ResultsOut | None) -> ExperimentSumm
         verdict=r.verdict if r else "not_started",
         verdict_variant=r.verdict_variant if r else None,
         headline=r.headline if r else status_headline.get(exp.status, "Not started"),
+        hypothesis=exp.preregistration.document.hypothesis,
+        trust=results.trust_rollup(r) if r else None,
     )  # fmt: skip
 
 

@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 from app import store
 from app.main import create_app
+from app.results import worst_status
 from app.schemas import ExperimentCreate, MetricSource, PreRegistration
 from app.settings import Settings
 from assignment import Variant, assign
@@ -65,6 +66,24 @@ def test_list_shows_seeded_verdicts(client: TestClient, seeded: list[str]) -> No
         assert s["days_running"] > 4
     assert rows["ai-product-recs"]["status"] == "running"
     assert rows["ai-onboarding-tips"]["status"] == "stopped"
+    # D-045: hypothesis and a trust roll-up for the dashboard list.
+    for key in SEEDED:
+        assert rows[key]["hypothesis"]
+        assert rows[key]["trust"] in ("pass", "warn", "fail", "insufficient_data")
+    assert rows["ai-onboarding-tips"]["trust"] == "pass"
+    r = _results(client, "support-model-upgrade")
+    assert rows["support-model-upgrade"]["trust"] == worst_status(
+        [r["srm"]["status"], r["peeking"]["status"]]
+        + [c[k]["status"] for c in r["comparisons"] for k in ("power", "novelty") if c[k]]
+    )
+
+
+def test_worst_status_ranks_fail_warn_insufficient_pass() -> None:
+    assert worst_status([]) is None
+    assert worst_status(["pass", "pass"]) == "pass"
+    assert worst_status(["pass", "insufficient_data"]) == "insufficient_data"
+    assert worst_status(["insufficient_data", "warn", "pass"]) == "warn"
+    assert worst_status(["warn", "fail", "pass"]) == "fail"
 
 
 def test_clear_win(client: TestClient, seeded: list[str]) -> None:
@@ -181,6 +200,7 @@ def test_results_need_a_started_experiment(client: TestClient, conn: Conn) -> No
     assert r.status_code == 409 and "not started" in r.json()["detail"]
     summary = next(s for s in client.get("/experiments").json() if s["key"] == key)
     assert summary["verdict"] == "not_started" and summary["headline"].startswith("Locked")
+    assert summary["trust"] is None and summary["hypothesis"]
     assert client.get("/experiments/nope-nope/results").status_code == 404
 
 

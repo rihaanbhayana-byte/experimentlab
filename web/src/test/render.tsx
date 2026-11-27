@@ -38,3 +38,8 @@ export function renderAt(path: string) {
     </MemoryRouter>,
   )
 }
+
+/** Primary (filled accent) buttons on the page itself, not inside dialogs: the design allows one. */
+export function pagePrimaryButtons(): Element[] {
+  return [...document.querySelectorAll('.btn.primary')].filter((b) => !b.closest('dialog'))
+}

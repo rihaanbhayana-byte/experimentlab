@@ -116,6 +116,10 @@ export interface ExperimentSummary {
   verdict: Verdict
   verdict_variant: string | null
   headline: string
+  /** The plan's hypothesis (D-045). */
+  hypothesis?: string
+  /** Worst trust-check status for started experiments, else null (D-045). */
+  trust?: CheckStatus | null
 }
 
 export interface PlanOut extends PlannedSampleSize {

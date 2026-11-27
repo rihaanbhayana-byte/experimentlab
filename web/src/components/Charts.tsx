@@ -143,11 +143,11 @@ export function IntervalPlot({
         ))}
         <line className="axis" x1={m.l} x2={W - m.r} y1={H - m.b} y2={H - m.b} />
         <line className="zero" x1={x(0)} x2={x(0)} y1={m.t - 4} y2={H - m.b} />
-        <text x={x(0) + 4} y={m.t + 2} style={{ fill: 'var(--ink-3)' }}>no effect</text>
+        <text x={x(0) + 4} y={m.t + 2} style={{ fill: 'var(--ink-3)' }}>no change</text>
         {mde != null && (
           <g>
             <line className="ref" x1={x(mde)} x2={x(mde)} y1={m.t - 4} y2={H - m.b} />
-            <text x={x(mde) + 4} y={m.t + 2} style={{ fill: 'var(--ink-3)' }}>MDE</text>
+            <text x={x(mde) + 4} y={m.t + 2} style={{ fill: 'var(--ink-3)' }}>target</text>
           </g>
         )}
         <line className="ci" x1={x(ci[0])} x2={x(ci[1])} y1={yMain} y2={yMain} />
@@ -250,6 +250,8 @@ export interface ScatterPoint {
   label: string
   x: number
   y: number
+  /** Did offline and online agree on direction? Drawn as ● (agree) or ✕ (disagree), not color alone. */
+  agrees?: boolean | null
 }
 
 export function ScatterPlot({
@@ -288,7 +290,7 @@ export function ScatterPlot({
           <g key={p.id}>
             <circle
               className="hit" cx={x(p.x)} cy={y(p.y)} r={14} tabIndex={0}
-              aria-label={`${p.label}: offline ${format(p.x)}, online ${format(p.y)}`}
+              aria-label={`${p.label}: offline ${format(p.x)}, online ${format(p.y)}${p.agrees == null ? '' : p.agrees ? ', direction agrees' : ', direction disagrees'}`}
               onPointerMove={(e) => {
                 const box = (e.currentTarget.ownerSVGElement as SVGSVGElement).getBoundingClientRect()
                 tip.show({
@@ -300,7 +302,11 @@ export function ScatterPlot({
               onPointerLeave={tip.hide}
               onBlur={tip.hide}
             />
-            <circle className="pt" cx={x(p.x)} cy={y(p.y)} r={5} />
+            {p.agrees === false ? (
+              <path className="pt-x" d={`M${x(p.x) - 5} ${y(p.y) - 5}l10 10M${x(p.x) + 5} ${y(p.y) - 5}l-10 10`} />
+            ) : (
+              <circle className="pt" cx={x(p.x)} cy={y(p.y)} r={5} />
+            )}
             {/* Labels flip to the left of points in the right third so they stay inside the plot. */}
             <text x={x(p.x) > W * 0.66 ? x(p.x) - 9 : x(p.x) + 9} y={y(p.y) - 7}
               textAnchor={x(p.x) > W * 0.66 ? 'end' : 'start'} style={{ fill: 'var(--ink)' }}>{p.label}</text>

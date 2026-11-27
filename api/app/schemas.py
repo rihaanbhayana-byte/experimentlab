@@ -345,6 +345,9 @@ class ExperimentSummary(BaseModel):
     verdict: str
     verdict_variant: str | None
     headline: str
+    hypothesis: str = ""
+    # Worst trust-check status for started experiments, else None (D-045).
+    trust: Literal["pass", "warn", "fail", "insufficient_data"] | None = None
 
 
 class ConfigOut(BaseModel):

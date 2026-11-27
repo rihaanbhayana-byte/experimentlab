@@ -1,53 +1,77 @@
-import { useRef, useState, type ReactElement } from 'react'
+// Results (docs/design.md §5.3): answer first, then the primary metric, guardrails, the
+// second opinion and the decision; every other number sits behind "Show all details".
+// All numbers come from the API; this page only formats them (CLAUDE.md rule 1).
+import { useRef, useState, type ReactElement, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { AnalystRun, Check, Comparison, Experiment, HumanDecision, MetricResult, Results as ResultsT } from '../api/types'
 import { AnalystPanel } from '../components/AnalystPanel'
-import { useAdminToken } from '../components/Layout'
 import { CheckBadge, SimulatedBadge, SimulatedBanner, StatusIcon, StatusPill, VERDICT_TONE, VerdictIcon } from '../components/Badges'
-import { ErrorBox } from '../components/ErrorBox'
 import { CIMini, IntervalPlot, TrendChart } from '../components/Charts'
-import { FileIcon } from '../components/icons'
+import { ErrorBox } from '../components/ErrorBox'
+import { ExperimentTabs } from '../components/ExperimentTabs'
+import { Details, Nudge, Term, type NudgeTone } from '../components/Help'
+import { FileIcon, RepeatIcon, RocketIcon, XIcon } from '../components/icons'
+import { useAdminToken } from '../components/Layout'
+import { Loading } from '../components/Loading'
+import { NUDGE } from '../copy/nudges'
+import { ANSWER, TRUST_CHIP } from '../copy/verdicts'
+import type { TermId } from '../copy/glossary'
 import {
   CHECK_TITLE,
   DIMENSION_LABEL,
+  fmtAmount,
   fmtDays,
   fmtDiff,
+  fmtDiffShort,
   fmtInt,
   fmtInterval,
   fmtP,
   fmtPct,
-  pEq,
   fmtProb,
   fmtProgress,
-  fmtRelative,
+  fmtRangeWords,
+  fmtRelativeShort,
+  fmtShares,
   fmtSigned,
   fmtTick,
   fmtValue,
+  fmtValueShort,
   metricLabel,
+  metricName,
+  metricUnit,
+  pEq,
   shortHash,
   VERDICT_LABEL,
 } from '../format'
 import { useAsync } from '../useAsync'
 
-// Plain-language explanations of what each trust check guards against. Static copy: the
-// numbers shown next to it come from the API.
+// --- trust ------------------------------------------------------------------------------
+
+// What each check guards against, for the full trust panel. Numbers beside it come from the API.
 const WHY: Record<string, string> = {
   sample_ratio_mismatch:
     'Checks that traffic was split the way it was planned. A mismatch almost always means a bug in assignment or logging, and it can bias every other number.',
   peeking:
-    'Fixed-horizon p-values are only valid at the planned sample size. Every look at results before then is logged; repeated early looks inflate false positives.',
+    'A standard (fixed-horizon) test is only valid at the planned sample size. Every look at results before then is logged; repeated early looks make false wins more likely.',
   novelty_effect:
-    'Compares the effect for users first exposed on each day. An effect that shrinks for later cohorts can be newness wearing off, so the long-run effect may be smaller.',
+    'Compares the effect for users first exposed on each day. An effect that shrinks for later groups can be newness wearing off, so the long-run effect may be smaller.',
   power:
-    "The chance this experiment could detect the pre-registered effect at its current size. With low power, \"no significant effect\" doesn't mean \"no effect\".",
+    "The chance this experiment could detect the target lift at its current size. With low power, \"no significant effect\" doesn't mean \"no effect\".",
   concentration:
-    'Repeats the comparison without each arm\'s top 1% of users. If the lift disappears, the average is being carried by a few heavy users, not the typical one.',
+    "Repeats the comparison without each group's top 1% of users. If the lift disappears, a few heavy users carry the average, not the typical one.",
+}
+
+const CHECK_TERM: Record<string, TermId> = {
+  sample_ratio_mismatch: 'srm', peeking: 'peeking', novelty_effect: 'novelty', power: 'power', concentration: 'heavy_users',
+}
+
+function num(d: Record<string, unknown>, k: string): number | null {
+  return typeof d[k] === 'number' ? (d[k] as number) : null
 }
 
 function detailRows(check: Check, r: ResultsT): [string, string][] {
   const d = check.details as Record<string, unknown>
-  const num = (k: string) => (typeof d[k] === 'number' ? (d[k] as number) : null)
   switch (check.name) {
     case 'sample_ratio_mismatch': {
       const observed = (d.observed as number[] | undefined) ?? []
@@ -58,44 +82,44 @@ function detailRows(check: Check, r: ResultsT): [string, string][] {
           a.variant,
           `${fmtInt(observed[i])} (${fmtPct(share[i])} vs ${fmtPct(planned[i])} planned)`,
         ]),
-        ['p-value', fmtP(num('p_value'))],
+        ['p-value', fmtP(num(d, 'p_value'))],
         ['Fails below', String(d.threshold ?? '–')],
       ]
     }
     case 'peeking':
       return [
         ['Design', String(d.design ?? '').replace('_', '-')],
-        ['Looks before planned n', fmtInt(num('n_interim_looks'))],
-        ['All logged looks', fmtInt(num('n_looks'))],
-        ['Earliest look', d.earliest_look_fraction == null ? '–' : `${fmtProgress(num('earliest_look_fraction'))} of plan`],
+        ['Looks before planned users', fmtInt(num(d, 'n_interim_looks'))],
+        ['All logged looks', fmtInt(num(d, 'n_looks'))],
+        ['Earliest look', d.earliest_look_fraction == null ? '–' : `${fmtProgress(num(d, 'earliest_look_fraction'))} of plan`],
       ]
     case 'novelty_effect':
       return d.trend === undefined
-        ? [['Cohorts', fmtInt(num('n_days'))]]
+        ? [['Days compared', fmtInt(num(d, 'n_days'))]]
         : [
-            ['Cohorts', fmtInt(num('n_days'))],
-            ['Trend per day', fmtSigned(num('slope'))],
-            ['Trend p-value', fmtP(num('p_value'))],
+            ['Days compared', fmtInt(num(d, 'n_days'))],
+            ['Trend per day', fmtSigned(num(d, 'slope'))],
+            ['Trend p-value', fmtP(num(d, 'p_value'))],
             ['Pattern', String(d.trend)],
           ]
     case 'power':
       return d.achieved_power === undefined
         ? []
         : [
-            ['Achieved power', fmtPct(num('achieved_power'), 0)],
-            ['Target', fmtPct(num('target_power'), 0)],
-            ['Pre-registered MDE', fmtSigned(num('mde'))],
-            ['Detectable now', fmtSigned(num('mde_at_current_n'))],
-            ['Progress', `${fmtProgress(num('progress'))} of planned n`],
+            ['Achieved power', fmtPct(num(d, 'achieved_power'), 0)],
+            ['Target', fmtPct(num(d, 'target_power'), 0)],
+            ['Target lift (MDE)', fmtSigned(num(d, 'mde'))],
+            ['Detectable now', fmtSigned(num(d, 'mde_at_current_n'))],
+            ['Progress', `${fmtProgress(num(d, 'progress'))} of planned users`],
           ]
     case 'concentration':
       return d.p_value_trimmed === undefined
         ? []
         : [
-            ['Difference, all users', `${fmtSigned(num('diff_all'))} (${pEq(num('p_value_all'))})`],
-            ['Without top 1%', `${fmtSigned(num('diff_trimmed'))} (${pEq(num('p_value_trimmed'))})`],
-            ['Top 1% share, treatment', fmtPct(num('top_share_treatment'), 0)],
-            ['Top 1% share, control', fmtPct(num('top_share_control'), 0)],
+            ['Difference, all users', `${fmtSigned(num(d, 'diff_all'))} (${pEq(num(d, 'p_value_all'))})`],
+            ['Without top 1%', `${fmtSigned(num(d, 'diff_trimmed'))} (${pEq(num(d, 'p_value_trimmed'))})`],
+            ['Top 1% share, treatment', fmtPct(num(d, 'top_share_treatment'), 0)],
+            ['Top 1% share, control', fmtPct(num(d, 'top_share_control'), 0)],
           ]
     default:
       return []
@@ -104,10 +128,12 @@ function detailRows(check: Check, r: ResultsT): [string, string][] {
 
 function TrustCheck({ check, r, children }: { check: Check; r: ResultsT; children?: ReactElement }): ReactElement {
   const rows = detailRows(check, r)
+  const term = CHECK_TERM[check.name]
+  const title = CHECK_TITLE[check.name] ?? check.name
   return (
     <section className="check" id={`check-${check.name}`} data-check={check.name}>
       <div className="check-head">
-        <h3 className="check-title">{CHECK_TITLE[check.name] ?? check.name}</h3>
+        <h3 className="check-title">{term ? <Term id={term}>{title}</Term> : title}</h3>
         <CheckBadge status={check.status} />
       </div>
       <p className="check-msg">{check.message}</p>
@@ -131,122 +157,147 @@ function checksOf(r: ResultsT, c: Comparison | undefined): Check[] {
   return [r.srm, r.peeking, c?.novelty, c?.power, c?.concentration].filter((x): x is Check => x != null)
 }
 
-/** A few words per check, from the API's status and numbers: readable at a glance. */
-function shortTrust(check: Check, r: ResultsT): string {
+/** One or two words per check, from the API's status and numbers. */
+export function trustWord(check: Check, r: ResultsT): string {
   const d = check.details as Record<string, unknown>
-  const pct = (k: string) => (typeof d[k] === 'number' ? fmtPct(d[k] as number, 0) : '')
   switch (check.name) {
-    case 'sample_ratio_mismatch':
-      return check.status === 'pass' ? 'Traffic split as planned' : check.status === 'fail' ? 'Traffic split is broken' : 'Too early to check'
     case 'peeking':
-      if (check.status === 'warn') return `Looked early ${fmtInt(d.n_interim_looks as number)}×`
-      return r.analysis_method === 'sequential' ? 'Sequential: safe to look' : 'No early looks'
+      if (check.status === 'warn' || check.status === 'fail') return `Looked early ${fmtInt(num(d, 'n_interim_looks'))}×`
+      if (check.status === 'pass' && r.analysis_method === 'sequential') return 'Safe to look (sequential)'
+      break
     case 'novelty_effect':
-      if (check.status === 'warn') return 'Effect fading over time'
-      if (check.status === 'insufficient_data') return 'Too few days to tell'
-      return d.trend === 'growing' ? 'Effect growing over time' : 'Effect stable over time'
+      if (check.status === 'pass' && d.trend === 'growing') return 'Growing over time'
+      break
     case 'power':
-      if (check.status === 'insufficient_data') return 'Not enough data yet'
-      return check.status === 'pass' ? `Well powered (${pct('achieved_power')})` : `Under-powered (${pct('achieved_power')})`
-    case 'concentration':
-      if (check.status === 'insufficient_data') return 'Too few users to tell'
-      return check.status === 'warn' ? 'Lift from a few heavy users' : 'Lift is broad-based'
-    default:
-      return check.message
+      if (check.status === 'warn' || check.status === 'fail') return `Not enough (${fmtPct(num(d, 'achieved_power'), 0)} power)`
+      break
   }
+  return TRUST_CHIP[check.name]?.words[check.status] ?? check.message
 }
 
-function VerdictPanel({ r, c }: { r: ResultsT; c: Comparison | undefined }): ReactElement {
+function TrustChips({ r, c }: { r: ResultsT; c: Comparison | undefined }): ReactElement {
+  return (
+    <ul className="trust-chips" aria-label="Can I trust this?">
+      {checksOf(r, c).map((check) => {
+        const copy = TRUST_CHIP[check.name]
+        return (
+          <li key={check.name} className={`trust-chip s-${check.status}`} data-trust={check.name} data-status={check.status}>
+            <span className="trust-icon"><StatusIcon status={check.status} /></span>
+            <span className="trust-text">
+              <span className="trust-name">
+                {copy ? <Term id={copy.term}>{copy.name}</Term> : CHECK_TITLE[check.name]}
+              </span>
+              <span className="trust-word">{trustWord(check, r)}</span>
+            </span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+/** At most two nudges under the decision card, most important first (docs/design.md §3.4). */
+function resultNudges(r: ResultsT, c: Comparison | undefined): { id: string; tone: NudgeTone; text: ReactNode }[] {
+  const out: { id: string; tone: NudgeTone; text: ReactNode }[] = []
+  const tone = (s: string): NudgeTone => (s === 'fail' ? 'fail' : 'warn')
+  const key = r.experiment_key
+  const srm = r.srm.details as Record<string, unknown>
+  if (r.srm.status === 'warn' || r.srm.status === 'fail') {
+    const actual = fmtShares((srm.observed_share as number[] | undefined) ?? [])
+    const planned = fmtShares((srm.planned_share as number[] | undefined) ?? [])
+    out.push({ id: `trust.srm:${key}`, tone: tone(r.srm.status), text: NUDGE.trustSrm(actual, planned) })
+  }
+  if (r.peeking.status === 'warn' || r.peeking.status === 'fail') {
+    out.push({ id: `trust.peeking:${key}`, tone: tone(r.peeking.status),
+      text: NUDGE.trustPeeking(fmtInt(num(r.peeking.details as Record<string, unknown>, 'n_interim_looks'))) })
+  }
+  if (c?.novelty && (c.novelty.status === 'warn' || c.novelty.status === 'fail')) {
+    out.push({ id: `trust.novelty:${key}`, tone: tone(c.novelty.status), text: NUDGE.trustNovelty })
+  }
+  if (!r.collecting && c?.power && (c.power.status === 'warn' || c.power.status === 'fail')) {
+    out.push({ id: `trust.power:${key}`, tone: tone(c.power.status), text: NUDGE.trustPower })
+  }
+  if (r.collecting) {
+    const p = fmtProgress(r.progress)
+    out.push({ id: `results.collecting:${key}`, tone: 'info',
+      text: r.analysis_method === 'sequential' ? NUDGE.collectingSequential(p) : NUDGE.collectingFixed(p) })
+  }
+  if (r.amended) out.push({ id: `results.amended:${key}`, tone: 'info', text: NUDGE.amended })
+  return out.slice(0, 2)
+}
+
+// --- a. decision card -----------------------------------------------------------------------
+
+function DecisionCard({ r, c }: { r: ResultsT; c: Comparison | undefined }): ReactElement {
   const tone = VERDICT_TONE[r.verdict]
   return (
-    <section className={`verdict v-${tone}`} aria-label="Verdict" data-verdict={r.verdict}>
-      <div className="verdict-main">
-        <div className="verdict-top">
-          <span className={`verdict-pill v-${tone}`}>
-            <VerdictIcon verdict={r.verdict} />
-            {VERDICT_LABEL[r.verdict]}
-          </span>
-          <span className="verdict-label">under the pre-registered decision rule</span>
-        </div>
-        <h2 className="verdict-headline">{r.headline}</h2>
-        <p className="verdict-meta">
-          {fmtInt(r.n_units)} of {fmtInt(r.planned_units)} planned users ({fmtProgress(r.progress)})
-          {' · '}{fmtDays(r.days_running)}
-          {' · '}{r.analysis_method === 'sequential' ? 'sequential' : 'fixed horizon'}
-        </p>
-        {c && r.verdict !== 'ship' && c.decision.reasons.length > 0 && (
-          <ul className="verdict-reasons">
-            {c.decision.reasons.map((reason) => <li key={reason}>{reason}</li>)}
-          </ul>
-        )}
+    <section className={`decision v-${tone}`} aria-label="Verdict" data-verdict={r.verdict}>
+      <div className="decision-top">
+        <span className={`verdict-pill v-${tone}`}>
+          <VerdictIcon verdict={r.verdict} />
+          {VERDICT_LABEL[r.verdict]}
+        </span>
+        {r.is_simulated && <SimulatedBadge />}
       </div>
-      <div className="trust-grid" aria-label="Can I trust this? (summary)">
-        <div className="trust-grid-title">Can I trust this?</div>
-        {checksOf(r, c).map((check) => (
-          <a key={check.name} href={`#check-${check.name}`} className={`trust-cell s-${check.status}`} data-trust={check.name} data-status={check.status}>
-            <span className="trust-icon"><StatusIcon status={check.status} /></span>
-            <span>
-              <span className="trust-name">{CHECK_TITLE[check.name] ?? check.name}</span>
-              <span className="trust-short">{shortTrust(check, r)}</span>
-            </span>
-          </a>
-        ))}
-      </div>
+      <p className="answer" data-testid="answer">{ANSWER[r.verdict]}</p>
+      <h2 className="decision-why">{r.headline}</h2>
+      {c && r.verdict !== 'ship' && c.decision.reasons.length > 0 && (
+        <ul className="decision-reasons">
+          {c.decision.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+        </ul>
+      )}
+      <TrustChips r={r} c={c} />
+      <p className="decision-meta">
+        {fmtInt(r.n_units)} of {fmtInt(r.planned_units)} planned users ({fmtProgress(r.progress)})
+        {' · '}{fmtDays(r.days_running)}{' · '}
+        {r.analysis_method === 'sequential'
+          ? <Term id="sequential">sequential</Term>
+          : <Term id="fixed_horizon">fixed horizon</Term>}
+      </p>
     </section>
   )
 }
+
+// --- b. primary metric ------------------------------------------------------------------------
 
 function PrimaryCard({ r, c, exp }: { r: ResultsT; c: Comparison; exp: Experiment }): ReactElement {
   const p = c.primary
   const level = fmtPct(1 - r.alpha, 0)
   const doc = exp.preregistration.document
+  const name = metricName({ key: p.key, type: p.type, quantile: p.quantile })
+  const head = (
+    <div className="card-head">
+      <h2><Term id="primary_metric">{name}</Term></h2>
+      <span className="sub mono" title="Metric key">{metricLabel(p)}</span>
+    </div>
+  )
   if (p.status !== 'ok' || p.diff == null || !p.ci || p.ci[0] == null || p.ci[1] == null) {
     return (
-      <section className="card">
-        <div className="card-head"><h2>Primary metric · <span className="mono">{p.key}</span></h2></div>
+      <section className="card" aria-label="Primary metric">
+        {head}
         <div className="card-body"><div className="note-box">{p.message ?? 'No result yet.'}</div></div>
       </section>
     )
   }
   const av = p.always_valid
   const pi = c.probability_of_improvement
+  const better = doc.primary_metric.direction === 'increase' ? 'right' : 'left'
   return (
     <section className="card" aria-label="Primary metric">
-      <div className="card-head">
-        <h2>Primary metric · <span className="mono">{metricLabel(p)}</span></h2>
-        <span className="sub">Pre-registered · expected to {doc.primary_metric.direction} · {p.method?.replaceAll('_', ' ')}</span>
-      </div>
-      <div className="primary-grid">
-        <div>
-          <div className="tile-label">{r.control_variant} → {c.variant}</div>
-          <div className="arm-vs" style={{ marginTop: 4 }}>
-            <span className="big" style={{ fontSize: 20 }}>{fmtValue(p, p.control_value)}</span>
-            <span className="arrow">→</span>
-            <span className="big" style={{ fontSize: 20 }}>{fmtValue(p, p.treatment_value)}</span>
-          </div>
-          <div className="tile-sub">n = {fmtInt(p.n_control)} / {fmtInt(p.n_treatment)}</div>
+      {head}
+      <div className="card-body">
+        <div className="primary-headline">
+          <span className="primary-diff" data-testid="primary-diff">{fmtDiffShort(p, p.diff)}</span>
+          {metricUnit(p) === 'pct' && <Term id="pts" />}
+          {p.relative_lift != null && (
+            <span className="primary-rel">({fmtRelativeShort(p.relative_lift)}<span className="sr-only"> relative</span>)</span>
+          )}
         </div>
-        <div>
-          <div className="tile-label">Difference ({level} CI)</div>
-          <div className="big" data-testid="primary-diff">{fmtDiff(p, p.diff)}</div>
-          <div className="tile-sub">{fmtInterval(p, p.ci)} · relative {fmtRelative(p.relative_lift)}</div>
-          <div className="tile-sub">
-            {pEq(p.p_value)}
-            {av && <> · always-valid {pEq(av.p_value)}</>}
-            {' · '}{p.significant ? 'significant' : 'not significant'}
-          </div>
-        </div>
-        <div>
-          <div className="tile-label">Probability of improvement</div>
-          <div className="big" data-testid="prob-improvement">{fmtProb(pi?.probability)}</div>
-          <div className="tile-sub">
-            {pi?.method === 'beta_binomial' && pi.prior
-              ? `Bayesian, Beta(${pi.prior[0]}, ${pi.prior[1]}) prior`
-              : 'Bayesian, normal approx., flat prior'}
-          </div>
-        </div>
-      </div>
-      <div className="card-body" style={{ paddingTop: 12 }}>
+        <p className="primary-range">
+          <Term id="ci">{fmtRangeWords(p, p.ci)}</Term>
+          <span className="faint"> · </span>
+          <span className="nowrap">{fmtValueShort(p, p.control_value)} → {fmtValueShort(p, p.treatment_value)}</span>
+        </p>
         <IntervalPlot
           estimate={p.diff}
           ci={[p.ci[0], p.ci[1]]}
@@ -257,93 +308,140 @@ function PrimaryCard({ r, c, exp }: { r: ResultsT; c: Comparison; exp: Experimen
           levelLabel={level}
         />
         <p className="chart-caption">
-          {c.variant} minus {r.control_variant}, with the {level} confidence interval. Dashed lines mark no effect and the
-          pre-registered minimum detectable effect.
+          The bar shows where the true effect probably is. Fully {better} of 0 means a real improvement. Dashed lines mark
+          no change and your target lift ({fmtDiffShort(p, doc.mde)}).
         </p>
+        <Details>
+          <dl className="kv wide">
+            <dt>Difference ({level} range)</dt><dd>{fmtDiff(p, p.diff)} ({fmtInterval(p, p.ci)})</dd>
+            <dt><Term id="p_value">p-value</Term></dt>
+            <dd>{pEq(p.p_value)}{p.significant ? ' · significant' : ' · not significant'}</dd>
+            {av && <><dt>Always-valid p-value</dt><dd>{pEq(av.p_value)}</dd></>}
+            <dt><Term id="prob_improvement">Chance it's better</Term></dt>
+            <dd data-testid="prob-improvement">{fmtProb(pi?.probability)}</dd>
+            <dt>Test used</dt>
+            <dd>
+              {p.method?.replaceAll('_', ' ') ?? '–'}
+              {pi && <span className="faint"> · {pi.method === 'beta_binomial' && pi.prior ? `Bayesian, Beta(${pi.prior[0]}, ${pi.prior[1]}) prior` : 'Bayesian, flat prior'}</span>}
+            </dd>
+            <dt>Users</dt><dd>{r.control_variant} {fmtInt(p.n_control)} · {c.variant} {fmtInt(p.n_treatment)}</dd>
+            <dt>Values</dt><dd>{fmtValue(p, p.control_value)} → {fmtValue(p, p.treatment_value)}</dd>
+          </dl>
+        </Details>
       </div>
     </section>
   )
 }
+
+// --- c. guardrails ------------------------------------------------------------------------------
 
 function toneVar(status: string | undefined): string {
   return status === 'fail' ? 'var(--bad)' : status === 'warn' ? 'var(--warn)' : status === 'pass' ? 'var(--good)' : 'var(--series)'
 }
 
-function GuardrailsTable({ c, r }: { c: Comparison; r: ResultsT }): ReactElement {
+function signedLimit(g: MetricResult): number | null {
+  const gr = g.guardrail
+  return gr ? (gr.worse_direction === 'increase' ? gr.max_degradation : -gr.max_degradation) : null
+}
+
+/** "Response time (p95) rose 45 ms; the limit is +300 ms." plus what the status means. */
+function guardrailSentence(g: MetricResult): { moved: string; tail: string } {
+  const gr = g.guardrail
+  const moved = g.diff == null ? 'has no result yet'
+    : g.diff === 0 ? "didn't change" : `${g.diff > 0 ? 'rose' : 'fell'} ${fmtAmount(g, g.diff)}`
+  const limit = signedLimit(g)
+  const lim = limit == null ? '' : `; the limit is ${fmtDiffShort(g, limit)}`
+  if (!gr) return { moved: moved + lim, tail: g.message ?? '' }
+  const worst = gr.harm_ci[1] == null ? null : gr.worse_direction === 'increase' ? gr.harm_ci[1] : -gr.harm_ci[1]
+  const tail = gr.status === 'pass' ? `Worst case ${fmtDiffShort(g, worst)}, still within the limit.`
+    : gr.status === 'fail' ? 'This guardrail failed.'
+      : gr.status === 'warn' ? 'Not enough data yet to rule out going over.'
+        : g.message ?? 'Not enough data yet.'
+  return { moved: moved + lim, tail }
+}
+
+function Guardrails({ c, r }: { c: Comparison; r: ResultsT }): ReactElement {
   return (
     <section className="card" aria-label="Guardrails">
       <div className="card-head">
-        <h2>Guardrails</h2>
-        <span className="sub">Must not get worse by more than the pre-registered limit · {fmtPct(1 - r.alpha, 0)} CIs</span>
+        <h2><Term id="guardrail">Guardrails</Term></h2>
+        <span className="sub">Must not get worse than the limits you set</span>
       </div>
-      <div className="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Metric</th>
-              <th className="num">Change</th>
-              <th className="num">Allowed</th>
-              <th className="num">Worst case</th>
-              <th>Interval</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {c.guardrails.length === 0 && (
-              <tr><td colSpan={6} className="muted">No guardrails were pre-registered.</td></tr>
-            )}
+      <div className="card-body">
+        {c.guardrails.length === 0 ? (
+          <p className="muted">No guardrails were set in the plan.</p>
+        ) : (
+          <ul className="checklist">
             {c.guardrails.map((g) => {
               const gr = g.guardrail
+              const s = guardrailSentence(g)
               return (
-                <tr key={g.key} data-guardrail={g.key} data-status={gr?.status}>
-                  <td>
-                    <span className="mono">{metricLabel(g)}</span>
-                    <div className="faint small">{DIMENSION_LABEL[g.dimension]} · worse if it {gr?.worse_direction}s</div>
-                  </td>
-                  <td className="num">{fmtDiff(g, g.diff)}</td>
-                  <td className="num">{gr ? fmtDiff(g, gr.worse_direction === 'increase' ? gr.max_degradation : -gr.max_degradation) : '–'}</td>
-                  <td className="num">{gr?.harm_ci[1] != null ? fmtDiff(g, gr.worse_direction === 'increase' ? gr.harm_ci[1] : -gr.harm_ci[1]) : '–'}</td>
-                  <td>
-                    <CIMini
-                      estimate={g.diff}
-                      ci={g.ci}
-                      tone={toneVar(gr?.status)}
-                      limit={gr ? (gr.worse_direction === 'increase' ? gr.max_degradation : -gr.max_degradation) : null}
-                      label={`${g.key} change ${fmtInterval(g, g.ci)}`}
-                    />
-                  </td>
-                  <td style={{ minWidth: 240 }}>
-                    {gr && <CheckBadge status={gr.status} />}
-                    <div className="small muted" style={{ marginTop: 3 }}>{gr?.message ?? g.message}</div>
-                  </td>
-                </tr>
+                <li key={g.key} data-guardrail={g.key} data-status={gr?.status}>
+                  <span className={`check-mark s-${gr?.status ?? 'insufficient_data'}`}>
+                    <StatusIcon status={gr?.status ?? 'insufficient_data'} />
+                    <span className="sr-only">{gr?.status ?? 'no result'}</span>
+                  </span>
+                  <div className="checklist-text">
+                    <p><strong>{metricName({ key: g.key, type: g.type, quantile: g.quantile })}</strong> {s.moved}. {s.tail}</p>
+                    {gr?.message && <p className="small muted">{gr.message}</p>}
+                  </div>
+                  <CIMini estimate={g.diff} ci={g.ci} tone={toneVar(gr?.status)} limit={signedLimit(g)}
+                    label={`${g.key} change ${fmtInterval(g, g.ci)}`} />
+                </li>
               )
             })}
-          </tbody>
-        </table>
+          </ul>
+        )}
+        {c.guardrails.length > 0 && (
+          <Details>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Metric</th><th className="num">Change</th><th className="num">Limit</th>
+                    <th className="num">Worst case</th><th className="num">{fmtPct(1 - r.alpha, 0)} range</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {c.guardrails.map((g) => {
+                    const gr = g.guardrail
+                    return (
+                      <tr key={g.key}>
+                        <td className="mono">{metricLabel(g)}<div className="faint small">{DIMENSION_LABEL[g.dimension]}</div></td>
+                        <td className="num">{fmtDiff(g, g.diff)}</td>
+                        <td className="num">{fmtDiff(g, signedLimit(g))}</td>
+                        <td className="num">{gr?.harm_ci[1] != null ? fmtDiff(g, gr.worse_direction === 'increase' ? gr.harm_ci[1] : -gr.harm_ci[1]) : '–'}</td>
+                        <td className="num">{fmtInterval(g, g.ci)}</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="chart-caption">
+              "Worst case" is the end of the range in the harmful direction. A pass means the whole range stays inside the limit.
+            </p>
+          </Details>
+        )}
       </div>
-      <p className="chart-caption" style={{ padding: '0 16px 12px' }}>
-        "Worst case" is the end of the interval in the harmful direction. The shaded band runs from no change to the allowed limit (red tick); a pass means the whole interval stays inside it.
-      </p>
     </section>
   )
 }
+
+// --- details ------------------------------------------------------------------------------------
 
 const ROLE_LABEL = { primary: 'Primary', secondary: 'Secondary', guardrail: 'Guardrail' } as const
 
 function Scorecard({ c, r }: { c: Comparison; r: ResultsT }): ReactElement {
   const metrics: MetricResult[] = [c.primary, ...c.secondaries, ...c.guardrails]
-  const dims = (['behavior', 'quality', 'latency', 'cost'] as const).map((d) => ({
-    d,
-    rows: metrics.filter((m) => m.dimension === d),
-  }))
+  const dims = (['behavior', 'quality', 'latency', 'cost'] as const).map((d) => ({ d, rows: metrics.filter((m) => m.dimension === d) }))
+  const correction = r.multiple_comparison === 'holm'
+    ? <Term id="holm">Holm</Term> : <Term id="bh">Benjamini–Hochberg</Term>
   return (
     <section className="card" aria-label="Scorecard">
       <div className="card-head">
-        <h2>Four-dimension scorecard</h2>
-        <span className="sub">
-          Behavior, quality, latency and cost together · secondaries corrected with {r.multiple_comparison.replaceAll('_', '-')}
-        </span>
+        <h2>Behavior, quality, latency and cost</h2>
+        <span className="sub">Secondary metrics corrected with {correction}</span>
       </div>
       <div className="table-wrap">
         <table>
@@ -353,7 +451,7 @@ function Scorecard({ c, r }: { c: Comparison; r: ResultsT }): ReactElement {
               <th className="num">{r.control_variant}</th>
               <th className="num">{c.variant}</th>
               <th className="num">Difference</th>
-              <th>{fmtPct(1 - r.alpha, 0)} CI</th>
+              <th>{fmtPct(1 - r.alpha, 0)} range</th>
               <th className="num">p (adj.)</th>
               <th>Result</th>
             </tr>
@@ -366,7 +464,7 @@ function Scorecard({ c, r }: { c: Comparison; r: ResultsT }): ReactElement {
         </table>
       </div>
       <p className="chart-caption" style={{ padding: '0 16px 12px' }}>
-        Every analysis shown was pre-registered. There are no exploratory analyses on this page.
+        Every analysis shown was in the locked plan. There are no exploratory analyses in this table.
       </p>
     </section>
   )
@@ -382,30 +480,24 @@ function ScorecardGroup({ label, rows }: { label: string; rows: MetricResult[] }
       {rows.map((m) => (
         <tr key={`${m.role}-${m.key}`}>
           <td>
-            <span className="mono">{metricLabel(m)}</span> <span className="role">{ROLE_LABEL[m.role]}</span>
+            {metricName({ key: m.key, type: m.type, quantile: m.quantile })} <span className="role">{ROLE_LABEL[m.role]}</span>
+            <div className="mono faint">{metricLabel(m)}</div>
           </td>
           <td className="num">{fmtValue(m, m.control_value)}</td>
           <td className="num">{fmtValue(m, m.treatment_value)}</td>
           <td className="num">{fmtDiff(m, m.diff)}</td>
           <td>
-            {m.status === 'ok' ? (
-              <span className="small muted num">{fmtInterval(m, m.ci)}</span>
-            ) : (
-              <span className="small faint">{m.message}</span>
-            )}
+            {m.status === 'ok' ? <span className="small muted num">{fmtInterval(m, m.ci)}</span>
+              : <span className="small faint">{m.message}</span>}
           </td>
           <td className="num">
             {fmtP(m.p_value)}
             {m.adjusted_p_value != null && <span className="faint"> ({fmtP(m.adjusted_p_value)})</span>}
           </td>
           <td>
-            {m.guardrail ? (
-              <CheckBadge status={m.guardrail.status} />
-            ) : m.significant == null ? (
-              <span className="faint">–</span>
-            ) : (
-              <span className={`badge ${m.significant ? 'info' : ''}`}>{m.significant ? 'Significant' : 'Not significant'}</span>
-            )}
+            {m.guardrail ? <CheckBadge status={m.guardrail.status} />
+              : m.significant == null ? <span className="faint">–</span>
+                : <span className={`badge ${m.significant ? 'info' : ''}`}>{m.significant ? 'Significant' : 'Not significant'}</span>}
           </td>
         </tr>
       ))}
@@ -421,9 +513,9 @@ function SegmentsCard({ r, c }: { r: ResultsT; c: Comparison }): ReactElement | 
   return (
     <section className="card" aria-label="Segments">
       <div className="card-head">
-        <h2>Segments</h2>
+        <h2><Term id="segment">Segments</Term></h2>
         <span className="badge warn" data-exploratory="true">Exploratory</span>
-        <span className="sub">{metricLabel(c.primary)} by segment</span>
+        <span className="sub">{metricName(c.primary)} by segment</span>
       </div>
       <div className="card-body">
         <div className="note-box warn-box" role="note">
@@ -437,7 +529,7 @@ function SegmentsCard({ r, c }: { r: ResultsT; c: Comparison }): ReactElement | 
               <th>Segment</th>
               <th className="num">Users ({r.control_variant} / {c.variant})</th>
               <th className="num">Difference</th>
-              <th className="num">{level} CI</th>
+              <th className="num">{level} range</th>
               <th className="num">p</th>
               <th className="num">Adjusted p (BH)</th>
             </tr>
@@ -470,22 +562,18 @@ function OfflineOnlineCard({ c }: { c: Comparison }): ReactElement {
   return (
     <section className="card" aria-label="Offline vs online">
       <div className="card-head">
-        <h2>Offline vs online</h2>
+        <h2><Term id="offline_eval">Offline vs online</Term></h2>
         <Link to="/offline-online" className="small">Across all experiments →</Link>
       </div>
       {c.offline_online.length === 0 ? (
-        <div className="card-body"><div className="note-box">No offline eval results were recorded before launch.</div></div>
+        <div className="card-body"><p className="muted">No offline eval scores were recorded before launch.</p></div>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
-                <th>Offline eval</th>
-                <th>Metric</th>
-                <th className="num">Predicted</th>
-                <th className="num">Observed</th>
-                <th>Direction</th>
-                <th className="num">Gap (p)</th>
+                <th>Offline eval</th><th>Metric</th><th className="num">Predicted</th><th className="num">Observed</th>
+                <th>Direction</th><th className="num">Gap (p)</th>
               </tr>
             </thead>
             <tbody>
@@ -496,9 +584,8 @@ function OfflineOnlineCard({ c }: { c: Comparison }): ReactElement {
                   <td className="num">{fmtSigned(o.offline_delta)}</td>
                   <td className="num">{fmtSigned(o.online_delta)}</td>
                   <td>
-                    {o.direction_agrees == null ? <span className="faint">–</span> : (
-                      <CheckBadge status={o.direction_agrees ? 'pass' : 'fail'} text={o.direction_agrees ? 'Agrees' : 'Disagrees'} />
-                    )}
+                    {o.direction_agrees == null ? <span className="faint">–</span>
+                      : <CheckBadge status={o.direction_agrees ? 'pass' : 'fail'} text={o.direction_agrees ? 'Agrees' : 'Disagrees'} />}
                   </td>
                   <td className="num">
                     {o.same_scale ? <>{fmtSigned(o.gap)} <span className="faint">({fmtP(o.p_value)})</span></> : <span className="faint small">different scales</span>}
@@ -516,14 +603,11 @@ function OfflineOnlineCard({ c }: { c: Comparison }): ReactElement {
 function Tiles({ r, exp }: { r: ResultsT; exp: Experiment }): ReactElement {
   const pre = exp.preregistration
   return (
-    <div className="card">
-      <div className="tiles" style={{ borderTop: 'none' }}>
+    <div className="card" aria-label="Data summary">
+      <div className="tiles">
         <div className="tile">
-          <div className="tile-label">Sample</div>
+          <div className="tile-label">Users</div>
           <div className="tile-value">{fmtInt(r.n_units)}</div>
-          <div className={`progress ${(r.progress ?? 0) >= 1 ? 'full' : ''}`} style={{ margin: '6px 0 4px' }} aria-hidden="true">
-            <span style={{ width: `${Math.min(100, (r.progress ?? 0) * 100)}%` }} />
-          </div>
           <div className="tile-sub">{fmtProgress(r.progress)} of planned {fmtInt(r.planned_units)}</div>
         </div>
         <div className="tile">
@@ -533,18 +617,14 @@ function Tiles({ r, exp }: { r: ResultsT; exp: Experiment }): ReactElement {
         </div>
         <div className="tile">
           <div className="tile-label">Analysis</div>
-          <div className="tile-value" style={{ fontSize: 17, marginTop: 5 }}>
-            {r.analysis_method === 'sequential' ? 'Sequential (mSPRT)' : 'Fixed horizon'}
-          </div>
+          <div className="tile-value">{r.analysis_method === 'sequential' ? 'Sequential' : 'Fixed horizon'}</div>
           <div className="tile-sub">alpha {r.alpha} · power target {fmtPct(pre.document.power, 0)}</div>
         </div>
         <div className="tile">
-          <div className="tile-label">Pre-registration</div>
-          <div className="tile-value mono" style={{ fontSize: 14, marginTop: 7 }} title={pre.sha256 ?? ''}>
-            {shortHash(pre.sha256, 14)}
-          </div>
+          <div className="tile-label"><Term id="lock_hash">Plan fingerprint</Term></div>
+          <div className="tile-value mono" title={pre.sha256 ?? ''}>{shortHash(pre.sha256, 14)}</div>
           <div className="tile-sub">
-            {pre.integrity === 'verified' ? 'Hash chain verified' : `Integrity: ${pre.integrity}`}
+            {pre.integrity === 'verified' ? 'Verified: unchanged since lock' : `Integrity: ${pre.integrity}`}
             {pre.amendments.length > 0 && ` · ${pre.amendments.length} amendment(s)`}
           </div>
         </div>
@@ -553,10 +633,13 @@ function Tiles({ r, exp }: { r: ResultsT; exp: Experiment }): ReactElement {
   )
 }
 
-const DECISIONS: HumanDecision[] = ['Launch', 'Iterate', 'Kill']
+// --- e. decide ------------------------------------------------------------------------------------
 
-/** Conclude: the human decision, defaulting to the analyst's recommendation. Final. */
-function ConcludeButton({ exp, run }: { exp: Experiment; run: AnalystRun | null }): ReactElement {
+const DECISIONS: HumanDecision[] = ['Launch', 'Iterate', 'Kill']
+const DECISION_ICON = { Launch: RocketIcon, Iterate: RepeatIcon, Kill: XIcon } as const
+
+/** Conclude: the human decision, defaulting to the reviewer's recommendation. Final. */
+function ConcludeButton({ exp, run, primary }: { exp: Experiment; run: AnalystRun | null; primary: boolean }): ReactElement {
   const ref = useRef<HTMLDialogElement>(null)
   const navigate = useNavigate()
   const recommended = run && !run.flagged && run.verdict && run.verdict !== 'Keep collecting' ? run.verdict : null
@@ -579,34 +662,40 @@ function ConcludeButton({ exp, run }: { exp: Experiment; run: AnalystRun | null 
   }
   return (
     <>
-      <button type="button" className="btn" onClick={open}>Conclude</button>
+      <button type="button" className={`btn ${primary ? 'primary' : ''}`} onClick={open}>{primary ? 'Conclude' : 'Conclude anyway'}</button>
       <dialog ref={ref} aria-labelledby="conclude-title">
         <div className="dialog-body">
           <h2 id="conclude-title">Conclude the experiment</h2>
-          <div className="muted small">
-            Records your decision with a frozen decision memo. This is final: the memo can't be edited
-            {exp.status === 'running' ? ', and the experiment stops collecting events now' : ''}.
-            {!run && ' No analysis has been run yet, so the analyst runs first (this uses LLM quota).'}
-          </div>
-          {exp.is_simulated && <div className="note-box small">This decision is recorded on <strong>simulated</strong> data.</div>}
+          <p className="muted">
+            Records your decision in a frozen decision memo. This is final: the memo can't be edited
+            {exp.status === 'running' ? ', and this also stops the experiment' : ''}.
+            {!run && ' No second opinion has been run yet, so the reviewer runs first (this uses free AI quota).'}
+          </p>
+          {exp.is_simulated && <Nudge id="conclude.simulated" tone="info" dismissible={false}>{NUDGE.concludeSimulated}</Nudge>}
           <fieldset className="decision-choice">
             <legend>Decision</legend>
-            {DECISIONS.map((d) => (
-              <label key={d} className="check-row">
-                <input type="radio" name="decision" value={d} checked={decision === d} onChange={() => setDecision(d)} />
-                {d}{recommended === d && <span className="faint small"> (analyst's recommendation)</span>}
-              </label>
-            ))}
+            {DECISIONS.map((d) => {
+              const Icon = DECISION_ICON[d]
+              return (
+                <label key={d} className={`decision-option v-${d === 'Launch' ? 'launch' : d === 'Iterate' ? 'iterate' : 'kill'}`}>
+                  <input type="radio" name="decision" value={d} checked={decision === d} onChange={() => setDecision(d)} />
+                  <Icon width={15} />
+                  {d}{recommended === d && <span className="faint small"> (reviewer's recommendation)</span>}
+                </label>
+              )
+            })}
           </fieldset>
           {recommended && decision !== recommended && (
-            <div className="note-box small">You're overriding the analyst ({recommended}). Say why in the rationale.</div>
+            <Nudge id="conclude.override" tone="warn" dismissible={false}>{NUDGE.concludeOverride(recommended)}</Nudge>
           )}
-          <label className="field">Rationale (required)
-            <textarea aria-label="Rationale" value={rationale} onChange={(e) => setRationale(e.target.value)}
-              placeholder="Why this decision? What evidence carried it?" />
+          <label className="field">
+            <span className="field-label">Why? (required)</span>
+            <textarea value={rationale} onChange={(e) => setRationale(e.target.value)}
+              placeholder="One or two sentences for the memo, e.g. Clear win, guardrails held, cost increase acceptable." />
           </label>
-          <label className="field">Decided by (required)
-            <input aria-label="Decided by" value={by} onChange={(e) => setBy(e.target.value)} placeholder="Name or team" />
+          <label className="field">
+            <span className="field-label">Decided by (required)</span>
+            <input value={by} onChange={(e) => setBy(e.target.value)} placeholder="Name or team" />
           </label>
           <ErrorBox error={error} />
         </div>
@@ -621,35 +710,40 @@ function ConcludeButton({ exp, run }: { exp: Experiment; run: AnalystRun | null 
   )
 }
 
+// --- page -------------------------------------------------------------------------------------------
+
 export function Results(): ReactElement {
   const { key = '' } = useParams()
   const token = useAdminToken()
   const [run, setRun] = useState<AnalystRun | null>(null)
   const latest = useAsync(() => api.latestRun(key, 'analysis'), [key])
-  const { data, error, loading } = useAsync(
+  const { data, error, loading, slow, reload } = useAsync(
     () => Promise.all([api.results(key), api.getExperiment(key)]),
     [key],
   )
   const [tab, setTab] = useState(0)
 
-  if (loading) return <div className="loading">Computing results…</div>
+  if (loading) return <Loading label="Computing results…" slow={slow} />
   if (error || !data) {
     return (
       <div className="stack">
-        <ErrorBox error={error ?? new Error('Not found')} />
-        <Link to={`/experiments/${key}`}>Open the pre-registration</Link>
+        <ErrorBox error={error ?? new Error('Not found')} onRetry={reload} />
+        <Link to={`/experiments/${key}`}>Open the plan</Link>
       </div>
     )
   }
   const [r, exp] = data
   const c = r.comparisons[Math.min(tab, r.comparisons.length - 1)]
   const level = fmtPct(1 - r.alpha, 0)
+  const ready = r.status === 'stopped' || (r.status === 'running' && r.verdict !== 'keep_running' && r.verdict !== 'not_started')
+  const canConclude = !!token && (r.status === 'running' || r.status === 'stopped')
+  const currentRun = run ?? latest.data ?? null
 
   return (
     <>
       <div className="page-head">
         <div>
-          <div className="crumbs"><Link to="/">Experiments</Link> / {r.experiment_key}</div>
+          <div className="crumbs"><Link to="/">Experiments</Link> / {r.name}</div>
           <h1>{r.name}</h1>
           <div className="meta">
             <StatusPill status={r.status} />
@@ -658,18 +752,21 @@ export function Results(): ReactElement {
           </div>
         </div>
         <div className="row">
-          <Link to={`/experiments/${key}`} className="btn">Pre-registration</Link>
-          {token && (r.status === 'running' || r.status === 'stopped') && (
-            <ConcludeButton exp={exp} run={run ?? latest.data ?? null} />
+          {canConclude && <ConcludeButton exp={exp} run={currentRun} primary={ready} />}
+          {r.status === 'concluded' && (
+            <Link to={`/experiments/${key}/memo`} className="btn primary"><FileIcon width={15} />View memo</Link>
           )}
-          <Link to={`/experiments/${key}/memo`} className="btn primary"><FileIcon width={15} />Decision memo</Link>
         </div>
       </div>
+      <ExperimentTabs expKey={key} status={r.status} />
       {r.is_simulated && <SimulatedBanner />}
       {r.status === 'concluded' && (
         <div className="note-box" role="status" style={{ marginBottom: 16 }}>
           <strong>Concluded.</strong> The decision and its memo are frozen. <Link to={`/experiments/${key}/memo`}>Read the decision memo</Link>.
         </div>
+      )}
+      {!token && ready && (
+        <p className="small muted" style={{ marginBottom: 12 }}>To record a decision, set the admin token in Settings (top right).</p>
       )}
       {r.comparisons.length > 1 && (
         <div className="tabs" role="tablist">
@@ -681,46 +778,42 @@ export function Results(): ReactElement {
         </div>
       )}
       <div className="stack">
-        <VerdictPanel r={r} c={c} />
+        <DecisionCard r={r} c={c} />
+        {resultNudges(r, c).map((n) => <Nudge key={n.id} id={n.id} tone={n.tone}>{n.text}</Nudge>)}
+        {c && <PrimaryCard r={r} c={c} exp={exp} />}
+        {c && <Guardrails r={r} c={c} />}
         <AnalystPanel expKey={key} job="analysis" simulated={r.is_simulated}
           canRun={r.status === 'running' || r.status === 'stopped'} onRun={setRun} />
-        {r.collecting && (
-          <div className="note-box">
-            Fixed-horizon experiment still collecting. These numbers aren't final until the planned sample size, and this
-            view was logged as a look for the peeking check.
-          </div>
-        )}
-        {c && <PrimaryCard r={r} c={c} exp={exp} />}
-        {c && <GuardrailsTable r={r} c={c} />}
-        <h2 className="section-title">Details</h2>
-        <div className="grid-results">
-          <div className="stack">
-            {c && <Scorecard r={r} c={c} />}
-            {c && <SegmentsCard r={r} c={c} />}
-            {c && <OfflineOnlineCard c={c} />}
-            <Tiles r={r} exp={exp} />
-          </div>
-          <aside className="card" aria-label="Can I trust this?">
-            <div className="card-head">
-              <h2>Can I trust this?</h2>
-              {r.is_simulated && <SimulatedBadge />}
+        <Details label="Show all details" hideLabel="Hide all details" className="all-details">
+          <div className="grid-results">
+            <div className="stack">
+              {c && <Scorecard r={r} c={c} />}
+              {c && <SegmentsCard r={r} c={c} />}
+              {c && <OfflineOnlineCard c={c} />}
+              <Tiles r={r} exp={exp} />
             </div>
-            {checksOf(r, c).map((check) => (
-              <TrustCheck key={check.name} check={check} r={r}>
-                {check.name === 'novelty_effect' && c && c.daily_effects.length > 1 ? (
-                  <div style={{ marginTop: 10 }}>
-                    <TrendChart
-                      points={c.daily_effects}
-                      format={(v) => fmtDiff(c.primary, v)}
-                      tickFormat={(v) => fmtTick(c.primary, v)}
-                      levelLabel={level}
-                    />
-                  </div>
-                ) : undefined}
-              </TrustCheck>
-            ))}
-          </aside>
-        </div>
+            <aside className="card" aria-label="Can I trust this?">
+              <div className="card-head">
+                <h2>Can I trust this?</h2>
+                {r.is_simulated && <SimulatedBadge />}
+              </div>
+              {checksOf(r, c).map((check) => (
+                <TrustCheck key={check.name} check={check} r={r}>
+                  {check.name === 'novelty_effect' && c && c.daily_effects.length > 1 ? (
+                    <div style={{ marginTop: 10 }}>
+                      <TrendChart
+                        points={c.daily_effects}
+                        format={(v) => fmtDiff(c.primary, v)}
+                        tickFormat={(v) => fmtTick(c.primary, v)}
+                        levelLabel={level}
+                      />
+                    </div>
+                  ) : undefined}
+                </TrustCheck>
+              ))}
+            </aside>
+          </div>
+        </Details>
       </div>
     </>
   )

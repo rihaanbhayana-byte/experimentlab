@@ -601,6 +601,24 @@ VERDICT_LABELS: dict[str, str] = {
 }
 
 
+_STATUS_RANK = {"fail": 3, "warn": 2, "insufficient_data": 1, "pass": 0}
+
+
+def worst_status(statuses: list[str]) -> str | None:
+    """The most serious trust-check status (fail > warn > insufficient_data > pass), for
+    the dashboard list's one trust light (D-045). Ranking statuses, not statistics."""
+    known = [s for s in statuses if s in _STATUS_RANK]
+    return max(known, key=_STATUS_RANK.__getitem__) if known else None
+
+
+def trust_rollup(r: ResultsOut) -> str | None:
+    """Worst of SRM, peeking, and each comparison's power and novelty checks."""
+    statuses = [r.srm.status, r.peeking.status]
+    for c in r.comparisons:
+        statuses += [chk.status for chk in (c.power, c.novelty) if chk is not None]
+    return worst_status(statuses)
+
+
 def headline(
     verdict: str, variant: str | None, progress: float | None, primary_significant: bool | None
 ) -> str:

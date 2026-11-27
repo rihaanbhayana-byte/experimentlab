@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { Results as ResultsT } from '../api/types'
 import experimentShip from '../test/fixtures/experiment-ship.json'
@@ -38,16 +39,21 @@ function render(r: ResultsT) {
   renderAt('/experiments/ai-onboarding-tips/results')
 }
 
+async function openDetails(): Promise<void> {
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Show all details' }))
+}
+
 describe('Segments (exploratory)', () => {
   it('labels the breakdown exploratory with a multiple-comparisons warning', async () => {
     render(withSegments)
+    await openDetails()
     const card = await screen.findByRole('region', { name: 'Segments' })
     expect(within(card).getByText('Exploratory')).toHaveAttribute('data-exploratory', 'true')
     const note = within(card).getByRole('note')
     expect(note).toHaveTextContent('Not pre-registered.')
     expect(note).toHaveTextContent('Never launch on a segment-only result.')
     const mobile = card.querySelector('[data-segment="mobile"]') as HTMLElement
-    expect(within(mobile).getByText('+12.80 pp')).toBeInTheDocument()
+    expect(within(mobile).getByText('+12.80 pts')).toBeInTheDocument()
     expect(mobile.querySelector('[data-adjusted-significant]')).toHaveAttribute('data-adjusted-significant', 'true')
     const tablet = card.querySelector('[data-segment="tablet"]') as HTMLElement
     expect(within(tablet).getByText('Too few units in one arm.')).toBeInTheDocument()
@@ -55,7 +61,7 @@ describe('Segments (exploratory)', () => {
 
   it('is absent when no exposure carried a segment', async () => {
     render(base)
-    await screen.findByRole('region', { name: 'Verdict' })
+    await openDetails()
     expect(screen.queryByRole('region', { name: 'Segments' })).not.toBeInTheDocument()
   })
 })
@@ -66,7 +72,8 @@ describe('Heavy-user concentration', () => {
     const verdict = await screen.findByRole('region', { name: 'Verdict' })
     const cell = verdict.querySelector('[data-trust="concentration"]') as HTMLElement
     expect(cell).toHaveAttribute('data-status', 'warn')
-    expect(within(cell).getByText('Lift from a few heavy users')).toBeInTheDocument()
+    expect(within(cell).getByText('A few heavy users')).toBeInTheDocument()
+    await openDetails()
     const check = document.querySelector('[data-check="concentration"]') as HTMLElement
     expect(within(check).getByText('Heavy users')).toBeInTheDocument()
     expect(within(check).getByText('Top 1% share, treatment')).toBeInTheDocument()

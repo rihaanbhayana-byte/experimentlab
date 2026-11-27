@@ -575,3 +575,28 @@ Record of significant technical and product decisions. Add new entries at the bo
     - a confusion matrix per column.
 - **Alternatives considered:** Adding a rule per missed scenario (overfits the eval). Splitting the existing 25 into train and test (they had already shaped the prompt, so none were clean).
 - **Consequences:** Held-out accuracy is the number to watch. Any later prompt change must be followed by new held-out scenarios, or the held-out label no longer means anything.
+
+## D-044: Dashboard redesign for non-statisticians, with a help system and Inter
+- **Date:** 2026-11-27
+- **Phase:** 5 follow-up, before Phase 6 (requested by the user; spec in `docs/design.md`, approved)
+- **Status:** accepted
+- **Context:** the dashboard assumed a statistician. PMs need the answer first, plain words, and help at the moment a term appears.
+- **Decision:**
+  - **Answer first:** every screen leads with a plain-English answer; stats sit behind "Show details". One primary button per screen (tested).
+  - **Help system:** all glossary copy in `web/src/copy/glossary.ts` (`<Term>` "?" tips), nudges in `copy/nudges.ts`, a dismissible first-run guide (localStorage). Tests check every term the UI uses has an entry.
+  - **Studio:** a 4-step guided flow. The UI keeps three hypothesis prompts, an auto key and an auto decision rule; the API still receives the same pre-registration document.
+  - **Second opinion:** the analyst is shown as a reviewer: numbered claims, evidence chips with the source on hover, "All N numbers verified" from the trace's `n_numbers`, and a disagreement callout quoting the reviewer's own verified first sentence.
+  - **Numbers:** rate differences read "pts" in the UI (the glossary notes the analyst and memo write "pp"). Nudge numbers come only from API fields.
+  - **Visual system:** tokens in `web/src/styles/tokens.css` (petrol accent kept from D-030), a WCAG AA test over every text/background pair, three type sizes, keyboard-only focus rings, reduced motion, print CSS for the memo.
+  - **Font:** Inter via `@fontsource-variable/inter` (npm, SIL OFL, self-hosted, no CDN call, free).
+- **Alternatives:** Google Fonts CDN (rejected: third-party request per page view); a chat-style analyst (rejected by the brief); keeping the single long form (too much at once for a PM).
+- **Consequences:** Playwright and component tests were rewritten for the new labels; screenshots renamed (`docs/screenshots/01-home-*` …). Without the admin token Results has no primary action (Conclude needs the token); a hint says how to get one.
+
+## D-045: Trust roll-up and hypothesis on the experiments list
+- **Date:** 2026-11-27
+- **Phase:** 5 follow-up, before Phase 6 (approved with D-044)
+- **Status:** accepted
+- **Context:** the list needs a trust light and a one-line hypothesis per experiment. Fetching full results per row would be slow.
+- **Decision:** `GET /experiments` adds two fields (additive, existing clients unaffected): `hypothesis` and `trust`, the worst status of SRM, peeking and each comparison's power and novelty checks (fail > warn > insufficient_data > pass; `null` before start). `app.results.worst_status` ranks statuses; it computes no statistics.
+- **Alternatives:** per-row results requests (N+1, slow on free tier); dropping the trust light.
+- **Consequences:** "Too early" shows while power can't be judged yet, so a running experiment rarely reads "Trustworthy" before it has enough data. That's deliberate.

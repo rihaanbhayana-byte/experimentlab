@@ -101,11 +101,11 @@ export function fmtValue(m: Pick<MetricResult, 'type' | 'source'>, x: number | n
   return x == null ? DASH : withUnit(x, metricUnit(m))
 }
 
-/** A treatment − control difference: percentage points for rates, signed otherwise. */
+/** A treatment − control difference: percentage points ("pts") for rates, signed otherwise. */
 export function fmtDiff(m: Pick<MetricResult, 'type' | 'source'>, x: number | null | undefined): string {
   if (x == null) return DASH
   const unit = metricUnit(m)
-  if (unit === 'pct') return signed(`${(x * 100).toFixed(2)} pp`, x)
+  if (unit === 'pct') return signed(`${(x * 100).toFixed(2)} pts`, x)
   return signed(withUnit(Math.abs(x), unit), x)
 }
 
@@ -125,7 +125,7 @@ export function fmtTick(m: Pick<MetricResult, 'type' | 'source'>, x: number): st
   const sign = v > 0 ? '+' : v < 0 ? '−' : ''
   switch (unit) {
     case 'pct':
-      return `${sign}${text} pp`
+      return `${sign}${text} pts`
     case 'ms':
       return `${sign}${text} ms`
     case 'usd':
@@ -201,4 +201,53 @@ export function fmtElapsed(status: string, days: number | null | undefined): str
   if (days == null) return DASH
   const d = days < 1 ? '<1 day' : `${days.toFixed(1)} days`
   return status === 'running' ? `Running ${d}` : `Ran ${d}`
+}
+
+// --- Headline formats for people (docs/design.md §2.3). Details keep the precise forms. ---
+
+/** "+1.8 pts" for rates; the metric's own unit otherwise. */
+export function fmtDiffShort(m: Pick<MetricResult, 'type' | 'source'>, x: number | null | undefined): string {
+  if (x == null) return DASH
+  if (metricUnit(m) === 'pct') return signed(`${(Math.abs(x) * 100).toFixed(1)} pts`, x)
+  return fmtDiff(m, x)
+}
+
+/** "likely between +0.6 and +3.0 pts". */
+export function fmtRangeWords(m: Pick<MetricResult, 'type' | 'source'>, ci: Interval | null | undefined): string {
+  if (!ci || ci[0] == null || ci[1] == null) return DASH
+  if (metricUnit(m) === 'pct') {
+    const bare = (x: number) => signed(`${(Math.abs(x) * 100).toFixed(1)}`, x)
+    return `likely between ${bare(ci[0])} and ${bare(ci[1])} pts`
+  }
+  return `likely between ${fmtDiff(m, ci[0])} and ${fmtDiff(m, ci[1])}`
+}
+
+/** "+21%" (whole percent at 10% and up), "+4.2%" below. */
+export function fmtRelativeShort(x: number | null | undefined): string {
+  if (x == null) return DASH
+  const pct = Math.abs(x) * 100
+  return signed(`${pct >= 10 ? pct.toFixed(0) : pct.toFixed(1)}%`, x)
+}
+
+/** An arm's value with one decimal for rates: "4.2%". */
+export function fmtValueShort(m: Pick<MetricResult, 'type' | 'source'>, x: number | null | undefined): string {
+  if (x == null) return DASH
+  return metricUnit(m) === 'pct' ? `${(x * 100).toFixed(1)}%` : fmtValue(m, x)
+}
+
+/** An unsigned amount in the metric's unit: "45 ms", "$0.0003", "1.2 pts". */
+export function fmtAmount(m: Pick<MetricResult, 'type' | 'source'>, x: number | null | undefined): string {
+  if (x == null) return DASH
+  return fmtDiffShort(m, Math.abs(x)).replace(/^\+/, '')
+}
+
+/** Shares like [0.497, 0.503] → "49.7/50.3". */
+export function fmtShares(shares: number[]): string {
+  return shares.map((s) => Number((s * 100).toFixed(1)).toString()).join('/')
+}
+
+/** The first sentence of a paragraph. */
+export function firstSentence(text: string): string {
+  const m = /^(.+?[.!?])(\s|$)/s.exec(text.trim())
+  return (m ? m[1]! : text).trim()
 }

@@ -1,6 +1,11 @@
 # ExperimentLab design: simple by default, explained everywhere
 
-Status: **draft for approval.** Nothing in `/web` changes until this is approved.
+Status: **approved and implemented** (D-044, D-045). §8's recommendations were accepted.
+
+Built differently from the draft, after the screenshot review:
+- The list has no separate Time column; time sits under the progress bar so the Verdict column fits at 1280px.
+- Rate differences read "pts" everywhere in the UI.
+- On the plan page, the second-opinion and offline-score cards span the full width below the plan.
 
 Audience: a product manager who runs AI-feature experiments and is **not a statistician**. They should be able to:
 - read a verdict in 3 seconds

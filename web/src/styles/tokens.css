@@ -1,0 +1,112 @@
+/* ExperimentLab design tokens (docs/design.md §2.1). The only place colors are defined.
+   Light and dark are each chosen, not inverted. Every text/background pair used for text
+   meets WCAG AA (checked by web/src/styles/contrast.test.ts). */
+
+:root {
+  color-scheme: light;
+  /* Layers */
+  --page: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #fafaf9;
+  --surface-sunk: #f1f1ee;
+  /* Text: primary, secondary, faint. */
+  --ink: #18181b;
+  --ink-2: #52525b;
+  --ink-3: #6b6b73;
+  /* Lines */
+  --line: #e5e5e2;
+  --line-strong: #cacac6;
+  --grid: #ececea;
+  --axis: #c2c2c2;
+  /* Petrol: the one brand accent (primary button, links, focus, chart marks). */
+  --accent: #0a6c7d;
+  --accent-ink: #ffffff;
+  --accent-soft: #e1eff1;
+  --series: #0f7d8f;
+  --series-soft: rgba(15, 125, 143, 0.16);
+
+  /* Verdicts, each always paired with an icon and a word. */
+  --launch: #0f6b2f; --launch-bg: #e3f2e7; --launch-line: #a8d5b4;
+  --iterate: #8a5300; --iterate-bg: #fdf0d5; --iterate-line: #efcb84;
+  --kill: #b3261e; --kill-bg: #fbe8e6; --kill-line: #efb1ab;
+  --collect: #3f5677; --collect-bg: #e8edf5; --collect-line: #c3cfe0;
+
+  /* Check status (pass / warn / fail / not enough data), same pairing rule. */
+  --good: var(--launch); --good-bg: var(--launch-bg); --good-line: var(--launch-line);
+  --warn: var(--iterate); --warn-bg: var(--iterate-bg); --warn-line: var(--iterate-line);
+  --bad: var(--kill); --bad-bg: var(--kill-bg); --bad-line: var(--kill-line);
+  --neutral: #4b5563; --neutral-bg: #eef0f3; --neutral-line: #d3d7de;
+
+  /* "Simulated" label only. Never used for AI. */
+  --sim: #6a3fc9; --sim-bg: #f1ecfc; --sim-line: #d5c7f5;
+
+  /* Shape, space, type */
+  --radius: 10px;
+  --radius-sm: 6px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 40px;
+  --fs-display: 26px;
+  --fs-body: 15px;
+  --fs-small: 13px;
+  --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --focus: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+
+/* Dark: chosen values. Applied when the user picks dark, or the OS prefers it and the user
+   hasn't picked light. */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --page: #0f0f0f;
+  --surface: #181818;
+  --surface-2: #1e1e1e;
+  --surface-sunk: #141414;
+  --ink: #f0f0f0;
+  --ink-2: #b0b0b0;
+  --ink-3: #8f8f8f;
+  --line: #2c2c2c;
+  --line-strong: #404040;
+  --grid: #2a2a2a;
+  --axis: #474747;
+  --accent: #4cc0d0;
+  --accent-ink: #071a1d;
+  --accent-soft: #0f2a2e;
+  --series: #4cc0d0;
+  --series-soft: rgba(76, 192, 208, 0.2);
+  --launch: #5fd17d; --launch-bg: #12291a; --launch-line: #275a35;
+  --iterate: #f5b743; --iterate-bg: #2c2210; --iterate-line: #5c4513;
+  --kill: #f2766f; --kill-bg: #2f1513; --kill-line: #66261f;
+  --collect: #a9bbd6; --collect-bg: #1b212b; --collect-line: #39414f;
+  --neutral: #b4bcc8; --neutral-bg: #22252a; --neutral-line: #3a3f47;
+  --sim: #b49bf5; --sim-bg: #231d36; --sim-line: #43366b;
+  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --page: #0f0f0f;
+    --surface: #181818;
+    --surface-2: #1e1e1e;
+    --surface-sunk: #141414;
+    --ink: #f0f0f0;
+    --ink-2: #b0b0b0;
+    --ink-3: #8f8f8f;
+    --line: #2c2c2c;
+    --line-strong: #404040;
+    --grid: #2a2a2a;
+    --axis: #474747;
+    --accent: #4cc0d0;
+    --accent-ink: #071a1d;
+    --accent-soft: #0f2a2e;
+    --series: #4cc0d0;
+    --series-soft: rgba(76, 192, 208, 0.2);
+    --launch: #5fd17d; --launch-bg: #12291a; --launch-line: #275a35;
+    --iterate: #f5b743; --iterate-bg: #2c2210; --iterate-line: #5c4513;
+    --kill: #f2766f; --kill-bg: #2f1513; --kill-line: #66261f;
+    --collect: #a9bbd6; --collect-bg: #1b212b; --collect-line: #39414f;
+    --neutral: #b4bcc8; --neutral-bg: #22252a; --neutral-line: #3a3f47;
+    --sim: #b49bf5; --sim-bg: #231d36; --sim-line: #43366b;
+    --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+  }
+}

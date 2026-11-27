@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement } from 'react'
+import { useEffect, useId, useRef, useState, type ReactElement } from 'react'
 import { NavLink, Outlet, Link } from 'react-router-dom'
 import { getAdminToken, setAdminToken } from '../api/client'
 import { GUIDE_STEPS } from '../copy/guide'
@@ -55,6 +55,11 @@ export function SettingsMenu(): ReactElement {
   const wrap = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState('')
+  useEffect(() => {
+    const show = () => { setValue(''); ref.current?.showModal() }
+    window.addEventListener('experimentlab-open-admin', show)
+    return () => window.removeEventListener('experimentlab-open-admin', show)
+  }, [])
   useEffect(() => {
     if (!open) return
     const onDown = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) setOpen(false) }
@@ -121,30 +126,75 @@ export function SettingsMenu(): ReactElement {
   )
 }
 
+const GUIDE_KEY = 'experimentlab_guide_dismissed'
+
+function guideDismissed(): boolean {
+  try { return localStorage.getItem(GUIDE_KEY) === '1' } catch { return false }
+}
+
+/** The step content, shared by the Home card and the header dialog. */
+function GuideStep({ step, headingId }: { step: number; headingId?: string }): ReactElement {
+  const s = GUIDE_STEPS[step]!
+  return (
+    <>
+      <p className="faint small">Step {step + 1} of {GUIDE_STEPS.length}</p>
+      <h2 id={headingId}>{s.title}</h2>
+      <p>{s.body}</p>
+      <ol className="guide-dots" aria-hidden="true">
+        {GUIDE_STEPS.map((g, i) => <li key={g.title} className={i === step ? 'on' : ''} />)}
+      </ol>
+    </>
+  )
+}
+
+/** First-run guide on Home: four steps, dismissible, remembered in localStorage. Never blocks. */
+export function GuideCard({ example }: { example?: { to: string; name: string } | null }): ReactElement | null {
+  const [hidden, setHidden] = useState(guideDismissed)
+  const [step, setStep] = useState(0)
+  if (hidden) return null
+  const dismiss = () => {
+    try { localStorage.setItem(GUIDE_KEY, '1') } catch { /* not remembered */ }
+    setHidden(true)
+  }
+  const last = step === GUIDE_STEPS.length - 1
+  return (
+    <section className="guide-card" aria-label="How ExperimentLab works"
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight') setStep((i) => Math.min(i + 1, GUIDE_STEPS.length - 1))
+        if (e.key === 'ArrowLeft') setStep((i) => Math.max(i - 1, 0))
+        if (e.key === 'Escape') dismiss()
+      }}>
+      <div className="guide-card-body"><GuideStep step={step} /></div>
+      <div className="guide-card-foot">
+        <button type="button" className="link-btn" onClick={dismiss}>Don't show again</button>
+        <span className="row">
+          {step > 0 && <button type="button" className="btn small" onClick={() => setStep(step - 1)}>Back</button>}
+          {!last && <button type="button" className="btn small" onClick={() => setStep(step + 1)}>Next</button>}
+          {last && example && <Link className="btn small" to={example.to} onClick={dismiss}>Explore a simulated example</Link>}
+          {last && <button type="button" className="btn small" onClick={dismiss}>Got it</button>}
+        </span>
+      </div>
+    </section>
+  )
+}
+
 /** Opens the four-step "How this works" guide (docs/design.md §3.5). */
 export function HowItWorksButton({ asLink = false }: { asLink?: boolean }): ReactElement {
   const ref = useRef<HTMLDialogElement>(null)
   const [step, setStep] = useState(0)
+  const headingId = useId()
   const last = step === GUIDE_STEPS.length - 1
-  const s = GUIDE_STEPS[step]!
   return (
     <>
       <button type="button" className={asLink ? 'link-btn' : 'btn ghost small'} onClick={() => { setStep(0); ref.current?.showModal() }}>
         {!asLink && <HelpIcon width={15} />}How this works
       </button>
-      <dialog ref={ref} aria-labelledby="guide-title" className="guide"
+      <dialog ref={ref} aria-labelledby={headingId} className="guide"
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') setStep((i) => Math.min(i + 1, GUIDE_STEPS.length - 1))
           if (e.key === 'ArrowLeft') setStep((i) => Math.max(i - 1, 0))
         }}>
-        <div className="dialog-body">
-          <p className="faint small">Step {step + 1} of {GUIDE_STEPS.length}</p>
-          <h2 id="guide-title">{s.title}</h2>
-          <p>{s.body}</p>
-          <ol className="guide-dots" aria-hidden="true">
-            {GUIDE_STEPS.map((g, i) => <li key={g.title} className={i === step ? 'on' : ''} />)}
-          </ol>
-        </div>
+        <div className="dialog-body"><GuideStep step={step} headingId={headingId} /></div>
         <div className="dialog-foot">
           <button type="button" className="btn" onClick={() => ref.current?.close()}>Close</button>
           {step > 0 && <button type="button" className="btn" onClick={() => setStep(step - 1)}>Back</button>}
