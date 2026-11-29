@@ -120,19 +120,18 @@ describe('Studio: locked experiments', () => {
   })
 })
 
-describe('admin token dialog', () => {
+describe('admin token (Settings)', () => {
   it('saves to and clears from session storage', async () => {
-    mockApi({ 'GET /experiments': [] })
-    renderAt('/')
+    renderAt('/app/settings')
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Settings' }))
-    await user.click(screen.getByRole('button', { name: /Admin token/ }))
+    expect(document.querySelector('[data-token-state]')).toHaveAttribute('data-token-state', 'unset')
+    await user.click(screen.getByRole('button', { name: 'Set admin token' }))
     await user.type(screen.getByLabelText('Token'), 'abc'.repeat(12))
     await user.click(screen.getByRole('button', { name: 'Save' }))
     expect(getAdminToken()).toBe('abc'.repeat(12))
-    await user.click(await screen.findByRole('button', { name: 'Settings (admin on)' }))
-    await user.click(screen.getByRole('button', { name: /Admin token: on/ }))
-    await user.click(screen.getByRole('button', { name: 'Clear' }))
+    expect(await screen.findByRole('link', { name: 'Settings (admin token set)' })).toBeInTheDocument()
+    expect(document.querySelector('[data-token-state]')).toHaveAttribute('data-token-state', 'set')
+    await user.click(screen.getByRole('button', { name: 'Clear token' }))
     expect(getAdminToken()).toBeNull()
   })
 })

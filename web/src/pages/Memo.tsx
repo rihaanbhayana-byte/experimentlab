@@ -2,7 +2,7 @@
 // readable on a phone and printable. The Markdown and every number in it come from the API.
 import { useState, type ReactElement } from 'react'
 import Markdown from 'react-markdown'
-import { Link, useParams } from 'react-router-dom'
+import { useParams } from 'react-router-dom'
 import remarkGfm from 'remark-gfm'
 import { api } from '../api/client'
 import { SimulatedBadge, SimulatedBanner } from '../components/Badges'
@@ -13,6 +13,8 @@ import { CopyIcon, DownloadIcon, LockIcon, PrintIcon } from '../components/icons
 import { Loading } from '../components/Loading'
 import { fmtDate, shortHash } from '../format'
 import { useAsync } from '../useAsync'
+import { paths } from '../routes'
+import { PageHeader } from '../components/Layout'
 
 export function Memo(): ReactElement {
   const { key = '' } = useParams()
@@ -36,7 +38,7 @@ export function Memo(): ReactElement {
     <>
       <div className="page-head no-print">
         <div>
-          <div className="crumbs"><Link to="/">Experiments</Link> / <Link to={`/experiments/${key}/results`}>{key}</Link> / memo</div>
+          <PageHeader crumbs={[{ label: 'Experiments', to: paths.experiments }, { label: key, to: paths.results(key) }, { label: 'Memo' }]} simulated={data.is_simulated} />
           <h1>Decision memo</h1>
         </div>
         <div className="row">

@@ -251,3 +251,13 @@ export function firstSentence(text: string): string {
   const m = /^(.+?[.!?])(\s|$)/s.exec(text.trim())
   return (m ? m[1]! : text).trim()
 }
+
+/** "just now", "5 min ago", "3 h ago", "2 d ago", then the date. Formatting only. */
+export function fmtAgo(iso: string, now: number = Date.now()): string {
+  const s = Math.max(0, (now - new Date(iso).getTime()) / 1000)
+  if (s < 60) return 'just now'
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`
+  if (s < 7 * 86400) return `${Math.floor(s / 86400)} d ago`
+  return fmtDate(iso)
+}

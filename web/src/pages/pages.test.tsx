@@ -19,7 +19,7 @@ const under = resultsUnder as unknown as ResultsT
 describe('Experiments list', () => {
   it('groups by what needs attention and puts the experiment that reached its plan first', async () => {
     mockApi({ 'GET /experiments': list })
-    renderAt('/')
+    renderAt('/app/experiments')
     const table = await screen.findByRole('table', { name: 'Experiments' })
     const rows = Array.from(table.querySelectorAll<HTMLTableRowElement>('tr[data-key]'))
     expect(rows.map((r) => r.dataset.key)).toEqual(['ai-product-recs', 'ai-onboarding-tips', 'support-model-upgrade'])
@@ -41,7 +41,7 @@ describe('Experiments list', () => {
     expect(within(row('ai-onboarding-tips').cells[0]!).getByText(/^Launch treatment/)).toBeInTheDocument()
     expect(row('ai-onboarding-tips').cells[4]!.textContent).toBe('Launch')
     expect(within(row('support-model-upgrade')).getByText('Ran 5.2 days')).toBeInTheDocument()
-    expect(within(row('ai-product-recs')).getByText('Running 12.3 days')).toBeInTheDocument()
+    expect(within(row('ai-product-recs')).getByText('Running 12.2 days')).toBeInTheDocument()
     expect(within(table).getAllByText('Simulated')).toHaveLength(3)
     // Trust light and hypothesis come from the API's list fields (D-045).
     expect(row('ai-onboarding-tips').querySelector('[data-trust-light]')).toHaveAttribute('data-trust-light', 'pass')
@@ -56,7 +56,7 @@ describe('Experiments list', () => {
 
   it('teaches on the empty state and opens the four-step guide', async () => {
     mockApi({ 'GET /experiments': [] })
-    renderAt('/')
+    renderAt('/app/experiments')
     expect(await screen.findByText(/No experiments yet/)).toBeInTheDocument()
     const user = userEvent.setup()
     await user.click(within(document.querySelector('.empty') as HTMLElement).getByRole('button', { name: 'How this works' }))
@@ -68,7 +68,7 @@ describe('Experiments list', () => {
 
   it('shows API errors', async () => {
     mockApi({ 'GET /experiments': [500, { detail: 'database down' }] })
-    renderAt('/')
+    renderAt('/app/experiments')
     expect(await screen.findByText('database down')).toBeInTheDocument()
   })
 })
@@ -300,12 +300,17 @@ describe('Studio', () => {
 })
 
 describe('theme', () => {
-  it('toggles dark mode and remembers it', async () => {
+  it('cycles System → Light → Dark from the header and remembers the choice', async () => {
     mockApi({ 'GET /experiments': [] })
-    renderAt('/')
+    renderAt('/app/experiments')
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: /Switch to dark mode/ }))
+    await user.click(screen.getByRole('button', { name: 'Theme: System. Switch to Light' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+    await user.click(screen.getByRole('button', { name: 'Theme: Light. Switch to Dark' }))
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'))
     expect(localStorage.getItem('experimentlab_theme')).toBe('dark')
+    await user.click(screen.getByRole('button', { name: 'Theme: Dark. Switch to System' }))
+    expect(document.documentElement.dataset.theme).toBeUndefined()
+    expect(localStorage.getItem('experimentlab_theme')).toBeNull()
   })
 })

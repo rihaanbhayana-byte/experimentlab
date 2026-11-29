@@ -112,6 +112,7 @@ uv run --env-file ../.env python -m scripts.seed_demo                 # seed the
 uv run python -m analyst.eval --report                                # rebuild docs/analyst-eval.md: baseline + replayed recordings (Docker)
 uv run --env-file ../.env python -m analyst.eval --live --provider groq --resume   # MANUAL ONLY: live run on SIMULATED scenarios; records replies, resumable across days
 uv run python -m scripts.generate_event_vectors                       # regenerate testdata/event_vectors.json
+uv run python -m scripts.record_web_fixtures                          # re-record web/src/test/fixtures from the API (Docker)
 ```
 
 No test calls a live LLM. Analyst tests use scripted or recorded replies (`analyst/replay.py`); the Playwright stack runs the test-only fake `tests.fake_analyst:create_app`. Don't run the live eval unless the user asks: it spends free-tier quota.
@@ -212,3 +213,8 @@ The API must allow the dashboard origin (`EXPERIMENTLAB_DASHBOARD_ORIGIN`, defau
 - **Colors:** colors only in `web/src/styles/tokens.css` (AA-checked by `contrast.test.ts`).
 
 **Never hand-edit `testdata/event_vectors.json`**; change and run the script.
+
+**Phase 5.5 (product experience, design v2) is in progress** (`docs/design.md` v2, D-046 onward). Parts 1 to 5 each end with tests, light/dark screenshots, a self-review and a commit.
+- **Part 1 (done):** tokens v2 (indigo accent; cyan dashed "Simulated"; `contrast.test.ts` covers text 4.5:1, controls 3:1 and dark-block parity, D-047), Lucide icons, sidebar shell at `/app` with v1 redirects, landing at `/`, Overview (`GET /overview`, `GET /activity`, readiness and guardrail roll-ups in `app/overview.py`, D-048).
+- **Routes:** build in-app paths with `web/src/routes.ts`; pages set breadcrumbs with `usePageHeader`/`<PageHeader>`.
+- **Fixtures:** re-record web fixtures with `uv run python -m scripts.record_web_fixtures` (Docker).

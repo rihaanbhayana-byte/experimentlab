@@ -7,17 +7,22 @@ import { ADMIN_TOKEN, REPO } from './stack.ts'
 
 const OUT = join(REPO, 'docs', 'screenshots')
 
-async function shot(page: Page, name: string, theme: 'light' | 'dark', fullPage = true): Promise<void> {
+async function setTheme(page: Page, theme: 'light' | 'dark'): Promise<void> {
+  // Set the theme in place (no reload), so unsaved form state survives between captures.
   await page.emulateMedia({ colorScheme: theme })
-  const current = await page.evaluate(() => document.documentElement.dataset.theme ?? 'light')
-  if (current !== theme) {
-    // Use the real toggle: no reload, so unsaved form state survives between captures.
-    await page.getByRole('button', { name: `Switch to ${theme} mode` }).click()
-  }
+  await page.evaluate((t) => {
+    document.documentElement.dataset.theme = t
+    localStorage.setItem('experimentlab_theme', t)
+    window.dispatchEvent(new Event('experimentlab-theme'))
+  }, theme)
+}
+
+async function shot(page: Page, name: string, theme: 'light' | 'dark', fullPage = true): Promise<void> {
+  await setTheme(page, theme)
   await page.waitForLoadState('networkidle')
   await page.waitForSelector('.loading', { state: 'detached' })
   // Full-page captures: sticky elements would be pinned mid-page, so make them static.
-  await page.addStyleTag({ content: '.topbar, .sticky { position: static !important; }' })
+  await page.addStyleTag({ content: '.app-header, .sticky { position: static !important; } .sidebar { position: static !important; height: auto !important; }' })
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.mouse.move(0, 0)
   await page.screenshot({ path: join(OUT, `${name}-${theme}.png`), fullPage })
@@ -26,41 +31,103 @@ async function shot(page: Page, name: string, theme: 'light' | 'dark', fullPage 
 async function both(page: Page, name: string, fullPage = true): Promise<void> {
   await shot(page, name, 'light', fullPage)
   await shot(page, name, 'dark', fullPage)
-  await page.getByRole('button', { name: 'Switch to light mode' }).click()
+  await setTheme(page, 'light')
 }
 
-/** Open a page in light mode; `guide` keeps the first-run guide on Home (dismissed otherwise). */
-async function open(page: Page, path: string, ready: (p: Page) => Promise<void>, guide = false): Promise<void> {
+/** Open a page in light mode with the sidebar expanded. */
+async function open(page: Page, path: string, ready: (p: Page) => Promise<void>): Promise<void> {
   await page.goto(path)
-  await page.evaluate((g) => {
+  await page.evaluate(() => {
     localStorage.setItem('experimentlab_theme', 'light')
-    if (g) localStorage.removeItem('experimentlab_guide_dismissed')
-    else localStorage.setItem('experimentlab_guide_dismissed', '1')
-  }, guide)
+    localStorage.setItem('experimentlab_sidebar', 'expanded')
+  })
   await page.reload()
   await ready(page)
 }
 
 async function admin(page: Page): Promise<void> {
-  await page.goto('/')
+  await page.goto('/app')
   await page.evaluate((t) => sessionStorage.setItem('experimentlab_admin_token', t), ADMIN_TOKEN)
 }
 
-test('home and the first-run guide', async ({ page }) => {
-  await open(page, '/', (p) => expect(p.locator('tr[data-key]')).toHaveCount(3))
-  await both(page, '01-home')
-  await open(page, '/', (p) => expect(p.getByRole('region', { name: 'How ExperimentLab works' })).toBeVisible(), true)
-  await page.getByRole('region', { name: 'How ExperimentLab works' }).getByRole('button', { name: 'Next' }).click()
-  await both(page, '02-first-run-guide', false)
+// --- Design v2, Part 1 (first, while the seed is fresh) --------------------------------------
+
+test('v2: landing, overview, experiments, search, glossary, settings', async ({ page }) => {
+  // The landing page's product screenshot: the Overview at 1440x900, both themes.
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await open(page, '/app', (p) => expect(p.getByRole('list', { name: 'Key numbers' })).toBeVisible())
+  await expect(page.getByRole('list', { name: 'Recent activity' })).toBeVisible()
+  for (const theme of ['light', 'dark'] as const) {
+    await setTheme(page, theme)
+    await page.mouse.move(0, 0)
+    await page.screenshot({ path: join(REPO, 'web', 'public', 'landing', `overview-${theme}.png`) })
+  }
+  await page.setViewportSize({ width: 1280, height: 860 })
+
+  await open(page, '/', (p) => expect(p.getByRole('heading', { level: 1 })).toBeVisible())
+  await page.locator('.landing-shot img').first().scrollIntoViewIfNeeded()
+  await page.evaluate(() => Promise.all([...document.images].map((i) => i.complete ? null : new Promise((r) => { i.onload = r; i.onerror = r }))))
+  await both(page, 'v2-01-landing')
+
+  await open(page, '/app', (p) => expect(p.getByRole('list', { name: 'Key numbers' })).toBeVisible())
+  await expect(page.getByRole('list', { name: 'Recent activity' })).toBeVisible()
+  await both(page, 'v2-02-overview')
+
+  await open(page, '/app/experiments', (p) => expect(p.locator('tr[data-key]')).toHaveCount(3))
+  await both(page, 'v2-03-experiments')
+  await open(page, '/app/experiments?readiness=ready', (p) => expect(p.getByText('Showing: Ready to decide')).toBeVisible())
+  await shot(page, 'v2-03b-experiments-filtered', 'light')
+
+  await open(page, '/app', (p) => expect(p.getByRole('list', { name: 'Key numbers' })).toBeVisible())
+  await page.keyboard.press('ControlOrMeta+k')
+  await page.getByRole('dialog', { name: 'Search' }).getByRole('combobox').fill('ai')
+  await expect(page.getByRole('dialog', { name: 'Search' }).getByRole('option').first()).toBeVisible()
+  for (const theme of ['light', 'dark'] as const) {
+    await setTheme(page, theme)
+    await page.screenshot({ path: join(OUT, `v2-04-search-${theme}.png`) })
+  }
+  await page.keyboard.press('Escape')
+  await setTheme(page, 'light')
+
+  await page.getByRole('button', { name: 'Help' }).click()
+  await page.locator('#help-menu').getByRole('button', { name: /Glossary/ }).click()
+  await expect(page.getByRole('dialog', { name: 'Glossary' })).toBeVisible()
+  for (const theme of ['light', 'dark'] as const) {
+    await setTheme(page, theme)
+    await page.screenshot({ path: join(OUT, `v2-05-glossary-${theme}.png`) })
+  }
+  await page.keyboard.press('Escape')
+
+  await open(page, '/app/settings', (p) => expect(p.getByRole('radiogroup', { name: 'Theme' })).toBeVisible())
+  await both(page, 'v2-06-settings')
+
+  await page.evaluate(() => localStorage.setItem('experimentlab_sidebar', 'collapsed'))
+  await page.goto('/app')
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+  await shot(page, 'v2-07-sidebar-collapsed', 'light')
+
+  await page.setViewportSize({ width: 834, height: 1112 })
+  await open(page, '/app', (p) => expect(p.getByRole('list', { name: 'Key numbers' })).toBeVisible())
+  await page.evaluate(() => localStorage.removeItem('experimentlab_sidebar'))
+  await page.reload()
+  await expect(page.getByRole('list', { name: 'Key numbers' })).toBeVisible()
+  await shot(page, 'v2-08-tablet-overview', 'light')
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.reload()
+  await expect(page.getByRole('list', { name: 'Key numbers' })).toBeVisible()
+  await both(page, 'v2-09-phone-overview')
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  await page.screenshot({ path: join(OUT, 'v2-10-phone-drawer-light.png') })
+  await page.setViewportSize({ width: 1280, height: 860 })
 })
 
 test('results', async ({ page }) => {
   const verdict = (p: Page) => expect(p.getByRole('region', { name: 'Verdict' })).toBeVisible()
-  await open(page, '/experiments/ai-onboarding-tips/results', verdict)
+  await open(page, '/app/experiments/ai-onboarding-tips/results', verdict)
   await both(page, '06-results-clear-win')
-  await open(page, '/experiments/ai-product-recs/results', verdict)
+  await open(page, '/app/experiments/ai-product-recs/results', verdict)
   await both(page, '07-results-tradeoff')
-  await open(page, '/experiments/support-model-upgrade/results', verdict)
+  await open(page, '/app/experiments/support-model-upgrade/results', verdict)
   await both(page, '08-results-underpowered')
   // A glossary tip, open.
   await page.getByRole('region', { name: 'Verdict' }).getByRole('button', { name: /Early peeking/ }).click()
@@ -68,15 +135,15 @@ test('results', async ({ page }) => {
 })
 
 test('memo and offline vs online', async ({ page }) => {
-  await open(page, '/experiments/ai-product-recs/memo', (p) => expect(p.getByRole('article', { name: 'Decision memo' })).toBeVisible())
+  await open(page, '/app/experiments/ai-product-recs/memo', (p) => expect(p.getByRole('article', { name: 'Decision memo' })).toBeVisible())
   await both(page, '11-decision-memo-draft')
-  await open(page, '/offline-online', (p) => expect(p.getByRole('img', { name: /experiments/ }).first()).toBeVisible())
+  await open(page, '/app/offline-online', (p) => expect(p.getByRole('img', { name: /experiments/ }).first()).toBeVisible())
   await both(page, '12-offline-vs-online')
 })
 
 test('studio: guided steps, review, then the locked plan with an amendment', async ({ page }) => {
   await admin(page)
-  await open(page, '/new', (p) => expect(p.getByLabel('Name')).toBeVisible())
+  await open(page, '/app/experiments/new', (p) => expect(p.getByLabel('Name')).toBeVisible())
   await page.getByLabel('Name').fill('Smart reply suggestions')
   await page.getByRole('checkbox', { name: /Simulated experiment/ }).check()
   await page.getByLabel('What will change?').fill('Support agents see model-written suggested replies')
@@ -127,7 +194,7 @@ test('studio: guided steps, review, then the locked plan with an amendment', asy
 // labelled "fake" in the panel; it passes the real number-trace checks.
 test('second opinion, conclude and the frozen memo', async ({ page }) => {
   await admin(page)
-  await open(page, '/experiments/ai-product-recs/results', (p) => expect(p.getByRole('region', { name: 'Verdict' })).toBeVisible())
+  await open(page, '/app/experiments/ai-product-recs/results', (p) => expect(p.getByRole('region', { name: 'Verdict' })).toBeVisible())
   const panel = page.getByRole('region', { name: 'Skeptic analyst' })
   await panel.getByRole('button', { name: 'Get second opinion' }).click()
   await expect(panel.locator('[data-trace="passed"]')).toBeVisible()
@@ -145,9 +212,9 @@ test('second opinion, conclude and the frozen memo', async ({ page }) => {
 
 test('tablet and phone', async ({ page }) => {
   await page.setViewportSize({ width: 834, height: 1112 })
-  await open(page, '/experiments/ai-onboarding-tips/results', (p) => expect(p.getByRole('region', { name: 'Verdict' })).toBeVisible())
+  await open(page, '/app/experiments/ai-onboarding-tips/results', (p) => expect(p.getByRole('region', { name: 'Verdict' })).toBeVisible())
   await shot(page, '13-tablet-results', 'light')
   await page.setViewportSize({ width: 390, height: 844 })
-  await open(page, '/experiments/ai-onboarding-tips/memo', (p) => expect(p.getByRole('article', { name: 'Decision memo' })).toBeVisible())
+  await open(page, '/app/experiments/ai-onboarding-tips/memo', (p) => expect(p.getByRole('article', { name: 'Decision memo' })).toBeVisible())
   await shot(page, '14-phone-memo', 'light')
 })

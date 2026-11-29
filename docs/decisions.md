@@ -600,3 +600,74 @@ Record of significant technical and product decisions. Add new entries at the bo
 - **Decision:** `GET /experiments` adds two fields (additive, existing clients unaffected): `hypothesis` and `trust`, the worst status of SRM, peeking and each comparison's power and novelty checks (fail > warn > insufficient_data > pass; `null` before start). `app.results.worst_status` ranks statuses; it computes no statistics.
 - **Alternatives:** per-row results requests (N+1, slow on free tier); dropping the trust light.
 - **Consequences:** "Too early" shows while power can't be judged yet, so a running experiment rarely reads "Trustworthy" before it has enough data. That's deliberate.
+
+## D-046: Design v2 (product experience) is not in the spec yet; proposed as Phase 5.5
+- **Date:** 2026-11-29
+- **Phase:** between 5 and 6 (proposed)
+- **Status:** accepted 2026-11-29, with conditions (below)
+- **Context:** the user's brief asks for a premium redesign plus new capabilities: visitor sandboxes, a Playground simulator with a sealed hidden truth, an AI Copilot (a new analyst job), module screens (flags, metrics, events, decision log), a guided tour and an admin console. Only the landing page is in `docs/spec.md` (Phase 6). CLAUDE.md rule 6 forbids building later or unplanned features without the user's say. The audit (`docs/design.md` §0) also found four constraints:
+  - the 24h sandbox purge conflicts with the delete-blocking triggers (D-010, D-016, D-036)
+  - storing playground events would exhaust Neon's 0.5 GB free tier
+  - the canonical pre-registration includes nulls, so an optional metric label must be left out of the canonical form when unset
+  - Groq's ~10 analyses/day needs a global visitor budget, not just a per-visitor cap
+- **Decision (proposed):**
+  - add "Phase 5.5: Product experience (design v2)" to `docs/spec.md`, built in five parts (`docs/design.md` §13)
+  - scope the purge to expired visitor rows through one SQL function
+  - generate playground events on demand into in-memory DuckDB, guarded by a Postgres parity test
+  - omit Reports and Integrations (no backend)
+  - use deterministic versions of the Overview briefing and wizard suggestions
+- **Alternatives:** build it all inside Phase 6 (mixes deploy risk with a large UI change); soft-expire sandboxes (append-only kept, but storage grows without bound); store playground events (storage).
+- **Approval conditions (user, 2026-11-29):**
+  - deletes are allowed only for expired visitor-sandbox rows, through one SQL function; owner and seeded rows are untouchable, with tests
+  - Playground events are generated deterministically from the stored seed and pass through the same aggregation and stats engine as real data; the path skips the ingest Worker (recorded again in the simulator decision)
+  - visitors only may conclude without a review when the AI quota is used up, and the memo states "No second opinion: AI quota reached"
+  - indigo accent plus cyan "Simulated", which keeps its own color; every color pair passes WCAG AA in both themes
+  - deferred as future work: an AI-written Overview briefing (needs a multi-experiment analyst job) and AI hypothesis/metric suggestions in the wizard (new prompt, eval and quota); both ship as deterministic versions. Reports and Integrations are omitted (no backend).
+  - raw events of real experiments are owner-only; seeded and simulated events are visible to everyone
+- **Consequences:** `docs/spec.md` gains Phase 5.5 before Phase 6. Decisions D-047 to D-055 are reserved for the parts.
+
+## D-047: Design system v2: indigo accent, cyan "Simulated", Lucide, tested contrast
+- **Date:** 2026-11-29
+- **Phase:** 5.5, Part 1
+- **Status:** accepted
+- **Context:** the v2 brief asks for a restrained indigo accent with semantic colors only for status, and a "Simulated" color distinct from the accent. Petrol (D-030, D-044) is replaced, and violet would read as the indigo accent.
+- **Decision:**
+  - **Tokens:** all in `web/src/styles/tokens.css`; values in `docs/design.md` §2.1. Light canvas `#f7f8fa` with white cards; ink `#0f172a`; accent `#4f46e5` (dark `#a5b4fc`).
+  - **Simulated:** cyan `#0e7490` (dark `#5fd4e6`) plus a dashed border and a flask icon, so it differs from the accent and every status by color *and* shape.
+  - **`contrast.test.ts`:**
+    - every text pair, including `sim`, `neutral` and accent on `accent-soft`, meets 4.5:1 in both themes
+    - form-control boundaries (new `--control-line`) and the accent meet 3:1 (WCAG 1.4.11)
+    - `sim` differs from the accent and every status color
+    - the OS-dark block equals the explicit dark block
+    - the test caught `--launch` on `--launch-bg` at 4.47:1, so `--launch` is `#137a3a`
+  - **Icons:** Lucide via `lucide-react` (ISC, free, no network; tree-shaken, about +35 KB to the bundle including the new pages). `components/icons.tsx` keeps the app's icon names as thin wrappers.
+  - **Type:** title 22, section 16, body 14, small 13 (Inter, unchanged dependency).
+- **Alternatives:** keep petrol (rejected by the brief); Heroicons (fewer icons); violet "Simulated" (too close to indigo).
+- **Consequences:** every screen changes color at once; the v1 pages keep working and get rebuilt in Parts 2 to 4. Screenshots are regenerated.
+
+## D-048: Shell v2, `/app` routes with v1 redirects, readiness and the Overview API
+- **Date:** 2026-11-29
+- **Phase:** 5.5, Part 1
+- **Status:** accepted
+- **Context:** the brief replaces the top nav with a sidebar, adds a public landing page and an Overview with KPIs, attention reasons and recent activity, and asks for lifecycle, readiness and recommendation to be separate signals.
+- **Decision:**
+  - **Routes:** landing at `/`, the product under `/app`, every path built in `web/src/routes.ts`. v1 paths (`/new`, `/experiments/…`, `/offline-online`) redirect with their query string. Unknown paths show a not-found page.
+  - **Shell:**
+    - sidebar: collapsible and remembered in `localStorage`; collapsed by default below 1280px; a drawer `<dialog>` below 768px
+    - header: breadcrumbs that pages declare through `usePageHeader` / `<PageHeader>`, with the Simulated tag
+    - ⌘K search over the already-fetched list; theme cycles System → Light → Dark
+    - Settings page; Help menu ("How this works", searchable Glossary drawer); a skip link
+    - the sidebar shows only modules that work today
+  - **API, additive:**
+    - `ExperimentSummary` gains `locked_at`, `started_at`, `stopped_at`, `concluded_at`, `readiness` and a `guardrails` roll-up (held / breached / inconclusive)
+    - `GET /overview` returns KPI counts, the attention list with reason codes, and `has_simulated`
+    - `GET /activity?limit` returns locks, starts, stops, conclusions with the decision, and amendments with the reason
+    - the rules are pure functions in `app/overview.py`, with unit tests: they rank and count; no statistics
+    - like the list, neither endpoint logs a result view (tested)
+  - **Readiness:** "investigate" if the verdict is invalid/error or trust is warn/fail; else "ready" if stopped or at ≥ 100% of plan; else "collecting"; none for draft, locked or concluded.
+  - **Briefing:** a deterministic template over API counts, labeled "From the stats engine · no AI" (the AI briefing is future work, D-046).
+  - **Fixtures:** `api/scripts/record_web_fixtures.py` records real API responses for the SIMULATED seed into `web/src/test/fixtures/`.
+- **Alternatives:** counting KPIs in the browser from `/experiments` (rejected: rule logic would live in two places); a router-level redirect table in the server (no server for the static app yet).
+- **Consequences:**
+  - the guide card leaves the dashboard; "How this works" lives in Help until the Part 4 tour
+  - the activity feed shows real lifecycle times, so freshly seeded simulated experiments read "just now" although their data spans 14 days; durations use `days_running`

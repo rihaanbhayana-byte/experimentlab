@@ -6,6 +6,8 @@ afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   sessionStorage.clear()
+  localStorage.clear()
+  delete document.documentElement.dataset.theme
 })
 
 // jsdom has no <dialog> modal support.

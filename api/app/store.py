@@ -26,6 +26,7 @@ from app.prereg import (
     verify_chain,
 )
 from app.schemas import (
+    ActivityItem,
     AmendmentCreate,
     AmendmentOut,
     AnalystRunOut,
@@ -469,3 +470,35 @@ def get_decision_memo(conn: Connection, key: str) -> tuple[DecisionRecordOut, st
     if row is None:
         return None
     return DecisionRecordOut(**{k: row[k] for k in DecisionRecordOut.model_fields}), row["markdown"]
+
+
+# --- Activity feed (design v2 §5.2, D-048) ----------------------------------------------
+
+_ACTIVITY_SQL = """
+select * from (
+    select p.locked_at as at, 'locked' as kind, e.key, e.name, e.is_simulated, null as detail
+      from preregistrations p join experiments e on e.id = p.experiment_id
+     where p.locked_at is not null
+    union all
+    select l.at, l.event, e.key, e.name, e.is_simulated,
+           case when l.event = 'concluded' then m.human_decision end
+      from experiment_lifecycle l join experiments e on e.id = l.experiment_id
+      left join decision_memos m on m.experiment_id = e.id
+    union all
+    select a.created_at, 'amended', e.key, e.name, e.is_simulated, a.reason
+      from preregistration_amendments a join experiments e on e.id = a.experiment_id
+) feed
+order by at desc, key
+limit %s
+"""
+
+
+def list_activity(conn: Connection, limit: int) -> list[ActivityItem]:
+    """Locks, starts, stops, conclusions and amendments, newest first."""
+    with conn.cursor(row_factory=dict_row) as cur:
+        cur.execute(_ACTIVITY_SQL, (limit,))
+        return [
+            ActivityItem(at=r["at"], kind=r["kind"], experiment_key=r["key"], name=r["name"],
+                         is_simulated=r["is_simulated"], detail=r["detail"])
+            for r in cur.fetchall()
+        ]  # fmt: skip

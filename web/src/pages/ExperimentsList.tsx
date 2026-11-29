@@ -1,20 +1,43 @@
 import type { ReactElement } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { ExperimentSummary } from '../api/types'
 import { SimulatedBadge, StatusIcon, VerdictBadge } from '../components/Badges'
 import { ErrorBox } from '../components/ErrorBox'
 import { FlagIcon, PlusIcon } from '../components/icons'
-import { GuideCard, HowItWorksButton } from '../components/Layout'
+import { HowItWorksButton, usePageHeader } from '../components/Layout'
 import { Loading } from '../components/Loading'
 import { HOME } from '../copy/home'
 import { TRUST_LIGHT } from '../copy/verdicts'
-import { directionHint, fmtElapsed, fmtInt, fmtProgress, metricName } from '../format'
+import { READINESS_LABEL } from '../copy/overview'
+import { VERDICT_LABEL, directionHint, fmtElapsed, fmtInt, fmtProgress, metricName } from '../format'
+import { experimentHome, paths } from '../routes'
 import { useAsync } from '../useAsync'
 import { groupExperiments, progressState, reachedPlan } from './listGroups'
 
-function target(s: ExperimentSummary): string {
-  return s.status === 'draft' || s.status === 'locked' ? `/experiments/${s.key}` : `/experiments/${s.key}/results`
+const target = experimentHome
+
+/** Filters from the URL (the Overview's KPI cards link here with them). Each value can be a
+ * comma list. They filter the list the API returned; nothing is computed. */
+const FILTER_KEYS = ['status', 'readiness', 'verdict'] as const
+type FilterKey = (typeof FILTER_KEYS)[number]
+
+export function applyFilters(list: ExperimentSummary[], params: URLSearchParams): ExperimentSummary[] {
+  const active = FILTER_KEYS.map((k) => [k, params.get(k)?.split(',').filter(Boolean) ?? []] as const)
+    .filter(([, v]) => v.length > 0)
+  return list.filter((s) => active.every(([k, values]) => values.includes(String(s[k as FilterKey] ?? ''))))
+}
+
+function filterLabel(params: URLSearchParams): string | null {
+  const parts: string[] = []
+  const status = params.get('status')
+  const readiness = params.get('readiness')
+  const verdict = params.get('verdict')
+  if (verdict === 'ship') parts.push('Recommended launches')
+  else if (verdict) parts.push(`Verdict: ${verdict.split(',').map((v) => VERDICT_LABEL[v as keyof typeof VERDICT_LABEL] ?? v).join(', ')}`)
+  if (readiness) parts.push(readiness.split(',').map((r) => READINESS_LABEL[r as keyof typeof READINESS_LABEL] ?? r).join(', '))
+  if (status && verdict !== 'ship') parts.push(status.split(',').map((x) => x[0]!.toUpperCase() + x.slice(1)).join(', '))
+  return parts.length ? parts.join(' · ') : null
 }
 
 // The track shows 0–125% of plan so overshoot stays visible; the marker sits at 100%.
@@ -83,10 +106,13 @@ function Row({ s, onOpen }: { s: ExperimentSummary; onOpen: () => void }): React
 }
 
 export function ExperimentsList(): ReactElement {
+  usePageHeader([{ label: 'Experiments' }])
   const { data, error, loading, slow, reload } = useAsync(() => api.listExperiments(), [])
   const navigate = useNavigate()
-  const groups = data ? groupExperiments(data) : []
-  const example = data?.find((s) => s.is_simulated && s.status !== 'draft' && s.status !== 'locked')
+  const [params, setParams] = useSearchParams()
+  const filtered = data ? applyFilters(data, params) : null
+  const groups = filtered ? groupExperiments(filtered) : []
+  const label = filterLabel(params)
 
   return (
     <>
@@ -98,25 +124,36 @@ export function ExperimentsList(): ReactElement {
             <div className="small home-summary">
               <span data-summary>{groups.map((g) => HOME.summary[g.group](g.items.length)).join(' · ')}</span>
               <span className="faint"> · </span>
-              <HowItWorksButton asLink />
+              <HowItWorksButton />
             </div>
           )}
         </div>
-        <Link to="/new" className="btn primary"><PlusIcon width={15} />New experiment</Link>
+        <Link to={paths.newExperiment} className="btn primary"><PlusIcon />New experiment</Link>
       </div>
-      {data && <GuideCard example={example ? { to: target(example), name: example.name } : null} />}
+      {label && (
+        <div className="filter-bar" role="status" data-filter>
+          <span className="small">Showing: <strong>{label}</strong></span>
+          <button type="button" className="link-btn small" onClick={() => setParams({})}>Clear filters</button>
+        </div>
+      )}
       <div className="card">
         {loading && <Loading label="Loading experiments…" slow={slow} lines={3} />}
         {error && <div className="card-body" style={{ paddingTop: 16 }}><ErrorBox error={error} onRetry={reload} /></div>}
         {data && data.length === 0 && (
           <div className="empty stack" style={{ gap: 10, justifyItems: 'center' }}>
             <p>{HOME.empty}</p>
-            <p><Link to="/new" className="btn">Create your first experiment</Link></p>
+            <p><Link to={paths.newExperiment} className="btn">Create your first experiment</Link></p>
             <p className="faint small">{HOME.emptySeed}</p>
-            <HowItWorksButton asLink />
+            <HowItWorksButton />
           </div>
         )}
-        {data && data.length > 0 && (
+        {data && data.length > 0 && filtered?.length === 0 && (
+          <div className="empty">
+            <p>No experiments match these filters.</p>
+            <button type="button" className="btn" onClick={() => setParams({})}>Clear filters</button>
+          </div>
+        )}
+        {filtered && filtered.length > 0 && (
           <div className="table-wrap">
             <table aria-label="Experiments" className="exp-table">
               <thead>

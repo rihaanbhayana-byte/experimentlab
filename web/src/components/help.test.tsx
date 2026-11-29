@@ -84,25 +84,37 @@ describe('Nudge', () => {
   })
 })
 
-describe('first-run guide', () => {
-  it('walks four steps on Home and stays dismissed', async () => {
+describe('"How this works" (Help menu)', () => {
+  it('no longer takes space on the list, and opens from Help as a four-step dialog', async () => {
     mockApi({ 'GET /experiments': list })
-    const { unmount } = renderAt('/')
-    const guide = await screen.findByRole('region', { name: 'How ExperimentLab works' })
-    const user = userEvent.setup()
-    for (const title of ["What's an experiment?", 'Plan and lock', 'Read results']) {
-      expect(within(guide).getByRole('heading', { name: title })).toBeInTheDocument()
-      await user.click(within(guide).getByRole('button', { name: 'Next' }))
-    }
-    expect(within(guide).getByRole('heading', { name: 'Decide' })).toBeInTheDocument()
-    expect(within(guide).getByRole('link', { name: 'Explore a simulated example' })).toBeInTheDocument()
-    await user.click(within(guide).getByRole('button', { name: 'Got it' }))
-    expect(screen.queryByRole('region', { name: 'How ExperimentLab works' })).toBeNull()
-    unmount()
-    mockApi({ 'GET /experiments': list })
-    renderAt('/')
+    renderAt('/app/experiments')
     await screen.findByRole('table', { name: 'Experiments' })
     expect(screen.queryByRole('region', { name: 'How ExperimentLab works' })).toBeNull()
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Help' }))
+    await user.click(within(document.getElementById('help-menu')!).getByRole('button', { name: /How this works/ }))
+    const guide = await screen.findByRole('dialog', { name: "What's an experiment?" })
+    for (const title of ['Plan and lock', 'Read results', 'Decide']) {
+      await user.click(within(guide).getByRole('button', { name: 'Next' }))
+      expect(within(guide).getByRole('heading', { name: title })).toBeInTheDocument()
+    }
+    expect(within(guide).getByRole('button', { name: 'Got it' })).toBeInTheDocument()
+  })
+
+  it('opens the searchable glossary from Help', async () => {
+    mockApi({ 'GET /experiments': list })
+    renderAt('/app/experiments')
+    const user = userEvent.setup()
+    await user.click(screen.getByRole('button', { name: 'Help' }))
+    await user.click(within(document.getElementById('help-menu')!).getByRole('button', { name: /Glossary/ }))
+    const drawer = await screen.findByRole('dialog', { name: 'Glossary' })
+    expect(within(drawer).getByText('Power')).toBeInTheDocument()
+    await user.type(within(drawer).getByLabelText('Search the glossary'), 'traffic split')
+    expect(within(drawer).getByText('Traffic split check (SRM)')).toBeInTheDocument()
+    expect(within(drawer).queryByText('Power')).toBeNull()
+    await user.clear(within(drawer).getByLabelText('Search the glossary'))
+    await user.type(within(drawer).getByLabelText('Search the glossary'), 'zzzz')
+    expect(within(drawer).getByText(/No terms match/)).toBeInTheDocument()
   })
 })
 
@@ -111,7 +123,7 @@ describe('slow first load', () => {
     vi.useFakeTimers()
     try {
       vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}))
-      renderAt('/')
+      renderAt('/app/experiments')
       expect(screen.getByRole('status')).toHaveTextContent('Loading experiments…')
       expect(screen.queryByText(/Waking up the server/)).toBeNull()
       await act(async () => { vi.advanceTimersByTime(4100) })

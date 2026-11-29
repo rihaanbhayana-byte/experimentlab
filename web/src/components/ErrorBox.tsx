@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
 import { API_URL, ApiError } from '../api/client'
+import { paths } from '../routes'
 
 /** The command that starts the API locally, matching API_URL's port (CLAUDE.md). */
 export function startCommand(apiUrl: string = API_URL): string | null {
@@ -59,7 +60,7 @@ export function ErrorBox({ error, onRetry }: { error: unknown; onRetry?: () => v
       {(status === 401 || status === 404 || retry) && (
         <div className="error-actions">
           {status === 401 && <button type="button" className="btn small" onClick={openAdminDialog}>Set admin token</button>}
-          {status === 404 && <Link to="/" className="btn small">Back to experiments</Link>}
+          {status === 404 && <Link to={paths.experiments} className="btn small">Back to experiments</Link>}
           {retry}
         </div>
       )}

@@ -11,6 +11,7 @@ import { Loading } from '../components/Loading'
 import { NUDGE } from '../copy/nudges'
 import { DASH, fmtInt, fmtP, fmtPct, fmtSigned } from '../format'
 import { useAsync } from '../useAsync'
+import { paths } from '../routes'
 
 const two = (x: number | null): string => (x == null ? DASH : x.toFixed(2))
 
@@ -38,7 +39,7 @@ export function OfflineOnline(): ReactElement {
       {data.rows.length === 0 ? (
         <div className="card empty">
           <p>Nothing to compare yet. Once experiments with offline eval scores finish, this shows whether your evals predict real users.</p>
-          <p style={{ marginTop: 12 }}><Link to="/" className="btn">Go to experiments</Link></p>
+          <p style={{ marginTop: 12 }}><Link to={paths.experiments} className="btn">Go to experiments</Link></p>
         </div>
       ) : (
         <div className="stack">
@@ -81,7 +82,7 @@ export function OfflineOnline(): ReactElement {
                     <tbody>
                       {data.rows.map((r) => (
                         <tr key={`${r.experiment_key}-${r.variant}-${r.eval_name}`}>
-                          <td><Link to={`/experiments/${r.experiment_key}/results`}>{r.name}</Link> {r.is_simulated && <SimulatedBadge />}</td>
+                          <td><Link to={paths.results(r.experiment_key)}>{r.name}</Link> {r.is_simulated && <SimulatedBadge />}</td>
                           <td>{r.eval_name}</td>
                           <td className="mono">{r.metric_key}</td>
                           <td className="num">{fmtSigned(r.offline_delta)}</td>

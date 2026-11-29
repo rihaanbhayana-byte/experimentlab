@@ -1,0 +1,42 @@
+{
+  "counts": {
+    "total": 3,
+    "running": 1,
+    "ready": 2,
+    "investigate": 1,
+    "recommended_launch": 1
+  },
+  "attention": [
+    {
+      "key": "support-model-upgrade",
+      "name": "Larger model for support chat",
+      "is_simulated": true,
+      "status": "stopped",
+      "reason": "trust_warn",
+      "readiness": "investigate",
+      "verdict": "inconclusive",
+      "headline": "No significant effect, and too little data to rule one out"
+    },
+    {
+      "key": "ai-product-recs",
+      "name": "LLM product recommendations",
+      "is_simulated": true,
+      "status": "running",
+      "reason": "reached_plan",
+      "readiness": "ready",
+      "verdict": "tradeoff",
+      "headline": "Treatment wins on the primary metric but breaches a guardrail"
+    },
+    {
+      "key": "ai-onboarding-tips",
+      "name": "AI-written onboarding tips",
+      "is_simulated": true,
+      "status": "stopped",
+      "reason": "reached_plan",
+      "readiness": "ready",
+      "verdict": "ship",
+      "headline": "Launch treatment: it won on the primary metric and every guardrail held"
+    }
+  ],
+  "has_simulated": true
+}

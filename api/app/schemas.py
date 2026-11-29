@@ -348,6 +348,60 @@ class ExperimentSummary(BaseModel):
     hypothesis: str = ""
     # Worst trust-check status for started experiments, else None (D-045).
     trust: Literal["pass", "warn", "fail", "insufficient_data"] | None = None
+    # Design v2 (D-048), all additive.
+    locked_at: datetime | None = None
+    started_at: datetime | None = None
+    stopped_at: datetime | None = None
+    concluded_at: datetime | None = None
+    # Statistical readiness, separate from lifecycle status and the verdict.
+    readiness: Literal["ready", "collecting", "investigate"] | None = None
+    # Guardrail checks across treatment variants: held / breached / inconclusive counts.
+    guardrails: GuardrailRollup | None = None
+
+
+class GuardrailRollup(BaseModel):
+    held: int
+    breached: int
+    inconclusive: int
+
+
+class OverviewCounts(BaseModel):
+    total: int
+    running: int
+    ready: int
+    investigate: int
+    recommended_launch: int
+
+
+class AttentionItem(BaseModel):
+    key: str
+    name: str
+    is_simulated: bool
+    status: ExperimentStatus
+    reason: Literal[
+        "error", "invalid", "trust_fail", "trust_warn", "reached_plan", "stopped_undecided",
+        "locked_not_started",
+    ]  # fmt: skip
+    readiness: Literal["ready", "collecting", "investigate"] | None
+    verdict: str
+    headline: str
+
+
+class OverviewOut(BaseModel):
+    counts: OverviewCounts
+    attention: list[AttentionItem]
+    # CLAUDE.md rule 5: the Overview says so when any experiment shown is simulated.
+    has_simulated: bool
+
+
+class ActivityItem(BaseModel):
+    at: datetime
+    kind: Literal["locked", "started", "stopped", "concluded", "amended"]
+    experiment_key: str
+    name: str
+    is_simulated: bool
+    # Amendment reason, or the human decision for a conclusion.
+    detail: str | None = None
 
 
 class ConfigOut(BaseModel):

@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import { NavLink } from 'react-router-dom'
 import type { ExperimentStatus } from '../api/types'
+import { paths } from '../routes'
 
 /** Plan · Results · Memo for one experiment. Results and Memo exist once it has started. */
 export function ExperimentTabs({ expKey, status }: { expKey: string; status: ExperimentStatus }): ReactElement {
@@ -13,9 +14,9 @@ export function ExperimentTabs({ expKey, status }: { expKey: string; status: Exp
     )
   return (
     <nav className="exp-tabs" aria-label="Experiment pages">
-      {tab(`/experiments/${expKey}`, 'Plan', true, true)}
-      {tab(`/experiments/${expKey}/results`, 'Results', started)}
-      {tab(`/experiments/${expKey}/memo`, 'Memo', started)}
+      {tab(paths.plan(expKey), 'Plan', true, true)}
+      {tab(paths.results(expKey), 'Results', started)}
+      {tab(paths.memo(expKey), 'Memo', started)}
     </nav>
   )
 }

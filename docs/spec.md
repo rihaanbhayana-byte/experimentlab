@@ -153,9 +153,18 @@ Pure, deterministic Python in `/api/stats` with Pytest.
 - Conclude an experiment, recording the decision with its memo (D-014)
 - **Exit:** tests with mocked LLM responses cover tool routing, fallback, and the provenance validator (including rejecting made-up numbers); no test depends on a live LLM call.
 
+### Phase 5.5: Product experience (design v2, D-046)
+Approved 2026-11-29. Spec: `docs/design.md` (v2). A product-experience redesign: statistics, decision rules, analyst checks and existing endpoints are unchanged; additions are additive. Built in five parts, each ending with the full suite passing, light and dark screenshots, a self-review and a commit:
+- **Part 1:** design system v2 (indigo accent, distinct cyan "Simulated", Lucide), sidebar shell and header, landing page (without the live experiment), Overview (`GET /overview`, `GET /activity`, summary readiness and guardrail roll-ups)
+- **Part 2:** Experiments workspace (search, filters, table/grid) and Experiment detail (scorecard, guardrails, segments, second opinion, decision); optional metric display label, kept out of the hash when unset
+- **Part 3:** 6-step creation wizard; visitor sandboxes (private, 24h, max 5 experiments; deletes only for expired visitor rows through one SQL function); Playground (seeded on-demand events through the same aggregation and stats engine, sealed hidden truth, playback, reveal, challenges)
+- **Part 4:** Offline vs online workspace, AI Copilot (new `question` analyst job, cache, quotas), Feature flags, Metrics library, Event explorer (raw events of real experiments are owner-only), Decision log, guided tour, admin console (server-side protected)
+- **Part 5:** responsive and accessibility pass, full regression, final screenshots
+- **Exit:** every part's criteria in `docs/design.md` §13 met; `uv run pytest -m "slow or not slow"`, SDK, Worker, web checks and Playwright pass.
+
 ### Phase 6: Live demo + deploy
 - Deploy web, API and Worker on free tiers
-- Landing page with the live experiment (pre-registered and locked before launch)
+- The live experiment on the landing page (pre-registered and locked before launch); the landing page itself ships in Phase 5.5
 - Public read-only results page with trust panel
 - CORS on the API for the landing-page origin (D-014)
 - Privacy review: no PII, anonymous IDs only

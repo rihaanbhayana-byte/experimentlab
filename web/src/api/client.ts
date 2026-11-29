@@ -2,6 +2,7 @@
 // token, which the user pastes into the Admin dialog. It lives in sessionStorage only
 // (D-027), so it is gone when the tab closes and is never written to disk by the app.
 import type {
+  ActivityItem,
   AnalystJob,
   AnalystRun,
   Calibration,
@@ -11,6 +12,7 @@ import type {
   Memo,
   Metric,
   OfflineEval,
+  Overview,
   PlanOut,
   PreRegistration,
   Results,
@@ -97,6 +99,8 @@ const enc = encodeURIComponent
 
 export const api = {
   listExperiments: () => request<ExperimentSummary[]>('GET', '/experiments'),
+  overview: () => request<Overview>('GET', '/overview'),
+  activity: (limit = 8) => request<ActivityItem[]>('GET', `/activity?limit=${limit}`),
   getExperiment: (key: string) => request<Experiment>('GET', `/experiments/${enc(key)}`),
   createExperiment: (body: {
     key: string

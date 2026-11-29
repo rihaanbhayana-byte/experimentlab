@@ -275,6 +275,15 @@ def test_conclude_running_experiment_stops_and_freezes_the_memo(
     assert ac.get(f"/experiments/{RECS}/results").status_code == 200
     rows = {s["key"]: s for s in ac.get("/experiments").json()}
     assert rows[RECS]["status"] == "concluded"
+    # D-048: decided experiments have no readiness, and the feed records the decision.
+    assert rows[RECS]["readiness"] is None and rows[RECS]["concluded_at"]
+    feed = [a for a in ac.get("/activity", params={"limit": 100}).json()
+            if a["experiment_key"] == RECS]  # fmt: skip
+    assert feed[0]["kind"] in ("concluded", "stopped")
+    assert {"kind": "concluded", "detail": "Iterate"}.items() <= next(
+        a for a in feed if a["kind"] == "concluded"
+    ).items()
+    assert RECS not in {a["key"] for a in ac.get("/overview").json()["attention"]}
 
 
 def test_conclude_without_a_run_analyzes_first(

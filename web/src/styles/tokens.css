@@ -1,112 +1,141 @@
-/* ExperimentLab design tokens (docs/design.md §2.1). The only place colors are defined.
-   Light and dark are each chosen, not inverted. Every text/background pair used for text
-   meets WCAG AA (checked by web/src/styles/contrast.test.ts). */
+/* ExperimentLab design tokens v2 (docs/design.md §2.1, D-047). The only place colors are
+   defined. Light and dark are each chosen, not inverted. Every text/background pair used for
+   text meets WCAG AA in both themes (checked by web/src/styles/contrast.test.ts). */
 
 :root {
   color-scheme: light;
-  /* Layers */
-  --page: #f7f7f5;
+  /* Layers: off-white canvas, white cards. */
+  --page: #f7f8fa;
   --surface: #ffffff;
-  --surface-2: #fafaf9;
-  --surface-sunk: #f1f1ee;
-  /* Text: primary, secondary, faint. */
-  --ink: #18181b;
-  --ink-2: #52525b;
-  --ink-3: #6b6b73;
+  --surface-2: #f9fafb;
+  --surface-sunk: #f2f4f7;
+  /* Text: deep slate, secondary, faint (all AA on every layer). */
+  --ink: #0f172a;
+  --ink-2: #475569;
+  --ink-3: #5b6779;
   /* Lines */
-  --line: #e5e5e2;
-  --line-strong: #cacac6;
-  --grid: #ececea;
-  --axis: #c2c2c2;
-  /* Petrol: the one brand accent (primary button, links, focus, chart marks). */
-  --accent: #0a6c7d;
+  --line: #e4e7ec;
+  --line-strong: #cdd3dc;
+  /* Boundaries of form controls: 3:1 against every layer (WCAG 1.4.11). */
+  --control-line: #7a879b;
+  --grid: #edf0f4;
+  --axis: #b8c0cc;
+  /* Indigo: the one accent (primary button, links, focus, chart marks). */
+  --accent: #4f46e5;
   --accent-ink: #ffffff;
-  --accent-soft: #e1eff1;
-  --series: #0f7d8f;
-  --series-soft: rgba(15, 125, 143, 0.16);
+  --accent-soft: #eef0ff;
+  --accent-line: #c7cbfb;
+  --series: #4f46e5;
+  --series-soft: rgba(79, 70, 229, 0.14);
+  --logo: #4f46e5;
+  --logo-ink: #ffffff;
 
-  /* Verdicts, each always paired with an icon and a word. */
-  --launch: #0f6b2f; --launch-bg: #e3f2e7; --launch-line: #a8d5b4;
-  --iterate: #8a5300; --iterate-bg: #fdf0d5; --iterate-line: #efcb84;
-  --kill: #b3261e; --kill-bg: #fbe8e6; --kill-line: #efb1ab;
-  --collect: #3f5677; --collect-bg: #e8edf5; --collect-line: #c3cfe0;
+  /* Verdicts and statuses: small indicators only, always with an icon and a word. */
+  --launch: #137a3a; --launch-bg: #e8f5ec; --launch-line: #b5dcc0;
+  --iterate: #b45309; --iterate-bg: #fdf3e3; --iterate-line: #f0cf9a;
+  --kill: #b91c1c; --kill-bg: #fdecec; --kill-line: #f3b8b8;
+  --collect: #3d5a80; --collect-bg: #ebf0f6; --collect-line: #c6d2e2;
 
   /* Check status (pass / warn / fail / not enough data), same pairing rule. */
   --good: var(--launch); --good-bg: var(--launch-bg); --good-line: var(--launch-line);
   --warn: var(--iterate); --warn-bg: var(--iterate-bg); --warn-line: var(--iterate-line);
   --bad: var(--kill); --bad-bg: var(--kill-bg); --bad-line: var(--kill-line);
-  --neutral: #4b5563; --neutral-bg: #eef0f3; --neutral-line: #d3d7de;
+  --neutral: #4b5563; --neutral-bg: #f1f3f6; --neutral-line: #d5dae1;
 
-  /* "Simulated" label only. Never used for AI. */
-  --sim: #6a3fc9; --sim-bg: #f1ecfc; --sim-line: #d5c7f5;
+  /* "Simulated" only: cyan, plus a dashed border and a flask icon. Not the accent, not a status. */
+  --sim: #0e7490; --sim-bg: #e6f6f9; --sim-line: #7cc4d3;
 
-  /* Shape, space, type */
-  --radius: 10px;
-  --radius-sm: 6px;
-  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 40px;
-  --fs-display: 26px;
-  --fs-body: 15px;
+  /* Elevation: a border plus at most a soft shadow. */
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.06);
+  --shadow-2: 0 8px 24px rgba(15, 23, 42, 0.12);
+  --shadow-pop: var(--shadow-2);
+
+  /* Shape, space, type (docs/design.md §2.1–2.2). */
+  --radius: 12px;     /* cards, dialogs */
+  --radius-md: 8px;   /* buttons, inputs */
+  --radius-sm: 6px;   /* chips */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px;
+  --space-5: 24px; --space-6: 32px; --space-7: 40px; --space-8: 48px;
+  --fs-title: 22px;
+  --fs-display: var(--fs-title);
+  --fs-section: 16px;
+  --fs-body: 14px;
   --fs-small: 13px;
   --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
   --focus: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent);
-  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.12);
+  --sidebar-w: 240px;
+  --sidebar-w-collapsed: 64px;
+  --header-h: 56px;
 }
 
 /* Dark: chosen values. Applied when the user picks dark, or the OS prefers it and the user
-   hasn't picked light. */
+   hasn't picked light. The two blocks below are generated from one list; keep them equal
+   (contrast.test.ts checks they match). */
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --page: #0f0f0f;
-  --surface: #181818;
-  --surface-2: #1e1e1e;
-  --surface-sunk: #141414;
-  --ink: #f0f0f0;
-  --ink-2: #b0b0b0;
-  --ink-3: #8f8f8f;
-  --line: #2c2c2c;
-  --line-strong: #404040;
-  --grid: #2a2a2a;
-  --axis: #474747;
-  --accent: #4cc0d0;
-  --accent-ink: #071a1d;
-  --accent-soft: #0f2a2e;
-  --series: #4cc0d0;
-  --series-soft: rgba(76, 192, 208, 0.2);
-  --launch: #5fd17d; --launch-bg: #12291a; --launch-line: #275a35;
-  --iterate: #f5b743; --iterate-bg: #2c2210; --iterate-line: #5c4513;
-  --kill: #f2766f; --kill-bg: #2f1513; --kill-line: #66261f;
-  --collect: #a9bbd6; --collect-bg: #1b212b; --collect-line: #39414f;
-  --neutral: #b4bcc8; --neutral-bg: #22252a; --neutral-line: #3a3f47;
-  --sim: #b49bf5; --sim-bg: #231d36; --sim-line: #43366b;
-  --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --page: #0b0f17;
+  --surface: #111722;
+  --surface-2: #151c29;
+  --surface-sunk: #182030;
+  --ink: #e6e9ef;
+  --ink-2: #a7b0be;
+  --ink-3: #8b95a5;
+  --line: #232b3a;
+  --line-strong: #334055;
+  --control-line: #6b7a92;
+  --grid: #1e2633;
+  --axis: #3c475a;
+  --accent: #a5b4fc;
+  --accent-ink: #0b0f17;
+  --accent-soft: #1c2142;
+  --accent-line: #3b4380;
+  --series: #a5b4fc;
+  --series-soft: rgba(165, 180, 252, 0.2);
+  --logo: #4f46e5;
+  --logo-ink: #ffffff;
+  --launch: #4ade80; --launch-bg: #10261a; --launch-line: #22553a;
+  --iterate: #fbbf24; --iterate-bg: #2a2111; --iterate-line: #5b4515;
+  --kill: #f87171; --kill-bg: #2d1517; --kill-line: #6a2a2d;
+  --collect: #9fb6d6; --collect-bg: #19202c; --collect-line: #36455c;
+  --neutral: #b4bcc8; --neutral-bg: #1d2430; --neutral-line: #364052;
+  --sim: #5fd4e6; --sim-bg: #0c2a30; --sim-line: #2a7480;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
+  --shadow-pop: var(--shadow-2);
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     color-scheme: dark;
-    --page: #0f0f0f;
-    --surface: #181818;
-    --surface-2: #1e1e1e;
-    --surface-sunk: #141414;
-    --ink: #f0f0f0;
-    --ink-2: #b0b0b0;
-    --ink-3: #8f8f8f;
-    --line: #2c2c2c;
-    --line-strong: #404040;
-    --grid: #2a2a2a;
-    --axis: #474747;
-    --accent: #4cc0d0;
-    --accent-ink: #071a1d;
-    --accent-soft: #0f2a2e;
-    --series: #4cc0d0;
-    --series-soft: rgba(76, 192, 208, 0.2);
-    --launch: #5fd17d; --launch-bg: #12291a; --launch-line: #275a35;
-    --iterate: #f5b743; --iterate-bg: #2c2210; --iterate-line: #5c4513;
-    --kill: #f2766f; --kill-bg: #2f1513; --kill-line: #66261f;
-    --collect: #a9bbd6; --collect-bg: #1b212b; --collect-line: #39414f;
-    --neutral: #b4bcc8; --neutral-bg: #22252a; --neutral-line: #3a3f47;
-    --sim: #b49bf5; --sim-bg: #231d36; --sim-line: #43366b;
-    --shadow-pop: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --page: #0b0f17;
+    --surface: #111722;
+    --surface-2: #151c29;
+    --surface-sunk: #182030;
+    --ink: #e6e9ef;
+    --ink-2: #a7b0be;
+    --ink-3: #8b95a5;
+    --line: #232b3a;
+    --line-strong: #334055;
+    --control-line: #6b7a92;
+    --grid: #1e2633;
+    --axis: #3c475a;
+    --accent: #a5b4fc;
+    --accent-ink: #0b0f17;
+    --accent-soft: #1c2142;
+    --accent-line: #3b4380;
+    --series: #a5b4fc;
+    --series-soft: rgba(165, 180, 252, 0.2);
+    --logo: #4f46e5;
+    --logo-ink: #ffffff;
+    --launch: #4ade80; --launch-bg: #10261a; --launch-line: #22553a;
+    --iterate: #fbbf24; --iterate-bg: #2a2111; --iterate-line: #5b4515;
+    --kill: #f87171; --kill-bg: #2d1517; --kill-line: #6a2a2d;
+    --collect: #9fb6d6; --collect-bg: #19202c; --collect-line: #36455c;
+    --neutral: #b4bcc8; --neutral-bg: #1d2430; --neutral-line: #364052;
+    --sim: #5fd4e6; --sim-bg: #0c2a30; --sim-line: #2a7480;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 8px 24px rgba(0, 0, 0, 0.5);
+    --shadow-pop: var(--shadow-2);
   }
 }

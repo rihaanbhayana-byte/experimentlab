@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Any
 
 import duckdb
-from fastapi import Depends, FastAPI, Header, HTTPException, Path, Request, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -26,14 +26,16 @@ from pydantic import BaseModel
 import analytics
 from analyst import AnalystUnavailableError, Provider, build_providers, run_job
 from analyst.tools import ToolContext
-from app import results, store
+from app import overview, results, store
 from app.memo import render_memo
 from app.planning import estimated_days, mde_target, plan_for
 from app.schemas import (
     EXPERIMENT_KEY_PATTERN,
+    ActivityItem,
     AmendmentCreate,
     AnalystJob,
     AnalystRunOut,
+    AttentionItem,
     ConcludeRequest,
     ConfigOut,
     CritiqueRequest,
@@ -41,8 +43,11 @@ from app.schemas import (
     ExperimentCreate,
     ExperimentOut,
     ExperimentSummary,
+    GuardrailRollup,
     OfflineEvalCreate,
     OfflineEvalOut,
+    OverviewCounts,
+    OverviewOut,
     PlanOut,
     PlanRequest,
     PreRegistration,
@@ -159,6 +164,8 @@ def _summary(exp: ExperimentOut, r: results.ResultsOut | None) -> ExperimentSumm
     planned = exp.preregistration.planned_sample_size
     status_headline = {"draft": "Draft: pre-registration not locked",
                        "locked": "Locked: not started"}  # fmt: skip
+    trust = results.trust_rollup(r) if r else None
+    verdict = r.verdict if r else "not_started"
     return ExperimentSummary(
         key=exp.key, name=exp.name, is_simulated=exp.is_simulated, created_at=exp.created_at,
         status=exp.status,
@@ -168,11 +175,17 @@ def _summary(exp: ExperimentOut, r: results.ResultsOut | None) -> ExperimentSumm
         planned_units=planned["total_units"] if planned else None,
         progress=r.progress if r else None,
         days_running=r.days_running if r else None,
-        verdict=r.verdict if r else "not_started",
+        verdict=verdict,
         verdict_variant=r.verdict_variant if r else None,
         headline=r.headline if r else status_headline.get(exp.status, "Not started"),
         hypothesis=exp.preregistration.document.hypothesis,
-        trust=results.trust_rollup(r) if r else None,
+        trust=trust,
+        locked_at=exp.preregistration.locked_at, started_at=exp.started_at,
+        stopped_at=exp.stopped_at, concluded_at=exp.concluded_at,
+        readiness=overview.readiness(exp.status, verdict, r.progress if r else None, trust),
+        guardrails=GuardrailRollup(**overview.guardrail_rollup(
+            [g.guardrail.status for c in r.comparisons for g in c.guardrails if g.guardrail]
+        )) if r and any(c.guardrails for c in r.comparisons) else None,
     )  # fmt: skip
 
 
@@ -287,6 +300,41 @@ def create_app(
         """Every experiment with its quick verdict. Listing doesn't log a result view: for a
         fixed-horizon experiment still collecting, the verdict is "keep running" and no
         effect is shown, so there is nothing to peek at."""
+        return _summaries(conn, duck)
+
+    @app.get("/overview")
+    def get_overview(conn: Conn, duck: Duck) -> OverviewOut:
+        """KPI counts and the "needs your attention" list for the dashboard (D-048).
+        Counting and ranking only; no statistics. Like the list, it logs no result view."""
+        summaries = _summaries(conn, duck)
+        return OverviewOut(
+            counts=OverviewCounts(**overview.counts(summaries)),
+            attention=[
+                AttentionItem(
+                    key=s.key,
+                    name=s.name,
+                    is_simulated=s.is_simulated,
+                    status=s.status,
+                    reason=reason,
+                    readiness=s.readiness,
+                    verdict=s.verdict,
+                    headline=s.headline,
+                )
+                for reason, s in overview.attention(summaries, datetime.now(UTC))
+            ],
+            has_simulated=any(s.is_simulated for s in summaries),
+        )
+
+    @app.get("/activity")
+    def get_activity(
+        conn: Conn, limit: Annotated[int, Query(ge=1, le=100)] = 20
+    ) -> list[ActivityItem]:
+        """Recent locks, starts, stops, conclusions and amendments, newest first."""
+        return store.list_activity(conn, limit)
+
+    def _summaries(
+        conn: store.Connection, duck: duckdb.DuckDBPyConnection
+    ) -> list[ExperimentSummary]:
         out = []
         for key in store.list_experiment_keys(conn):
             exp = store.get_experiment(conn, key)
@@ -298,7 +346,8 @@ def create_app(
             except analytics.AggregationError as e:
                 # One broken experiment must not hide the others.
                 out.append(_summary(exp, None).model_copy(
-                    update={"verdict": "error", "headline": f"Results can't be computed: {e}"}
+                    update={"verdict": "error", "headline": f"Results can't be computed: {e}",
+                            "readiness": overview.readiness(exp.status, "error", None, None)}
                 ))  # fmt: skip
         return out
 

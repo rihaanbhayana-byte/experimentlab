@@ -120,6 +120,55 @@ export interface ExperimentSummary {
   hypothesis?: string
   /** Worst trust-check status for started experiments, else null (D-045). */
   trust?: CheckStatus | null
+  // Design v2 (D-048), all additive.
+  locked_at?: string | null
+  started_at?: string | null
+  stopped_at?: string | null
+  concluded_at?: string | null
+  /** Statistical readiness: separate from lifecycle status and the verdict. */
+  readiness?: Readiness | null
+  guardrails?: GuardrailRollup | null
+}
+
+export type Readiness = 'ready' | 'collecting' | 'investigate'
+
+export interface GuardrailRollup {
+  held: number
+  breached: number
+  inconclusive: number
+}
+
+export type AttentionReason =
+  | 'error'
+  | 'invalid'
+  | 'trust_fail'
+  | 'trust_warn'
+  | 'reached_plan'
+  | 'stopped_undecided'
+  | 'locked_not_started'
+
+export interface Overview {
+  counts: { total: number; running: number; ready: number; investigate: number; recommended_launch: number }
+  attention: {
+    key: string
+    name: string
+    is_simulated: boolean
+    status: ExperimentStatus
+    reason: AttentionReason
+    readiness: Readiness | null
+    verdict: Verdict
+    headline: string
+  }[]
+  has_simulated: boolean
+}
+
+export interface ActivityItem {
+  at: string
+  kind: 'locked' | 'started' | 'stopped' | 'concluded' | 'amended'
+  experiment_key: string
+  name: string
+  is_simulated: boolean
+  detail: string | null
 }
 
 export interface PlanOut extends PlannedSampleSize {

@@ -1,7 +1,22 @@
 import type { ReactElement } from 'react'
-import type { CheckStatus, ExperimentStatus, Verdict } from '../api/types'
+import type { CheckStatus, ExperimentStatus, Readiness, Verdict } from '../api/types'
+import { READINESS_LABEL } from '../copy/overview'
 import { VERDICT_LABEL } from '../format'
-import { AlertIcon, CheckIcon, ClockIcon, FlaskIcon, LockIcon, MinusIcon, RepeatIcon, RocketIcon, XIcon } from './icons'
+import {
+  AlertIcon,
+  CheckIcon,
+  ClockIcon,
+  ConcludedIcon,
+  DraftIcon,
+  FlaskIcon,
+  LockIcon,
+  MinusIcon,
+  RepeatIcon,
+  RocketIcon,
+  RunningIcon,
+  StoppedIcon,
+  XIcon,
+} from './icons'
 
 export type Tone = 'good' | 'warn' | 'serious' | 'bad' | 'info' | 'neutral'
 /** Verdict families: each display label (Launch / Iterate / Kill / Keep collecting) has its own color. */
@@ -90,9 +105,9 @@ export function StatusPill({ status }: { status: ExperimentStatus }): ReactEleme
 }
 
 /** CLAUDE.md rule 5: simulated data always carries a visible "Simulated" label. */
-export function SimulatedBadge(): ReactElement {
+export function SimulatedBadge({ compact = false }: { compact?: boolean }): ReactElement {
   return (
-    <span className="badge sim" title="Simulated data: synthetic users, not real-user results">
+    <span className={`badge sim${compact ? ' compact' : ''}`} title="Simulated data: synthetic users, not real-user results">
       <FlaskIcon />
       Simulated
     </span>
@@ -107,5 +122,35 @@ export function SimulatedBanner({ what = 'This experiment' }: { what?: string })
         <strong>Simulated data.</strong> {what} uses simulated users. These are not real-user results.
       </span>
     </div>
+  )
+}
+
+const LIFECYCLE_ICON: Record<ExperimentStatus, (p: { width?: number }) => ReactElement> = {
+  draft: DraftIcon,
+  locked: LockIcon,
+  running: RunningIcon,
+  stopped: StoppedIcon,
+  concluded: ConcludedIcon,
+}
+
+/** Lifecycle status: a neutral chip with an icon, never colored (docs/design.md §2.3). */
+export function LifecycleChip({ status }: { status: ExperimentStatus }): ReactElement {
+  const Icon = LIFECYCLE_ICON[status]
+  return (
+    <span className={`chip lifecycle l-${status}`} data-lifecycle={status}>
+      <Icon />
+      {status[0]!.toUpperCase() + status.slice(1)}
+    </span>
+  )
+}
+
+/** Statistical readiness: a dot plus a label. */
+export function ReadinessIndicator({ readiness }: { readiness: Readiness | null | undefined }): ReactElement {
+  if (!readiness) return <span className="faint small">–</span>
+  return (
+    <span className={`readiness r-${readiness}`} data-readiness={readiness}>
+      <span className="dot" aria-hidden="true" />
+      {READINESS_LABEL[readiness]}
+    </span>
   )
 }

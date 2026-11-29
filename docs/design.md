@@ -1,74 +1,142 @@
-# ExperimentLab design: simple by default, explained everywhere
+# ExperimentLab design v2: a premium experimentation platform for PMs
 
-Status: **approved and implemented** (D-044, D-045). §8's recommendations were accepted.
+Status: **approved 2026-11-29** (D-046; Phase 5.5 in `docs/spec.md`). §14's recommendations were accepted, with these conditions:
+- Purge deletes only expired visitor-sandbox rows, through one SQL function; owner and seeded rows are untouchable, with tests proving it.
+- Playground events are generated deterministically from the stored seed and go through the same aggregation and stats engine as real data. The path skips the ingest Worker, which is documented in `docs/decisions.md`.
+- A visitor memo concluded without a review states exactly "No second opinion: AI quota reached".
+- "Simulated" keeps its own distinct color, and every color pair passes WCAG AA in light and dark.
 
-Built differently from the draft, after the screenshot review:
-- The list has no separate Time column; time sits under the progress bar so the Verdict column fits at 1280px.
-- Rate differences read "pts" everywhere in the UI.
-- On the plan page, the second-opinion and offline-score cards span the full width below the plan.
+v1 (D-044, D-045) is implemented; this version replaces v1's visual layer, navigation and screen layouts. The help system (§3) carries over from v1.
 
-Audience: a product manager who runs AI-feature experiments and is **not a statistician**. They should be able to:
+**Audience:** a product manager who runs AI-feature experiments and is **not a statistician**. They should be able to:
 - read a verdict in 3 seconds
-- create a sound experiment by filling in three things
+- create a sound experiment in a guided flow
 - understand every term on screen without leaving the page
+- as a first-time visitor with no login, run their own experiment in about 3 minutes
 
-This redesign replaces the visual layer from D-030. API verdict codes, endpoints, response shapes and stats behavior do not change. The one exception is a single additive field, proposed in §8.
+**Quality bar:** Linear, Stripe, Amplitude and Statsig, with ExperimentLab's own identity. Statsig and Amplitude are layout references only; nothing of their branding is copied.
+
+**What does not change:**
+- statistics, decision rules (`stats.decision`), verdict codes, trust checks
+- the analyst's tools, number trace and rails
+- the assignment algorithm and the shared test vectors
+- existing endpoints and response shapes. New fields are additive; new endpoints are listed in §10.
+
+CLAUDE.md rule 1 still holds: the UI computes nothing statistical. It formats numbers and picks copy from API fields. Filtering, sorting and searching lists the API returned is not statistics; counts and roll-ups shown as KPIs come from the API.
+
+---
+
+## 0. Audit: existing capabilities mapped to the v2 information architecture
+
+| v2 module | What exists today | Gap | New work |
+|---|---|---|---|
+| **Landing** | Nothing (Phase 6 plans a landing page for the live experiment) | Whole page | Web only. The "live experiment" card is a placeholder until Phase 6. |
+| **Overview** | `GET /experiments` (verdict, headline, progress, `trust`, `hypothesis`); grouped Home list | KPIs, attention reasons, activity feed, briefing | `GET /overview` (counts, attention list with reason codes, deterministic briefing); `GET /activity` from the lifecycle log, lock times, amendments, conclusions |
+| **Experiments** | Grouped list, quick verdicts | Search, filters, sort, grid view, duration, guardrail roll-up, readiness | Additive `ExperimentSummary` fields: `started_at`, `stopped_at`, `guardrails` (worst status), `readiness`, `primary_metric.label`. Filtering happens client-side on the returned list. |
+| **Experiment detail** | Studio (plan), Results (decision card, primary CI, guardrails, second opinion, details), Memo | Tab structure, Statsig-style scorecard, separate Guardrails and Segments tabs | Web only. Every number is already in `ResultsOut`. The time series is `daily_effects` (cohort effects, primary metric only). |
+| **Creation wizard** | 4-step Studio, `POST /plan`, design critique | 6 steps, plain-English summary, optional metric display label | `Metric.label` (optional, left out of the canonical form and hash when unset) |
+| **Second opinion** | Analyst analysis and critique, trace, "All N verified", disagreement callout | Restyle and more prominence | Web only |
+| **Decision** | Conclude dialog, frozen memo, fingerprint | Evidence, limitations, risks, next steps shown together | Web only. All of these are in the analyst run and memo already. |
+| **Visitor sandboxes** | Writes need the single admin token (D-011) | Everything | Migration 006 (workspaces), visitor tokens, scoped authorization, limits, purge (§7) |
+| **Playground** | Seeded demo (fixed), `tests/simulation.py` (test-only) | Everything | `api/simulator` (pure, seeded), templates, sealed hidden truth, day cursor, reveal, naive-peeking counterfactual in `stats` (§8) |
+| **AI Copilot** | Two analyst jobs (critique, analysis), bound to one experiment | Question answering, history, cache, per-visitor quota | New analyst job `question` on the same tools, trace and rails; eval scenarios including new held-out ones; quota table (§9) |
+| **Feature flags** | `GET /experiments/{key}/config` (variants, weights, salt, status) | List view | `GET /flags`, read-only. No on/off toggles: stopping is final, and there's no kill switch backend. |
+| **Metrics library** | Metrics inside each pre-registration | Cross-experiment view | `GET /metrics`, derived from locked pre-registrations |
+| **Event explorer** | `events` table | Read API | `GET /experiments/{key}/events` (paged). Real experiments are admin-only, simulated experiments are readable, playground events are generated. |
+| **Offline vs online** | `GET /offline-online`, scatter chart, `offline.few` nudge, no correlation below 5 comparisons | Per-variant quality/latency/cost tradeoffs, "didn't translate" highlights, methodology | `CalibrationRow` adds guardrail-dimension deltas per variant (additive, from existing results) |
+| **Decision log** | `decision_memos` (append-only) | List | `GET /decisions` |
+| **Guided tour** | First-run guide card (v1 §3.5) | Real-element tour | Web only. Replaces the guide card. |
+| **Admin console** | Admin token; `docs/calibration.md`, `docs/analyst-eval.md`; `analyst_runs.trace` | Protected UI and APIs, health, logs | `/admin/*` endpoints behind the admin token: reports, traces, health, an in-memory log ring buffer (§11) |
+| **Reports, Integrations** | No backend | n/a | **Omitted.** Listed as future work in D-055. |
+
+### Constraints found in the audit
+
+1. **The 24h auto-delete conflicts with the immutability triggers.** Locked pre-registrations, lifecycle rows, events, analyst runs and decision memos are blocked from deletion in Postgres (D-010, D-016, D-036). A purge needs a narrowly scoped exception (§7.4). This needs approval.
+2. **Storage.** Neon's free tier is 0.5 GB. A 14-day playground run at 1,000 users/day is about 70k events (~14 MB). Storing playground events would fill the database after a few dozen visitors, so playground events are generated on demand and never stored (§8.3).
+3. **The canonical pre-registration form includes nulls** (`model_dump(mode="json")`). An optional `label` must be left out when unset, or every existing hash changes. A regression test pins the seeded hashes.
+4. **Groq's free quota is about 10 analyses/day across everyone.** Per-visitor limits alone aren't enough, so there's also a global daily budget (§9.4).
+5. **Scope.** None of this except the landing page is in `docs/spec.md`, and the current phase is Phase 6 (deploy). CLAUDE.md rule 6 applies; the proposed phase placement is in §13.
 
 ---
 
 ## 1. Principles
 
+v1's six principles stay. v2 adds two.
+
 | # | Principle | What it means on screen |
 |---|---|---|
-| 1 | **Answer first, details later** | Every screen opens with a plain-English answer ("Launch it", "Wait for more data", "Don't trust this yet"). p-values, test names and tables sit behind **Show details**. |
-| 2 | **One job, one primary button** | Each screen has exactly one filled (accent) button. Everything else is secondary (outlined) or a text link. §6 names the primary button for every screen and state. |
-| 3 | **Plain language** | Technical terms appear only with a `?` glossary tip or a helper line. Metric keys (`latency_p95`) show in mono as a secondary label, never as the only name. |
-| 4 | **Nudges, not walls** | Short hints appear where they matter, can be dismissed, and never block. At most two nudges show at once per screen, highest priority first. |
-| 5 | **AI as a careful reviewer** | The analyst is called the **Second opinion**. It has no chat bubbles, no sparkle icons and no purple gradients. Every claim shows its evidence, and every number is verified. |
-| 6 | **Honest by design** | **Simulated** is visible on every simulated view, export and print. Uncertainty is always shown as a range, never just a point. Nudges never promise more than the method delivers (e.g. early-look copy depends on fixed-horizon vs sequential). |
-
-Unchanged rule (CLAUDE.md #1): the UI computes nothing statistical. Every number shown comes from the API. The UI only formats numbers (units, rounding, signs) and picks which copy to show from API fields and fixed thresholds.
+| 1 | **Answer first, details later** | Every screen opens with a plain-English answer. p-values and test names sit behind **Show details** or a row expand. |
+| 2 | **One job, one primary button** | Each screen has exactly one filled (accent) button (§12). |
+| 3 | **Plain language** | Technical terms appear only with a `?` glossary tip. Metric keys show in mono as a secondary label, never as the only name. |
+| 4 | **Nudges, not walls** | Short, dismissible hints; at most two per screen. |
+| 5 | **AI as a careful reviewer** | **Second opinion** and **Copilot** are review documents. No chat bubbles, avatars, sparkles or gradients. Every number is verified. |
+| 6 | **Honest by design** | **Simulated** is unmistakable everywhere. Uncertainty is always a range. |
+| 7 | **Three separate signals** | Lifecycle status, statistical readiness and the recommendation are different things, each with its own indicator, and they never merge into one colored badge (§2.3). |
+| 8 | **Quiet surfaces** | Neutral cards and small status indicators. Color is for meaning, not decoration: no colored row backgrounds, no colored card fills. |
 
 ---
 
 ## 2. Visual system
 
-### 2.1 Tokens (`web/src/styles/tokens.css`, the only place colors live)
+### 2.1 Tokens (`web/src/styles/tokens.css`, still the only place colors live)
 
-| Token | Light | Dark | Use |
-|---|---|---|---|
-| `--accent` | `#0a6c7d` (petrol) | `#4cc0d0` | Primary button, links, focus ring, chart marks |
-| `--accent-ink` | `#ffffff` | `#071a1d` | Text on accent |
-| `--accent-soft` | `#e1eff1` | `#0f2a2e` | Selected step, active tab |
-| `--page` / `--surface` / `--surface-2` | `#f7f7f5` / `#fff` / `#fafaf9` | `#0f0f0f` / `#181818` / `#1e1e1e` | Layers |
-| `--ink` / `--ink-2` / `--ink-3` | `#18181b` / `#52525b` / `#71717a` | `#f0f0f0` / `#b0b0b0` / `#8a8a8a` | Text: primary, secondary, faint (all ≥ 4.5:1 on surface) |
-| `--line` / `--line-strong` | `#e5e5e2` / `#cacac6` | `#2c2c2c` / `#404040` | Borders |
-| `--launch` (+`-bg`, `-line`) | `#0f6b2f` | `#5fd17d` | Launch, pass ✓ |
-| `--iterate` | `#8a5300` | `#f5b743` | Iterate, warn ⚠ |
-| `--kill` | `#b3261e` | `#f2766f` | Kill, fail ✗, Invalid |
-| `--collect` | `#3f5677` (slate-blue) | `#a9bbd6` | Keep collecting |
-| `--sim` | `#6a3fc9` | `#b49bf5` | **Simulated** tag only (not used for AI) |
-| `--focus` | `0 0 0 3px` accent at 45% | same | Focus ring on every interactive element |
-| `--radius` / `--radius-sm` | 10px / 6px | | Cards / controls |
-| `--space-1…6` | 4, 8, 12, 16, 24, 40 px | | Spacing scale |
+The petrol accent (D-030, D-044) is replaced by **indigo**. That means **Simulated** moves off violet to **cyan**, and it also gets a shape cue (dashed border plus a flask icon), so it never reads as the accent or as a status.
 
-I'm keeping the petrol accent from D-030. It's distinctive, it isn't default blue, and it passes AA on white (5.9:1). Verdict and status colors always come with an **icon and a text label**, never color alone.
+| Token | Light | Dark | Use | Contrast (min, on surface/canvas) |
+|---|---|---|---|---|
+| `--canvas` | `#f7f8fa` | `#0b0f17` | App background | |
+| `--surface` | `#ffffff` | `#111722` | Cards, sidebar, header | |
+| `--surface-2` | `#f2f4f7` | `#182030` | Table header, hover, inset | |
+| `--ink` | `#0f172a` | `#e6e9ef` | Primary text | 16.8 / 13.4 |
+| `--ink-2` | `#475569` | `#a7b0be` | Secondary text | 7.1 / 7.5 |
+| `--ink-3` | `#5b6779` | `#8b95a5` | Helper text, captions | 5.4 / 5.4 |
+| `--line` / `--line-strong` | `#e4e7ec` / `#cdd3dc` | `#232b3a` / `#334055` | Card and table borders (1px, decorative) | |
+| `--control-line` | `#7a879b` | `#6b7a92` | Input, select and checkbox boundaries | ≥ 3:1 on every layer (WCAG 1.4.11, tested) |
+| `--accent` | `#4f46e5` | `#a5b4fc` | Primary button, links, focus ring, chart marks | 5.9 / 8.2 |
+| `--accent-ink` | `#ffffff` | `#0b0f17` | Text on accent | 6.3 / 9.6 |
+| `--accent-soft` | `#eef0ff` | `#1c2142` | Selected nav item, active tab | |
+| `--launch` (+`-bg`) | `#137a3a` | `#4ade80` | Launch, pass ✓ | ≥ 4.5 incl. on `--launch-bg` (`#15803d` failed there at 4.47, caught by the test) |
+| `--iterate` (+`-bg`) | `#b45309` | `#fbbf24` | Iterate, warn ⚠ | 4.7 / 9.8 |
+| `--kill` (+`-bg`) | `#b91c1c` | `#f87171` | Kill, fail ✗, breach | 6.1 / 5.9 |
+| `--collect` (+`-bg`) | `#3d5a80` | `#9fb6d6` | Keep collecting, in progress | 6.7 / 7.9 |
+| `--sim` (+`-bg`) | `#0e7490` | `#5fd4e6` | **Simulated** only | 5.0 / 9.4 (4.8 / 8.7 on `--sim-bg`) |
+| `--shadow-1` | `0 1px 2px rgb(15 23 42 / 6%)` | `0 1px 2px rgb(0 0 0 / 40%)` | Cards | |
+| `--shadow-2` | `0 8px 24px rgb(15 23 42 / 10%)` | `0 8px 24px rgb(0 0 0 / 50%)` | Popovers, dialogs, tour | |
+| `--radius-sm/md/lg` | 6 / 8 / 12 px | | Chips and inputs / buttons / cards and dialogs | |
+| `--space-1…8` | 4, 8, 12, 16, 24, 32, 40, 48 px | | 8-point scale, with 4 and 12 for tight spots | |
 
-### 2.2 Type
+Rules:
+- Semantic colors appear only as a **small indicator**: a 16px icon, an 8px dot, a chip with a tinted `-bg` and colored text, or a 2px left rule on a callout. They're never a row or card fill, and always come with an icon and a text label.
+- No gradients, glows or neon. Elevation is a border plus at most `--shadow-1`. `--shadow-2` is only for things floating above the page.
+- `contrast.test.ts` is extended to every pair above, in both themes.
 
-- **Inter**, self-hosted via `@fontsource-variable/inter` (npm, SIL OFL, no runtime CDN call, free). It gets its own decision entry, D-044.
-- Every number uses `font-variant-numeric: tabular-nums`, set on `body` so it can't be forgotten.
-- At most three sizes per screen:
+### 2.2 Type and icons
 
-| Role | Size / weight | Where |
+- **Inter** (self-hosted, `@fontsource-variable/inter`, already a dependency). `tabular-nums` on `body`.
+- At most four sizes per screen, none oversized:
+
+| Role | Size / line / weight | Where |
 |---|---|---|
-| Display | 28px / 650 | Page answer (verdict line, plan summary) |
-| Body | 15px / 400–600 | Everything else; card titles are 15/600 |
-| Small | 13px / 400 | Helper text, captions, chips, tooltips |
+| Title | 22 / 28 / 600 | Page title or answer line ("Launch it.") |
+| Section | 16 / 24 / 600 | Card titles, tab section heads |
+| Body | 14 / 20 / 400–500 | Everything else, tables |
+| Small | 13 / 18 / 400–500 | Helper text, captions, chips, table headers (sentence case, not all-caps) |
 
-Mono (`ui-monospace`) is used only for metric keys and hashes, at Small size.
+- KPI numbers use Title size, not a larger "hero" size. The only larger text is the landing page headline (32px, 26px on phones).
+- KPI cards sit on a CSS subgrid, so labels, values and hints line up even when a label wraps.
+- **Lucide** icons via `lucide-react` (ISC license, tree-shaken, free): 16px in text, 20px in nav, 1.75 stroke. They replace the hand-drawn `components/icons.tsx` set. There's no sparkle icon anywhere. The Copilot and Second opinion use `ScanSearch` / `ShieldQuestion`, and Simulated uses `FlaskConical`.
 
-### 2.3 Numbers formatted for humans (`web/src/format.ts`)
+### 2.3 Status vocabulary: three separate indicators
+
+| Signal | Values | Indicator | Source |
+|---|---|---|---|
+| **Lifecycle** | Draft · Locked · Running · Stopped · Concluded | Neutral chip with a status icon (`PencilLine`, `Lock`, `CircleDot` pulsing only without reduced motion, `Square`, `CheckCheck`). Never colored. | `status` |
+| **Readiness** | Ready to decide · Collecting · Investigate · — | Dot plus label: green, slate-blue, amber/red | New `readiness` field (§10): `investigate` if `trust` is warn/fail or the verdict is `invalid`/`error`; `ready` if stopped or progress ≥ 1; `collecting` if running; otherwise null |
+| **Recommendation** | Launch · Iterate · Kill · Keep collecting · Invalid | Verdict badge (icon plus label, tinted chip) | `verdict` (unchanged codes, D-030 labels) |
+
+The **Simulated / Live** tag is a fourth, independent marker (cyan, dashed, flask icon). It sits next to the experiment name, never in a status column.
+
+### 2.4 Numbers formatted for humans (`web/src/format.ts`)
 
 | Kind | Example | Rule |
 |---|---|---|
@@ -81,33 +149,37 @@ Mono (`ui-monospace`) is used only for metric keys and hashes, at Small size.
 | Users | `7,700 users`, `~8 days` | `~` for planned values |
 | p-value | `p < 0.001`, `p = 0.03` | Shown only in details |
 
-### 2.4 States
+### 2.5 States
 
 | State | Pattern |
 |---|---|
 | Loading | Skeleton blocks shaped like the final layout (no spinners). Animation is off under `prefers-reduced-motion`. |
 | Slow first load | After 4s with no response: "Waking up the server (~30s). Free-tier servers sleep when idle." The skeleton stays visible. |
 | Empty | It teaches: what goes here, plus one action (§5). |
-| Error | Plain cause, then the next step, then a **Try again** button. Technical detail goes in a collapsed "Technical details". Examples are in §5.6. |
+| Error | Plain cause, then the next step, then a **Try again** button. Technical detail goes in a collapsed "Technical details". Examples are in §6. |
 
-### 2.5 Accessibility and layout
 
-- WCAG AA contrast for text and UI in both themes, checked for every token pair.
-- Full keyboard use:
-  - every `?` tip, nudge dismiss, step, chip and "Show details" is a real `<button>`
-  - dialogs trap focus and return it when they close
-  - `Esc` closes tips and dialogs
-- Visible focus ring (`:focus-visible`) on everything.
-- `prefers-reduced-motion` turns off skeleton shimmer, step transitions and details expand animation.
-- Charts have a text alternative: each chart has an `aria-label` sentence plus the numbers in an adjacent table or caption.
-- Layout:
-  - **1280px:** content max 1120px. Results uses a single column; details expand inline.
-  - **Tablet (768–1023):** single column, the Studio stepper becomes a compact top bar, tables scroll horizontally inside their card.
-  - **Mobile (<768):** the memo is fully readable. Other screens are usable but not optimized.
+### 2.6 Accessibility and responsive layout
+
+- WCAG AA for every token pair (tested). Keyboard: every control is a real `<button>`, `<a>` or form control. Dialogs, the tour and the mobile drawer trap focus and restore it. `Esc` closes them. There's a skip link to the main content.
+- The focus ring shows on `:focus-visible` only (keyboard), as in v1.
+- `prefers-reduced-motion`: no shimmer, no sidebar or tab transitions, no running-dot pulse, no playback auto-advance animation (playback still steps).
+- Charts: an `aria-label` sentence plus the numbers in an adjacent table or caption.
+
+| Width | Layout |
+|---|---|
+| ≥ 1280 | Sidebar expanded (240px) by default; content max 1200px |
+| 1024–1279 | Sidebar collapsed to icons (64px, labels in tooltips); expandable |
+| 768–1023 | Sidebar collapsed; tables scroll inside their card; the wizard's plan box moves below the step |
+| < 768 | Sidebar becomes a drawer (hamburger in the header). The experiments table becomes cards. Overview, Results and Memo are designed for this width: scorecard rows stack (name and lift on one line, CI bar full-width below). Breadcrumbs collapse to "‹ Back". |
+
+The collapsed/expanded preference is stored in `localStorage` (`experimentlab_sidebar`).
 
 ---
 
 ## 3. Help system
+
+Carried over from v1 unchanged (§3.1–3.4, §3.6). v2 adds nudges and replaces the first-run guide with a guided tour (§3.5).
 
 ### 3.1 Glossary tooltips: `web/src/copy/glossary.ts`
 
@@ -150,11 +222,11 @@ Mono (`ui-monospace`) is used only for metric keys and hashes, at Small size.
 | `control_treatment` | Control / treatment | Control is today's experience; treatment is the change you're testing. | Control: hand-written tips. Treatment: AI tips. |
 | `simulated` | Simulated | Synthetic users generated to show how ExperimentLab works. Not real-user results. | |
 
-The second-opinion reviewer is not a glossary term. It has its own one-line explainer in its card (§5.3d).
+The second-opinion reviewer is not a glossary term. It has its own one-line explainer in its card (§5.4, Second opinion).
 
 ### 3.2 Helper text under every field
 
-Every input has a helper line in `--ink-3`, Small size, with a concrete example. The copy is in `web/src/copy/studio.ts` and listed field by field in §5.2.
+Every input has a helper line in `--ink-3`, Small size, with a concrete example. v2 moves this copy into `web/src/copy/studio.ts` (today it is inline in `Studio.tsx`); the fields are listed in §5.5.
 
 ### 3.3 Smart defaults
 
@@ -208,23 +280,42 @@ The `Recommended` tag appears next to each default option. A PM who changes a de
 | `conclude.simulated` | Conclude dialog | Simulated | "You're recording a decision on **simulated** data. The memo will say so." |
 | `offline.few` | Offline vs online | `calibration.n < 5` | "Only {n} comparisons so far. This gets meaningful after about 5 to 10 experiments." |
 
-### 3.5 First-run guide
 
-- A dismissible 4-step card on Home. It's not a modal and blocks nothing.
-- **How this works** in the header reopens it as a dialog at any time.
-- Dismissal is stored in `localStorage` (`experimentlab_guide_dismissed=1`).
-- Keyboard: ← → between steps, `Esc` closes.
+Additions in v2 (same rules, same file):
 
-| Step | Title | Copy |
-|---|---|---|
-| 1 | What's an experiment? | "Show some users a change (the *treatment*) and others today's version (the *control*), then compare what they do. For AI features we also compare quality, speed and cost." |
-| 2 | Plan and lock | "Write down what you expect and how you'll decide *before* any data arrives. Locking the plan stops anyone moving the goalposts later." |
-| 3 | Read results | "Start with the answer at the top: Launch, Iterate, Kill or Keep collecting. Then check the four trust lights. Red or amber means look closer before deciding." |
-| 4 | Decide | "A second-opinion reviewer argues against launching and shows its evidence. You make the call, and ExperimentLab writes a frozen decision memo." |
+| id | Where | Shows when | Copy |
+|---|---|---|---|
+| `playground.peeking_on` | Playground, hidden-truth panel | "Peek every day" on | "You'll look at results every day. Watch whether the trust lights catch it; the reveal shows what a naive test would have concluded." |
+| `playground.before_horizon` | Playground results | Day cursor < planned days | "Day {day} of ~{planned}. A fixed-horizon test should be read at the end; scrub forward to see whether today's picture holds." |
+| `sandbox.limit` | Wizard, Playground | Visitor has 5 experiments | "Your practice workspace holds 5 experiments. Conclude or wait for the oldest to expire ({expires})." |
+| `sandbox.expiry` | Settings, Overview (visitor) | Visitor workspace | "This practice workspace is private to this browser and is deleted {expires}." |
+| `copilot.quota` | Copilot | Live answer budget used | "The AI reviewer is out of free quota for today. Earlier answers are still here, and every stats result is unaffected." |
+| `metric.label_unset` | Wizard step 3 | No display label | "Optional: give this metric a friendly name, e.g. *Resolution rate*. Otherwise we show *% resolved*." |
 
-The last step's button is **Create your first experiment** (primary) or **Explore a simulated example** if one exists.
+### 3.5 Guided tour (replaces v1's first-run guide card)
+
+- **Optional.** It's offered on the landing page ("Take the 3-minute tour") and from **Help → Restart tour**. It never takes up dashboard space; the v1 Home guide card is removed.
+- **It highlights real elements:** each step anchors to a `data-tour="…"` attribute on a live element, with a spotlight cutout plus a popover (`--shadow-2`) holding a title, one or two sentences, a step count and **Back / Next / Skip**. The last step has **Finish**.
+- **It runs on a seeded Simulated example** (the clear-win experiment), navigating between real routes. If no seeded example exists, the steps that need one are skipped, with a one-line note.
+- **Progress** is stored in `localStorage` (`experimentlab_tour` = `{step, done}`). Reopening resumes at the saved step.
+- **Keyboard:** ← → move between steps, `Esc` skips. Focus moves into the popover, and the highlighted element is announced.
+
+| # | Anchor | Title | Copy |
+|---|---|---|---|
+| 1 | Overview KPIs | Your experiments at a glance | "How many experiments are running, which are ready to decide, and which need a closer look." |
+| 2 | New experiment button | Plan before you test | "Write down what you expect and how you'll decide before any data arrives. Locking the plan stops goalposts moving." |
+| 3 | Scorecard primary row | The one number that decides | "The bar is the likely range of the true effect. Fully right of zero means a real improvement; the dashed line is the smallest lift you said was worth it." |
+| 4 | Trust lights | Can I trust this? | "Four checks for broken splits, early peeking, fading effects and too little data. Amber or red means look closer." |
+| 5 | Guardrails tab | What must not get worse | "A win doesn't count if it makes answers slower, pricier or worse beyond your limit." |
+| 6 | Second opinion card | A reviewer that argues against launching | "It reads only the computed stats, and every number it writes is checked against them." |
+| 7 | Offline vs online nav | Do your evals predict reality? | "Compare the eval scores you had before launch with what real users did." |
+| 8 | Decision tab | You make the call | "Pick Launch, Iterate or Kill with a reason. ExperimentLab freezes a decision memo with the plan's fingerprint." |
+
+The Finish step's primary button is **Try it in the Playground**.
 
 ### 3.6 Empty states
+
+v1 entries still apply where the screen exists:
 
 | Where | Copy | Action |
 |---|---|---|
@@ -238,160 +329,224 @@ The last step's button is **Create your first experiment** (primary) or **Explor
 
 ---
 
+v2 empty states (additions and changes):
+
+| Where | Copy | Action |
+|---|---|---|
+| Overview, no experiments (owner) | "No experiments yet. An experiment compares a change against today's version and tells you whether to launch it." | **New experiment**; secondary: **Try the Playground** |
+| Overview, visitor with nothing of their own | Seeded examples still show (read-only). Below them: "Your practice experiments will appear here." | **Run your own experiment** |
+| Experiments, filters match nothing | "No experiments match these filters." | **Clear filters** |
+| Copilot, no history | Suggested questions for the selected experiment (§9.2) | — |
+| Decision log, empty | "No decisions yet. Concluding an experiment records the decision and freezes its memo here." | **Go to experiments** |
+| Event explorer, no events | "No events yet. Events arrive once the experiment is running and your app sends exposures." | **View SDK setup** (opens Feature flags) |
+| Metrics library, empty | "Metrics appear here once a plan is locked." | — |
+
+---
+
 ## 4. Navigation and shell
 
-- **Header:**
-  - left: logo and **ExperimentLab**
-  - nav: **Experiments**, **Offline vs online**
-  - right: **How this works**, theme toggle, **Settings** menu (gear; it holds the admin token, with a green dot when a token is set)
-- Every experiment page has breadcrumbs and a three-tab sub-nav: **Plan · Results · Memo**. Tabs that don't apply yet are disabled with a tooltip, e.g. Results: "Available once the experiment starts".
-- Every simulated experiment shows the **Simulated** tag in its page header, plus the existing banner on Results, Plan and Memo. Charts carry "Simulated" in their caption. Print and export keep it.
+### 4.1 Routes
+
+The public landing lives at `/`; the product lives under `/app`; the admin console lives under `/admin` (§11). v1 routes redirect, so old links and screenshots keep working.
+
+| Route | Screen |
+|---|---|
+| `/` | Landing (no sidebar) |
+| `/app` | Overview |
+| `/app/experiments` | Experiments workspace |
+| `/app/experiments/new` | Creation wizard |
+| `/app/experiments/:key/:tab?` | Detail; tab ∈ `summary · results · guardrails · segments · second-opinion · decision`. A draft opens the wizard. |
+| `/app/experiments/:key/memo` | Decision memo (document view) |
+| `/app/copilot` | AI Copilot |
+| `/app/playground`, `/app/playground/:key` | Playground setup / run |
+| `/app/challenges/:id` | Challenge |
+| `/app/flags`, `/app/metrics`, `/app/events`, `/app/offline-online`, `/app/decisions` | Modules |
+| `/app/settings` | Settings |
+| `/admin`, `/admin/:section` | Admin console |
+| v1 `/new`, `/experiments/:key`, `/experiments/:key/results`, `/experiments/:key/memo`, `/offline-online` | Redirect to the v2 equivalent |
+
+### 4.2 Sidebar
+
+```
+┌──────────────────────────┐
+│ ◧ ExperimentLab      «   │  logo + collapse toggle
+│ [Practice workspace ▾]   │  only for visitors: expiry, reset
+│                          │
+│ WORKSPACE                │  group labels: Small, ink-3, sentence case in markup
+│ ▣ Overview               │
+│ ⚗ Experiments        12  │  count = visible experiments
+│ ⌕ AI Copilot             │
+│ ▶ Playground             │
+│                          │
+│ EXPERIMENTATION          │
+│ ⚑ Feature flags          │
+│ ∑ Metrics library        │
+│ ≡ Event explorer         │
+│ ⇄ Offline vs online      │
+│                          │
+│ DECISIONS                │
+│ ✓ Decision log           │
+│                          │
+│ ⚙ Settings               │  bottom group
+│ ? Help              ▸    │  menu: Restart tour · Glossary · Keyboard shortcuts
+└──────────────────────────┘
+```
+
+- **Active item:** `--accent-soft` background and `--accent` icon and text, plus `aria-current="page"`.
+- **Collapsed:** icons only, with labels as tooltips and the item's accessible name.
+- **Admin:** the admin console link appears in Settings only when an admin token is set. Hiding it is cosmetic; the server enforces access (§11).
+- **Help → Glossary** opens a searchable drawer listing every `glossary.ts` entry.
+
+### 4.3 Header (56px, `--surface`, bottom border)
+
+- **Left:** breadcrumbs (`Experiments › AI onboarding tips › Results`), plus the Simulated tag on experiment pages.
+- **Middle/right:** contextual actions for the page. The page's one primary button lives in the page, not the header, so the header holds secondary actions only (e.g. **Share memo link**, **Download .md**).
+- **Search (⌘K / Ctrl+K)** jumps to experiments by name, key or hypothesis, and to modules. It searches the list the API already returned; there's no new search endpoint.
+- **Theme toggle** (System / Light / Dark) and **Settings** (gear; a dot when an admin token is set).
+- **On mobile:** hamburger, page title, overflow menu.
 
 ---
 
 ## 5. Screens
 
-### 5.1 Home: experiments list
+### 5.1 Landing (`/`, public)
 
-**Implemented ahead of the rest of the redesign.** This section includes the design-review fixes.
+- **Answer:** *what is this, and how do I try it?*
+- **Primary button:** **Take the 3-minute tour**
+
+Layout, top to bottom, max width 1120px:
+1. A compact header: logo, **Open the app** (secondary), theme toggle.
+2. **Hero** (Title size, not oversized):
+   - "Know whether your AI feature actually worked."
+   - Sub: "ExperimentLab tests AI features on behavior, quality, speed and cost together, with a locked plan, honest statistics and a reviewer that argues against launching."
+3. **Three entry cards** (equal width; one column on mobile):
+
+| Card | Copy | Action |
+|---|---|---|
+| Take the 3-minute tour | "Walk through a real (simulated) experiment: plan, results, trust checks, decision." | **Take the 3-minute tour** (primary) → `/app` + tour |
+| Run your own experiment | "Pick a template, set the hidden truth, play the days forward, then decide and see if you were right. No sign-up." | **Open the Playground** (secondary) → creates a visitor workspace, `/app/playground` |
+| You're in an experiment right now | "This page will run a live, pre-registered experiment on its visitors, with public results." | Disabled chip: "Starts with the public launch". There's no fake data or fake variant. It becomes live in Phase 6. |
+
+4. **A product screenshot** (light or dark to match the theme). It's a static PNG of the seeded results page, captioned "**Simulated** example".
+5. **Four short proof points**, each with an icon and one line: Locked plans, Trust checks, Second opinion, Offline vs online.
+6. **Footer:** "Free and open; runs on free tiers. No cookies beyond an anonymous ID."
+
+### 5.2 Overview (`/app`)
 
 - **Answer:** *what needs my attention?*
+- **Primary button:** **New experiment** (visitor: **Run your own experiment** → Playground)
+
+```
+Overview                                                     [New experiment]
+──────────────────────────────────────────────────────────────────────────────
+┌ Total ──┐ ┌ Running ┐ ┌ Ready to decide ┐ ┌ Investigate ┐ ┌ Recommended launches ┐
+│   12    │ │    4    │ │       3         │ │      1      │ │          2           │
+└─────────┘ └─────────┘ └─────────────────┘ └─────────────┘ └──────────────────────┘
+Briefing                                              (deterministic · from stats)
+  3 experiments are ready to decide; 2 are recommended for launch. One needs
+  investigation: the traffic split is off on "Cheaper support model".
+
+Needs your attention                               Recent activity
+  ● Cheaper support model   Investigate             Locked  AI review summaries  2h
+    Traffic split off: likely a logging bug   →     Started Onboarding tips      1d
+  ● AI onboarding tips      Ready to decide         Concluded … (Launch)         2d
+    Reached planned sample                     →    Amended  … "added cost limit" 3d
+```
+
+- **KPI cards** come from `GET /overview` counts, with no client arithmetic. Each card is a link to Experiments filtered the same way. The cards are neutral, with only a small colored dot on Ready (green) and Investigate (amber).
+- **Needs your attention** lists experiments with a reason code mapped to copy: `trust_fail`, `trust_warn`, `invalid`, `error`, `reached_plan`, `stopped_undecided`, `locked_not_started` (older than 7 days). It's ordered by the API.
+- **Briefing:** a **deterministic** template filled from the overview counts and attention reasons, labeled "From the stats engine". An AI briefing needs a new multi-experiment analyst job (tools are bound to one experiment, D-033), so v2 doesn't build one (open question 6).
+- **Recent activity** comes from `GET /activity`: lock, start, stop, amendment (with reason), conclusion (with decision). Each row has a relative time with the absolute time in a tooltip, and links to its experiment.
+- **Removed:** v1's onboarding card.
+- **Simulated:** a dataset with any simulated experiment shows a cyan "Includes simulated examples" tag next to the title, and each list row carries its own tag.
+
+### 5.3 Experiments workspace (`/app/experiments`)
+
+- **Answer:** *where does each experiment stand?*
 - **Primary button:** **New experiment**
 
-**Subtitle:** "Each verdict follows the rules you set before the test started."
+**Toolbar:**
+- search (name, hypothesis, key)
+- **Status** multi-select (Draft, Locked, Running, Stopped, Concluded)
+- **Readiness** (Ready, Collecting, Investigate)
+- **Recommendation** (Launch, Iterate, Kill, Keep collecting, Invalid)
+- **Primary metric** (from the returned list)
+- **Data** (Simulated, Live)
+- **Sort:** needs attention (default, API order), newest, progress, name
+- a **Table / Grid** toggle
 
-**Summary line** under the subtitle, built from group counts with zero counts omitted, plus a **How this works** link: "3 ready to decide · 1 collecting · 1 decided · How this works".
+Filter state lives in the URL query (shareable, back-button safe). Every filter acts on the list the API returned.
 
-Groups appear in this order (`web/src/pages/listGroups.ts`). Empty groups are hidden.
+**Table columns:**
 
-| Group | Rule (from `ExperimentSummary`) |
+| Column | Content |
 |---|---|
-| **Ready to decide** | `stopped`, or `running` with `progress ≥ 1` (reached its planned sample). Within the group, experiments that reached their plan come first, highest progress first. |
-| **Collecting data** | `running` with `progress < 1` |
-| **Drafts and planned** | `draft` or `locked` |
-| **Decided** | `concluded` |
+| Experiment | Name (Body 500); hypothesis summary underneath (ink-3, one line, truncated with tooltip); Simulated / Amended tags |
+| Primary metric | Human label: `label` if set, else v1's `metricName()` rule; ↑/↓ for the good direction |
+| Sample | Bar plus "11,800 / 11,140 (106%)". The track spans 0–125% with a **100% marker**. The bar is neutral `--ink-3` and `--accent` once reached; it isn't status-colored, because readiness has its own column. |
+| Duration | "Day 9 of ~14", "Ran 5.2 days", "Not started", from the API's `days_running` (the data window the results use). Not computed from `started_at`/`stopped_at`: seeded examples are started at seed time but carry backdated events, so lifecycle times and data duration differ (both honest, both labeled Simulated). |
+| Readiness | Dot plus label (§2.3) |
+| Guardrails | `✓ 3 held` / `⚠ 1 inconclusive` / `✗ 1 breached` / — (from the new `guardrails` roll-up) |
+| Lifecycle | Neutral chip |
+| Recommendation | Verdict badge |
 
-Columns: **Experiment · Primary metric · Time · Progress to plan · Verdict**.
+- **Grid view:** cards with the same fields stacked; the recommendation sits top-right and readiness bottom-left.
+- Mobile always uses cards.
+- Rows have no colored backgrounds (v1's green-tinted "reached plan" row is removed). The "Reached planned sample" signal now lives in Readiness.
 
-- **Experiment:**
-  - name (Body 600)
-  - a highlight for experiments that reached their planned sample: a flag icon and "**Reached planned sample, time to decide**", a green-tinted row and a left rule
-  - "Stopped at 32% of the planned sample" for stopped-short experiments
-  - the one-line reason (the API `headline`) under the name
-  - **Simulated** and **Amended** tags
-  - experiment keys are hidden; the key stays in `data-key` for tests
-- **Primary metric:** a human label from `metricName()`, plus an arrow with "higher/lower is better" for screen readers and tooltips. The raw key is the cell tooltip.
+### 5.4 Experiment detail (`/app/experiments/:key/:tab`)
 
-  | Kind | Rule | Example |
-  |---|---|---|
-  | yes/no, key ends in -ed | "% {key}" | `% resolved ↑` |
-  | other yes/no | "{Key} rate" | `Purchase rate ↑` |
-  | everything else | sentence case | `Cost per response ↓` |
+**Page header:**
+- breadcrumbs
+- name (Title)
+- lifecycle chip, readiness dot, recommendation badge, Simulated tag
+- secondary actions: **Amend plan**, **Stop**, **View memo**
+- below it, a **tab bar**: Summary · Results · Guardrails · Segments · Second opinion · Decision
 
-- **Time:** "Running 12.3 days", "Ran 5.2 days" (stopped and concluded), "Not started", "Ready to start".
-- **Progress to plan:**
-  - the bar is colored by state, always with the text "11,800 of 11,140 users (106%)":
-    - reached: launch green
-    - collecting: slate blue
-    - stopped short: iterate amber
-    - decided: grey
-  - the track spans 0–125%, with a **100% marker** so overshoot stays visible
-- **Verdict:** the badge only (icon and label). None for drafts.
-- **Trust dot:** waits on open question 1 (additive `trust` field).
+Rules:
+- Tabs that don't apply are disabled with a reason tooltip, as in v1 (e.g. Results: "Available once the experiment starts").
+- **Segments** is hidden when there's no segment data.
+- **The page has one primary button**, shown in the header area and chosen by state:
 
-**Header:**
-- the admin token moves into a small **Settings** menu (gear icon; a green dot when a token is set)
-- **How this works** sits in the header and on Home
-- focus rings show only for keyboard focus (`:focus-visible`); mouse and initial focus never draw an outline, which fixes the logo outline on load
-
-### 5.2 Experiment Studio: a 4-step guided flow
-
-- **Routes:** `/new`, and `/experiments/:key` while the experiment is a **draft**.
-- **Layout:** stepper on top (`1 Hypothesis · 2 Variants & metric · 3 Guardrails · 4 Review & lock`), one step's card in the middle, and a sticky **plan box** on the right from step 2 onward ("~7,700 users · about 8 days at 1,000/day", from `POST /plan`).
-- **Primary button per step:** **Next** (steps 1–3), **Lock plan** (step 4). **Back** is secondary.
-- **Saving:** leaving step 3 saves the draft (create or update via the existing endpoints), so step 4 can run the design critique against the saved draft.
-- **Validation:** errors from the API's 422 map back to their step, and the stepper shows a ⚠ on that step.
-
-**Step 1: Hypothesis.** "What will change, for whom, and why?"
-
-| Field | Helper text |
+| State | Primary |
 |---|---|
-| Name | "Short and specific, e.g. *AI-written onboarding tips*." |
-| What will change? | "The change users will see, e.g. *new users get AI-written tips instead of hand-written ones*." |
-| For whom? | "Which users, e.g. *new users in their first week*." |
-| Why do you expect it to work? | "Your reasoning, e.g. *tips tailored to what they've done so far feel more useful*." |
-| Simulated (checkbox) | "Tick for demo or practice data. Everything about this experiment will be labeled Simulated." |
+| locked | **Start experiment** |
+| running/stopped, ready to decide | **Conclude** |
+| running, keep collecting | none |
+| concluded | **View memo** |
 
-The three hypothesis fields are combined into the single `hypothesis` string ("{change} for {whom}, because {why}."). The API contract doesn't change. If an existing draft's hypothesis doesn't follow that pattern, it opens in a single free-text field instead.
+**a. Summary**
+- Hypothesis (what / for whom / why), objective (primary metric plus direction), and the variants with split.
+- Configuration: alpha, power, MDE, analysis, correction, planned users, estimated days.
+- Lifecycle timeline: created → locked → started → stopped → concluded, with dates.
+- Recommendation plus the API headline.
+- Evidence: the four trust lights.
+- **Lock fingerprint** (first 12 characters, a copy button, "hash verified ✓"), and amendments history.
+- Offline scores (editable only before start).
 
-**Step 2: Variants and primary metric.**
+**b. Results: metric scorecard** (Statsig-style, all from `ResultsOut`)
 
-| Field | Helper text |
-|---|---|
-| Variants (name + split %) | "The first is today's version (control). Splits must add to 100%." The UI shows % and sends weights out of 10,000. |
-| Primary metric name | "The one number that decides, e.g. *purchased*." `?` primary_metric |
-| What kind of number? | Radio cards. **Yes/no per user**: "Did they purchase?" (proportion). **Average per user**: "Messages sent per user" (mean). **Rate per event**: "Cost per response" (ratio). **Percentile**: "p95 response time" (quantile). |
-| Should it go up or down? | "Up for purchases, down for complaints." |
-| Today's rate *(yes/no)* | "What it is now, e.g. *10%* if 1 in 10 users purchase." `?` baseline |
-| Typical spread *(average)* | "How much it varies per user, e.g. *3* if most users send 2 to 8." `?` sigma |
-| Smallest lift worth detecting | "Smallest change you'd act on, e.g. 10% → 12%." A live line shows the API's `baseline → target`. `?` mde |
-| Expected users per day | "Your traffic estimate, used only to estimate duration." |
-| ▸ Where does this data come from? | Event, field, "per" event. "Defaults to an event with the same name as the metric. Change it if your app logs it differently." |
+```
+                     Control → Treatment     Change            Likely range vs 0                     Sig.
+Primary
+ Purchase rate ↑     4.2% → 5.1%    +0.9 pts (+21%)   |──0────[====●====]──┊MDE──|            ✓ p<0.001
+Guardrails
+ Response time p95 ↓ 1.20 s → 1.25 s  +45 ms          |────────0─[=●=]──────┃limit|          ✓ held
+Secondary (Holm-adjusted)
+ Tip clicks ↑        0.31 → 0.33        +0.02 (+6%)   |─────[==0==●==]────────|              — n.s.
+                                                                       ▸ expand row for details
+```
 
-**Step 3: Guardrails.** "What must not get worse?"
+- Each row's CI bar uses **one shared, labeled axis per section**, so bars compare within a section. It marks **0**, the **MDE** (dashed, primary only) and the **guardrail limit** (solid `--kill` tick, guardrails only).
+- **Significance** is shown as an icon plus text (`✓ significant` / `— not significant`) with the p-value (adjusted where relevant) in Small.
+- A row expands to show: p and adjusted p, chance it's better, the test used (plain words plus the method in mono), n per arm, the always-valid result for sequential designs, and the metric's event source.
+- Above the scorecard: **planned vs observed sample** ("13,600 of 13,020 planned users · 14 days · fixed horizon") and the decision card (verdict answer line, headline, trust chips) carried over from v1 (below).
+- **Time series:** a chart of `daily_effects` (the primary metric's effect by exposure-day cohort), shown only when it has ≥ 2 points. Captioned "Effect by day of first exposure", and "Simulated" when relevant. There's no cumulative or invented series.
+- The four-dimension scorecard (behavior, quality, latency, cost) groups rows by dimension, with a dimension label column on desktop. Heavy users, novelty detail and data tiles go in **Show all details**.
 
-- **Suggested guardrails:** one-click chips that add a prefilled row. The PM still types the limit, with an example in the placeholder:
-  - **Response time (p95)**: quantile 0.95, `ai_response.latency_ms`, "must not rise by more than __ ms" (e.g. 250)
-  - **Cost per response**: ratio, `ai_response.cost_usd / ai_response`, "must not rise by more than $__" (e.g. 0.002)
-  - **Answer quality**: ratio, `ai_response.quality_score / ai_response`, "must not drop by more than __" (e.g. 0.02)
-- **Each row reads as a sentence:** "*{name}* must not get **{worse}** by more than **{limit}** {unit}", plus a "Where the data comes from" disclosure.
-- **Secondary metrics** sit below, under "Also watch (optional)", with the empty-state copy from §3.6.
-- **▸ Advanced (all Recommended):**
+v1's decision card and its content rules are unchanged:
 
-| Setting | Helper text |
-|---|---|
-| False-win rate (alpha) | "5% recommended." |
-| Power | "80% recommended." |
-| How you'll read results | "Fixed horizon (recommended): look once, at the end." / "Sequential: safe to check as data arrives; needs a little more data." |
-| Correction for extra metrics | Holm (recommended) / Benjamini–Hochberg |
-| Decision rule | Generated text, editable |
-| Key | Generated slug, editable until lock |
-
-**Step 4: Review and lock.**
-
-- **Plan summary** (Display size, one or two sentences). It's assembled from form values plus `POST /plan`:
-
-  > We'll show **50%** of users the **treatment** and measure **purchased**. We need **~7,700 users**, about **8 days** at 1,000 a day. We'll call it a win if purchased rises by at least **2 pts** without **response time** or **cost** getting worse than their limits.
-
-- Below it, a compact plan sheet (hypothesis, metric, guardrails, settings) with an **Edit** link per section that jumps back to that step.
-- **Second opinion on the design:** the existing critique panel restyled (§5.3d), with the `review.critique_not_run` nudge.
-- The primary button **Lock plan** opens a confirmation:
-
-  > **Lock this plan?**
-  > Once locked, this plan can't be edited, only amended. That keeps results honest. ExperimentLab will record a fingerprint of exactly what you locked.
-  > [Cancel] [**Lock plan**]
-
-**Plan page after lock** (`/experiments/:key`, locked or later).
-
-The answer line reads "Plan locked {date}", with the fingerprint (`?` lock_hash) and a hash-verified ✓. Then:
-- the plan sheet, read-only
-- history (amendments)
-- offline scores (editable only before start)
-- **Amend plan** (secondary, needs a reason)
-
-| Status | Primary button | Secondary |
-|---|---|---|
-| locked | **Start experiment** (confirm: "Users start being assigned and events are accepted. You can't add offline scores after this.") | Amend, Add offline score |
-| running | **View results** | Stop (confirm: "Stopping is final; no new events are accepted."), Amend |
-| stopped / concluded | **View results** | — |
-
-### 5.3 Results
-
-- **Answer:** *should I launch?*
-- **Primary button:**
-  - **Conclude** when ready to decide (stopped, or running with a non-`keep_running` verdict)
-  - **View memo** when concluded
-  - none while `keep_running`: "Get second opinion" and "Conclude anyway" stay secondary
+#### Carried over from v1 (content rules unchanged; v2 layout follows)
 
 **a. Decision card** (top, full width)
 
@@ -492,7 +647,42 @@ The confirm button is **Conclude: {decision}**. On success it goes to the memo. 
 
 All `aria-label`s stay so tests and deep links keep working.
 
-### 5.4 Decision memo
+
+**v2 layout of the carried-over parts:**
+- **c. Guardrails tab:** one row per guardrail, each with threshold, observed change and worst case. A status chip reads **Held / Breached / Inconclusive**: pass is "held", fail is "breached", and insufficient or "can't rule out" is "inconclusive". **Why it matters** is a one-line explanation per metric kind (latency: "Users notice slow tails"; cost: "Every response costs money at scale"; quality: "Worse answers erode trust"), from `copy/guardrails.ts`.
+- **Segments tab:** v1's segment tables, under an **Exploratory** tag and a persistent warning: "Testing many segments finds flukes. These are BH-adjusted leads to retest, not reasons to launch." (D-038).
+- **d. Second opinion tab:** v1's design, made more prominent. A summary card (verdict, "All N numbers verified" badge, the disagreement callout) also appears at the top of **Results**, linking to the tab.
+- **e. Decision tab:** one page that gathers:
+  - the recommendation (stats)
+  - the reviewer's verdict
+  - **evidence** (trust lights, guardrails)
+  - **limitations and risks** (the reviewer's risks, plus failed/warn checks)
+  - **next steps** (the reviewer's "what would change the decision")
+  - the **human decision** form (v1's Conclude dialog becomes an inline form; the confirm dialog stays)
+  - once concluded, the frozen memo summary with fingerprint and date
+  - Primary: **Conclude: {decision}**
+
+### 5.5 Creation wizard (`/app/experiments/new`; also any draft)
+
+Six steps. A progress stepper sits on top (`1 Problem · 2 Variants · 3 Metrics · 4 Sizing · 5 Review · 6 Second opinion & lock`), with the sticky **plan box** from step 4.
+
+| Step | Fields (helper text carried over from v1, git `bb0a9d4:docs/design.md` §5.2) | Validation |
+|---|---|---|
+| 1 Problem and hypothesis | Name; **What will change?** **For whom?** **Why?** (joined into `hypothesis` as in v1); Simulated checkbox (forced on and disabled for visitors) | Inline, on blur; required fields |
+| 2 Control and treatment | Variant names and splits (%), with control first | Splits sum to 100% (`studio.only_one_variant_weight`) |
+| 3 Primary metric and guardrails | Primary metric: name, **display label (optional)**, kind (radio cards), direction, event source disclosure. Guardrails: **suggested chips** (Response time p95, Cost per response, Answer quality), each as a sentence row. Secondary metrics under "Also watch (optional)". | `studio.no_guardrails` nudge |
+| 4 Sizing (Advanced disclosure, defaults marked **Recommended**) | Today's rate / typical spread, smallest lift worth detecting (live `baseline → target`), users per day. Advanced: alpha 5%, power 80%, analysis fixed horizon, correction Holm, decision rule (generated), key | `designer.*` nudges |
+| 5 Review | Plain-English plan summary ("We'll show **50%** of users the **treatment** and measure **purchased**. We need **~7,700 users**, about **8 days** at 1,000 a day…") plus the plan sheet with **Edit** per section. Sample size, duration, traffic and stopping criteria all come from `POST /plan` ("Stop when ~7,700 users are reached, about 8 days; read once at the end"). | 422 errors mapped to steps |
+| 6 Second opinion and lock | Design critique (existing job) with its verification badge, then **Lock plan** with the v1 confirmation and fingerprint | — |
+
+Rules:
+- Leaving step 3 saves the draft, as in v1.
+- **AI suggestions:** v2 suggests hypotheses and metrics **deterministically** from the templates and the guardrail chips, and nothing is applied without a click. An LLM hypothesis suggester would be a new prompt, eval and quota use, so v2 doesn't build one (open question 6).
+- **Visitors:** the wizard adds **step 4b "Hidden truth"** (§8.2), so the experiment has data to play. Its default is "Surprise me": a seeded random truth that stays hidden until the reveal.
+
+### 5.6 Decision memo (`/app/experiments/:key/memo`)
+
+Unchanged from v1, restyled with v2 tokens:
 
 - **Answer:** *what did we decide and why?*
 - **Primary button:** **Download .md**. **Print** is secondary.
@@ -508,21 +698,51 @@ All `aria-label`s stay so tests and deep links keep working.
   - **Simulated** prints as a bordered text label at the top of every page (`position: fixed` in print)
 - **Mobile:** single column, tables scroll inside their own container.
 
-### 5.5 Offline vs online
 
-- **Answer:** *do our offline evals predict real results?*
-- **Primary button:** none. It's a read-only screen; the only links go to experiments.
-- One sentence at the top, built from `calibration` fields:
-  - status `ok`: "Across **{n}** comparisons, offline evals called the direction right **{sign_agreement_rate}** of the time." If `pearson_r` is present and there are at least 5 comparisons: "Bigger offline gains went with bigger real gains (correlation {r})." Below 5, only direction agreement and the `offline.few` nudge show.
-  - otherwise the `offline.few` nudge
-- One scatter chart:
-  - x = offline score change, y = real lift
-  - a diagonal "perfect prediction" line and a zero cross
-  - points colored by whether the direction agreed, with icon shapes (● agree / ✕ disagree) so color isn't the only cue
-  - points are labeled on hover or focus and listed in the table below
-- **Show details:** the stats-engine calibration numbers (Pearson, Spearman, slope) with glossary tips. The existing experiments table stays.
+### 5.7 Offline vs online (`/app/offline-online`)
 
-### 5.6 Error copy
+- **Answer:** *do our offline evals predict what real users do?*
+- **Primary button:** none (read-only)
+
+1. **Explainer strip:** "Offline evals score a model on a test set before launch. Online results are what users actually did. When they disagree, trust the users, and question the eval." `?` offline_eval.
+2. **Headline sentence:** "Across **{n}** comparisons, offline evals called the direction right **{sign_agreement_rate}** of the time", plus the correlation sentence when present. If `calibration.n < 5` there's **no correlation**; show direction agreement plus the `offline.few` nudge.
+3. **Scatter:** offline change vs real lift. Kept from v1, with ● agree / ✕ disagree shapes.
+4. **Comparison table**, one row per experiment × variant:
+   - eval name and offline change
+   - online primary lift with its likely range
+   - online **quality / latency / cost** changes (from that experiment's existing four-dimension scorecard)
+   - a **Translated?** column: ✓ / ✗ "Offline gain didn't show up" / — no data, from the new `translated` field (§10)
+   - rows that didn't translate are sorted first and marked with an icon (no row fill)
+5. **Methodology** (disclosure):
+   - what's compared: the primary-metric delta vs the eval delta
+   - how agreement is defined
+   - why correlation needs ≥ 5 comparisons
+   - which `stats.offline_online` function produced the numbers
+6. **Missing data:** experiments excluded and why ("no offline scores", "not started", "results can't be computed"), from the API.
+
+### 5.8 Feature flags, Metrics library, Event explorer, Decision log
+
+All four are read-only list screens with search and filters over API data. None has a primary button. Each has a one-line explainer under the title.
+
+| Screen | Explainer | Columns / content | Source |
+|---|---|---|---|
+| **Feature flags** | "Each experiment is a flag: who gets which variant, decided by a deterministic hash." | Flag key, serving state (Serving = running; Not serving otherwise), variant split bar with %, salt (masked, reveal button), last change; row expand shows an SDK snippet (`assign`/`expose`) | `GET /flags` |
+| **Metrics library** | "Every metric from a locked plan, and where it's used." | Name (label), key (mono), kind, good direction, event source, used in (experiment chips with role: primary / guardrail / secondary) | `GET /metrics` |
+| **Event explorer** | "Raw events as they arrived. Use it to check your app is logging what you think." | Experiment picker; type/name filters; table: received, type, unit (first 8 characters), variant, segment, name, value, latency, cost, quality; cursor pagination; Simulated tag per experiment | `GET /experiments/{key}/events`; playground: generated (§8.3) |
+| **Decision log** | "Every concluded experiment, what was decided and why. Memos are frozen." | Date, experiment, human decision, stats recommendation, reviewer verdict, **Override** tag when they differ, decided by, fingerprint, link to memo | `GET /decisions` |
+
+### 5.9 Settings (`/app/settings`)
+
+- **Theme:** System / Light / Dark.
+- **Admin token** (owner): paste, clear, and "Open admin console".
+- **Practice workspace** (visitor): created and expires times, experiment count n / 5, AI answers left today, and **Start a new practice workspace** (issues a new token; the old workspace expires on schedule).
+- **Help:** restart tour, open glossary.
+
+---
+
+## 6. Error and system states
+
+v1's error copy stays:
 
 | Case | Copy | Next step |
 |---|---|---|
@@ -535,74 +755,298 @@ All `aria-label`s stay so tests and deep links keep working.
 
 ---
 
-## 6. One primary button: summary
+
+v2 changes and additions:
+
+| Case | Copy | Next step |
+|---|---|---|
+| Network / API down, **on localhost** | "Can't reach the ExperimentLab server." | "Check it's running (`uvicorn …`)." **Try again**. The uvicorn hint shows only when `location.hostname` is `localhost`/`127.0.0.1`. |
+| Network / API down, deployed | "Can't reach the ExperimentLab server." | "It may be waking up; free-tier servers sleep when idle." **Try again** |
+| Slow first response (> 4s) | "Waking up the server (~30s). Free-tier servers sleep when idle." The skeleton stays visible. | — |
+| 401/403 on a visitor write | "Your practice workspace has expired." | **Start a new practice workspace** |
+| 404 on another visitor's experiment | Same as any 404 (existence is never revealed) | **Back to experiments** |
+| 429 sandbox limit | `sandbox.limit` nudge | — |
+| 429 AI quota | `copilot.quota` | Try tomorrow; cached answers remain |
+
+Loading states are skeletons shaped like the final layout, everywhere, including KPI cards, scorecard rows and table rows.
+
+---
+
+## 7. Visitor sandboxes
+
+### 7.1 Model (migration 006)
+
+- `workspaces(id, kind 'owner'|'visitor', token_sha256, created_at, expires_at)`. One `owner` row is created by the migration. Visitors get `expires_at = created_at + 24h`.
+- `experiments.workspace_id` references `workspaces`, with existing rows going to owner. This is an `ALTER TABLE … ADD COLUMN … DEFAULT`, not a row update, so the immutability triggers are untouched.
+- A trigger forces `is_simulated = true` on every visitor-workspace experiment (rule 5, enforced where the data is stored).
+- `events_guard_insert` additionally **rejects ingest events for visitor experiments**, so real traffic can't land in a sandbox. Sandbox data is only ever generated (§8).
+- Visitor experiment keys are namespaced server-side (`v{8 hex of workspace}-{slug}`), so they never collide with or reveal owner keys.
+
+### 7.2 Identity and authorization
+
+- `POST /visitor` returns a fresh random 256-bit token (shown once; only its SHA-256 is stored). The browser keeps it in `localStorage` and sends `Authorization: Visitor <token>`. There's no login, cookie, email or IP stored.
+- A single dependency resolves the **actor**: `owner` (admin bearer token), `visitor(workspace)` (valid, unexpired visitor token) or `anonymous`.
+
+| Resource | Owner | Visitor | Anonymous |
+|---|---|---|---|
+| Owner-workspace experiments (incl. seeded examples) | read/write | **read-only** | read |
+| Own sandbox experiments | — | read/write | — (404) |
+| Another visitor's sandbox | read (admin) | **404** | 404 |
+| Copilot / analyst runs | yes (owner quota) | own experiments and seeded examples (visitor quota) | no |
+| `/admin/*` | yes | 401 | 401 |
+
+- Lists (`/experiments`, `/overview`, `/activity`, `/decisions`, `/metrics`, `/flags`, `/offline-online`) are filtered by the actor **in SQL**, never in the UI.
+- Writes by visitors are limited to their own workspace's experiments. A visitor creating an experiment goes into their workspace; they can't write to the owner workspace.
+- **Tests:** a matrix test runs every endpoint × actor (owner, visitor A, visitor B, expired visitor, anonymous) and asserts the table above, including that visitor B gets 404 on A's keys and that list responses for B contain none of A's rows.
+
+### 7.3 Limits
+
+- Max **5 experiments** per visitor workspace (checked in the store and enforced by a DB trigger).
+- `POST /visitor` is rate-limited in memory per client address, e.g. 10/hour. The address is held in process memory only, never stored or logged.
+- AI calls follow the quotas in §9.4.
+
+### 7.4 Purge after 24h (needs approval: it relaxes D-010 for sandbox rows only)
+
+- Expired visitor workspaces must be deleted, but locked pre-registrations, lifecycle, analyst runs and memos refuse deletes.
+- The proposal is one SQL function, `purge_expired_sandboxes()`. It sets a transaction-local flag, and the delete-guard triggers allow a delete **only if** that flag is set **and** the row's experiment belongs to a visitor workspace whose `expires_at < now()`. Owner rows stay undeletable even with the flag set (tested), and normal application paths never set it.
+- Purge runs at API startup and opportunistically on `POST /visitor` (at most once per 10 minutes), because the free tier has no cron. Tests cover: expired sandbox purged completely; unexpired sandbox untouched; owner rows untouched with the flag forced on; flag without purge function has no effect on owner rows.
+
+---
+
+## 8. Playground
+
+### 8.1 Templates (`api/simulator/templates.py`, served by `GET /playground/templates`)
+
+| Template | Primary | Guardrails | Story |
+|---|---|---|---|
+| **AI review summaries** | Purchase rate ↑ (baseline 4%, MDE 0.6 pts) | Response time p95, cost per page view | An AI summary of reviews on product pages |
+| **Cheaper support model** | Cost per conversation ↓ | Resolution rate, answer quality | Switching the support bot to a smaller model |
+| **AI onboarding tips** | Activation rate ↑ (baseline 30%, MDE 3 pts) | Response time p95, cost per tip | AI-written tips for new users |
+| **Blank** | — | — | Opens the wizard with the hidden-truth step |
+
+Picking a template creates a **pre-filled draft** in the visitor's workspace. The visitor can edit it, and must still lock it. That's the real lock and hash flow, and it teaches the habit.
+
+### 8.2 Hidden truth panel
+
+| Control | Values | Meaning (relative to the plan, so it works for any template) |
+|---|---|---|
+| True effect | None / Small / Large | 0 / 0.5 × MDE (real but below what you said is worth it) / 1.5 × MDE |
+| Guardrail damage | None / Cost up / Latency up / Quality down | Chosen guardrail worsens by 1.5 × its limit |
+| Users per day | 200 – 5,000 (slider) | Arrival rate |
+| SRM logging bug | on/off | 8% of treatment exposures are dropped |
+| Novelty effect | on/off | Effect starts at 3 × true and decays to true over ~5 days |
+| Peek every day | on/off | A look is recorded on each day before the planned horizon |
+| Seed | Auto (shown) / editable | Same seed, same data |
+
+- The truth is **sealed**: it's stored in `playground_runs` (with the seed and template), never returned by any endpoint before conclusion, and never visible to the analyst. The `ToolContext` doesn't load it, and a test asserts it can't be found in any tool output.
+- The panel shows the visitor's own choices until they press **Start**; after that it collapses to "Hidden truth locked. Revealed when you conclude."
+
+### 8.3 Simulator and the pipeline
+
+- **`api/simulator`** is pure and seeded (NumPy `Generator(PCG64(seed))`). It takes `(pre-registration, variants, salt, truth, seed, n_days)` and returns events. Variants come from the **real** `assignment.assign`, and metrics are generated by kind:
+  - proportion: Bernoulli at the baseline or treated rate
+  - mean: a gamma with the plan's spread
+  - ratio: per-request fields
+  - quantile: lognormal latency
+- **Events are generated on demand, never stored.** For each request, the API builds an **in-memory DuckDB** holding the same tables the analytics layer reads (`experiments`, `variants`, `experiment_lifecycle`, `events`, `result_views`), on a **virtual clock** (day 0 = start). It then runs the **unchanged** `analytics` aggregation and `results` assembly, cut at the day cursor.
+- `results` assembly gains an explicit `as_of` time. It already reads looks from `result_views`; in the playground those rows are the simulated daily looks.
+- **What's real:** assignment, pre-registration, lock and hash, lifecycle, aggregation SQL, stats engine, trust checks, decision rule, analyst, memo.
+- **What's skipped:** the Worker and the Postgres event triggers. A **parity test** inserts one generated dataset through the real Postgres path (triggers included) and asserts identical `ResultsOut`.
+- **Determinism test:** same seed and truth give byte-identical results. Different seeds give different data.
+
+### 8.4 Playback
+
+- A day scrubber (0 … planned days + 50%), **Play/Pause** (one day per 1.2 s; it steps without animation under reduced motion) and ← → keys.
+- Each step calls `GET /playground/{key}/results?day=d`. Results, trust lights and nudges update from the API.
+- **Conclude** is available at any day. The frozen memo records the day concluded and is labeled "**Simulated** · Playground".
+
+### 8.5 Reveal (`GET /playground/{key}/reveal`, only once concluded)
+
+```
+Hidden truth                          Your decision           ExperimentLab's verdict
+True effect +1.5 × MDE (+0.9 pts)     Launch                  Launch
+No guardrail damage                   ✓ Correct
+──────────────────────────────────────────────────────────────────────────────
+You looked every day. A naive test that stopped at the first p < 0.05 would
+have stopped on day 3 and called it a Launch, with an effect 2.4 × the truth.
+```
+
+- **Grading** lives in `api/simulator/grading.py` (a pure rule with tests). It returns `correct` / `acceptable` / `wrong` with a reason:
+
+| Truth | Best | Acceptable |
+|---|---|---|
+| Large, no damage, no SRM bug | Launch | — |
+| Large, with guardrail damage | Iterate | Kill |
+| Small (below MDE) | Iterate | Kill |
+| None | Kill | Iterate |
+| SRM bug on (any effect) | Iterate (fix logging, rerun) | Kill |
+
+- **Naive counterfactual:** a new pure function in `stats` (e.g. `stats.trust.naive_peeking_stop`, written test-first). Given daily cumulative sufficient statistics and alpha, it returns the first day a naive fixed-horizon test hits significance, the verdict it would have given, and its estimate. It's shown only when "peek every day" was on.
+
+### 8.6 Challenges (`/app/challenges/:id`)
+
+| # | Title | Setup (fixed seed, seeded read-only experiments) | ExperimentLab's verdict |
+|---|---|---|---|
+| 1 | Spot the fake win | Novelty plus daily peeking; shown on day 4 with a significant-looking lift; true effect none | Not Launch (novelty and peeking flags) |
+| 2 | Find the logging bug | SRM bug; lift looks positive | Invalid: fix logging |
+| 3 | Should this ship? | Large primary win, cost guardrail breached | Iterate |
+
+Flow:
+1. The user sees the results page at the fixed day.
+2. They pick Launch / Iterate / Kill plus an optional reason chip, **before** anything else is revealed. This is the primary button.
+3. They see ExperimentLab's verdict, the trust evidence, the hidden truth and a score. The score is stored in `localStorage` only.
+
+The challenges are seeded by `scripts/seed_demo` as owner-workspace simulated experiments with a `playground_runs` row, and their events are generated on demand.
+
+---
+
+## 9. AI Copilot (`/app/copilot`)
+
+### 9.1 Layout
+
+```
+┌ History ─────────┐ ┌ Context: [AI onboarding tips ▾]  Simulated ───────────────────┐
+│ Today            │ │ Suggested                                                      │
+│ · Is the lift    │ │  [Is the lift real or novelty?] [Did any guardrail come close?]│
+│   real?    ✓     │ │  [What would change the decision?] [Why is it Iterate?]        │
+│ · Why Iterate? ✓ │ │ ────────────────────────────────────────────────────────────── │
+│ Yesterday        │ │ Q  Is the lift real or novelty?                                │
+│ · …              │ │ ✓ Verified · all 6 numbers checked · Groq gpt-oss-120b         │
+│                  │ │ Answer   The effect is stable across exposure days…            │
+│                  │ │ Findings 1. Novelty check passes (p = 0.41) [0.41]             │
+│                  │ │          2. …                                                  │
+│                  │ │ Recommended  → Open Guardrails tab   → Run full second opinion │
+│                  │ │ References   AI onboarding tips · get_results · novelty_check  │
+│                  │ │ [Ask a question about this experiment…               ] [Ask]   │
+└──────────────────┘ └────────────────────────────────────────────────────────────────┘
+```
+
+- **Primary button:** **Ask**.
+- It's a review workspace, not a chat: no bubbles or avatars. Each answer is a structured card with the badge, answer, findings with **evidence chips** (as in Second opinion), **recommended actions** and **references**.
+
+### 9.2 Behavior
+
+- **The new analyst job `question`** takes one experiment (the context picker), the user's question wrapped in `untrusted_user_text`, the same read-only tools, the same number trace (`trace.py`) and rails (`rails.py`), and regenerate-once-then-flag.
+- **Output schema:** `answer`, `findings[] {text, evidence[]}`, `actions[]` from a **fixed enum** (`open_tab:{summary|results|guardrails|segments|second-opinion|decision}`, `run_second_opinion`, `keep_collecting`, `open_offline_online`), and `references` (tool names). The model can't invent links.
+- **Badges:** "Verified · all N numbers checked" or "Failed checks · kept out of decisions". If a needed number isn't available from a tool, the answer says so (rail).
+- **Suggested questions** are a fixed list chosen by experiment state, in `copy/copilot.ts`.
+- **One experiment per question:** tools are bound to one experiment (D-033). Cross-experiment questions get a polite "Pick one experiment" state.
+- **Eval:** add `question` scenarios to `analyst/eval` (SIMULATED), with **new held-out ones** (D-043 rule: a new prompt needs new held-out scenarios). There are still no live LLM calls in tests.
+
+### 9.3 History and cache
+
+- `copilot_threads(id, workspace_id, experiment_id, created_at)`. Analyst runs gain nullable `thread_id` and `question` columns. Everything is append-only, as before.
+- **Cache:** a repeated `(experiment, normalized question, data fingerprint)` returns the stored run, marked "Saved answer from {time}". The data fingerprint is the pre-registration hash plus the amendments head plus the event count and the latest `received_at` (playground: seed plus day).
+
+### 9.4 Quotas (all analyst jobs: question, critique, analysis)
+
+| Actor | Live runs per UTC day |
+|---|---|
+| Visitor workspace | 3 |
+| All visitors combined | 6 (protects the ~10/day Groq budget) |
+| Owner | No per-workspace cap (bounded by provider limits) |
+
+- Usage lives in an `analyst_usage(day, workspace_id, count)` table. Cached answers are free.
+- When the budget is used, or both providers are rate-limited, the answer is a 429 with the `copilot.quota` state.
+- **Conclude without a review:** today, Conclude runs an analysis if none exists. For visitors out of quota, Conclude proceeds **without** a reviewer, and the memo says exactly "No second opinion: AI quota reached". This is a small change to the conclude contract (open question 4).
+
+---
+
+## 10. API additions (all additive; existing shapes unchanged)
+
+| Endpoint / field | Notes |
+|---|---|
+| `ExperimentSummary`: `started_at`, `stopped_at`, `readiness`, `guardrails {held, breached, inconclusive}`, `primary_metric.label`, `workspace` (`owner`/`sandbox`) | `readiness` and the roll-ups use `app.results.worst_status`-style ranking, with no new statistics |
+| `Metric.label?` | Optional, ≤ 60 characters. **Left out of the canonical form when unset**; a regression test pins the seeded hashes. In the analyst, it's user text, so it goes in `untrusted_user_text` envelopes. |
+| `GET /overview` | Counts, attention list with reason codes, deterministic briefing fields |
+| `GET /activity?limit` | Lock / start / stop / amend / conclude, newest first |
+| `GET /flags`, `GET /metrics`, `GET /decisions` | Read-only, filtered by actor |
+| `GET /experiments/{key}/events?type&name&cursor&limit` | Real (non-simulated) experiments are owner-only; simulated experiments are readable; playground events are generated |
+| `CalibrationRow`: `online_ci_low/high`, `translated`, `dimensions` | `translated` = offline improved and online direction agrees with a significant online result; rule in `app/results.py`, tested |
+| `POST /visitor` | §7.2 |
+| `GET /playground/templates`, `POST /playground` (template → draft), `PUT /playground/{key}/truth` (before start), `GET /playground/{key}/results?day`, `GET /playground/{key}/events?day`, `POST /playground/{key}/conclude {day, …}`, `GET /playground/{key}/reveal` | §8 |
+| `POST /experiments/{key}/analyst/question`, `GET /copilot/threads`, `GET /copilot/threads/{id}` | §9 |
+| `GET /admin/health`, `/admin/reports/{calibration\|analyst-eval}`, `/admin/traces`, `/admin/traces/{id}`, `/admin/logs` | §11 |
+| Visitor actor on existing write endpoints | Create, update draft, lock, amend, start, stop, conclude, offline evals, critique and analysis, all scoped to their workspace |
+
+---
+
+## 11. Admin console (`/admin`)
+
+- **A separate shell:** same tokens, a minimal sidebar (Health · Calibration · Analyst eval · AI traces · Logs) and a clear "Admin" chip in the header.
+- **Every `/admin/*` endpoint requires the admin bearer token** (`require_admin`). Visitor tokens get 401. The UI route asks for a token first, but that's convenience; the server is the gate. Tests: every admin endpoint × {none, visitor, wrong token} gets 401, and admin gets 200.
+
+| Section | Content |
+|---|---|
+| Health | DB reachable, migration version, providers configured (names only, never keys), today's analyst usage vs budget, sandbox counts, last purge time, API version and uptime |
+| Calibration | `docs/calibration.md`, rendered (A/A, coverage, power results) |
+| Analyst eval | `docs/analyst-eval.md`, rendered (per-provider columns, held-out set) |
+| AI traces | Every analyst run across workspaces: time, job, experiment, provider/model, attempts, numbers checked, flagged; the detail view shows tool calls and the trace report |
+| Logs | An in-memory ring buffer of the last 500 requests: time, method, **route template** (not the raw path), status, duration. No query strings, headers, bodies, tokens or addresses. It's lost on restart, and the UI says so. |
+
+- The Markdown reports are packaged with the API (read from `docs/` at startup). If they're missing, the section shows "Report not bundled with this build".
+- Visitor questions appear in traces. The landing footer and Copilot say: "Questions you ask the AI may be reviewed to improve quality. Don't include personal information."
+
+---
+
+## 12. One primary button: summary
 
 | Screen | Primary |
 |---|---|
-| Home | New experiment |
-| Studio steps 1–3 | Next |
-| Studio step 4 | Lock plan |
-| Plan (locked) | Start experiment |
-| Plan (running / stopped / concluded) | View results |
-| Results (ready to decide) | Conclude |
-| Results (collecting) | — (none) |
-| Results (concluded) | View memo |
+| Landing | Take the 3-minute tour |
+| Overview | New experiment (visitor: Run your own experiment) |
+| Experiments | New experiment |
+| Wizard steps 1–5 | Next |
+| Wizard step 6 | Lock plan |
+| Detail (locked) | Start experiment |
+| Detail (ready to decide) | Conclude |
+| Detail (collecting) | — |
+| Detail (concluded) | View memo |
+| Decision tab | Conclude: {decision} |
 | Memo | Download .md |
-| Offline vs online | — (none) |
+| Playground setup | Start |
+| Playground run | Conclude (once at least 1 day is played) |
+| Reveal | Try another |
+| Challenge | Lock in my decision |
+| Copilot | Ask |
+| Offline vs online, Flags, Metrics, Events, Decision log, Settings, Admin | — |
 | Dialogs | Their confirm action |
 
 ---
 
-## 7. Implementation plan (after approval)
+## 13. Build plan
 
-**New files:**
-- `src/styles/tokens.css`
-- `src/copy/glossary.ts`, `src/copy/nudges.ts`, `src/copy/studio.ts`, `src/copy/verdicts.ts`
-- `src/components/` `Term.tsx`, `Nudge.tsx`, `Guide.tsx`, `Stepper.tsx`, `Details.tsx`, `Skeleton.tsx`, `TrustChips.tsx`, `IntervalChart.tsx`
+**Phase placement (CLAUDE.md rule 6):** the proposal is a new **Phase 5.5: Product experience (design v2)** in `docs/spec.md`, before Phase 6, with the parts below as its exit criteria. The landing page moves forward from Phase 6 without the live experiment; Phase 6 keeps the live experiment, the deploy and the public results page.
 
-**Reworked:** `Layout`, `ExperimentsList`, `Studio` (split into `StudioSteps` and `PlanPage`), `Results` (split into section components), `AnalystPanel`, `Memo`, `OfflineOnline`, `format.ts`, `useAsync` (slow-load flag).
+**Every part ends with:**
+- the full suite passing: `uv run pytest -m "slow or not slow"`, `sdk: npm run check`, `ingest: npm run check`, `web: npm run check && npm run e2e`
+- screenshots in light and dark (`docs/screenshots/v2-*`)
+- a self-review against the brief, recorded in the commit message
+- decisions logged
+- a commit
 
-**Dependency:** `@fontsource-variable/inter`.
+| Part | Scope | Backend | Key tests | Decisions |
+|---|---|---|---|---|
+| **1** ✓ | Tokens v2, Lucide, sidebar shell and header, ⌘K search, routes plus v1 redirects, landing, Overview | `GET /overview`, `GET /activity`, summary fields (`readiness`, `guardrails`, `started_at`/`stopped_at`) | Contrast over all pairs; overview counts and reason codes (pytest); sidebar keyboard and collapse; redirects; one primary per screen | D-046 (phase), D-047 (design system), D-048 (navigation, readiness) |
+| **2** | Experiments workspace (filters, sort, table/grid), detail tabs, scorecard, guardrails, segments, second opinion, decision tab | `Metric.label` (hash-stable) | Every filter against fixture data; hash regression for seeded plans; scorecard renders only API numbers; disagreement callout | D-049 (metric label) |
+| **3** | Wizard (6 steps), visitor sandboxes, Playground (templates, truth, playback, reveal), challenges | Migration 006, actor auth, limits, purge; `api/simulator`, grading, `stats` naive-peeking function (test-first), playground endpoints, `as_of` in results | Authorization matrix; purge scope; simulator determinism and Postgres parity; grading table; naive-stop reference values; sealed-truth test | D-050 (sandboxes and purge), D-051 (simulator, on-demand events) |
+| **4** | Offline vs online workspace, Copilot, Feature flags, Metrics library, Event explorer, Decision log, guided tour, admin console | `question` job plus eval scenarios (incl. new held-out), threads, cache, quotas; module read APIs; `/admin/*`; log ring buffer | Analyst question job with scripted replies (trace, rails, flag); quota and cache; admin 401 matrix; event privacy; tour progress; `translated` rule | D-052 (Copilot), D-053 (module APIs, event privacy), D-054 (admin), D-055 (out of scope: Reports, Integrations, AI briefing, AI hypothesis suggestions) |
+| **5** | Responsive and a11y pass (tablet and phone for Overview, Results, Memo), reduced-motion, keyboard-only Playwright, full regression, final screenshots, CLAUDE.md status update | — | Playwright at 390/834/1280 widths; axe-core checks in Playwright (`@axe-core/playwright`, MPL-2.0, free) | — |
 
-**Tests:**
-- **Vitest:**
-  - each glossary entry is non-empty and every `Term id` used exists
-  - nudge show/dismiss persistence
-  - guide dismissal persistence
-  - list grouping rules
-  - verdict → answer-line mapping
-  - disagreement callout
-  - "All n numbers verified"
-  - one `.btn.primary` per screen (asserted in each page test)
-  - Studio step navigation, defaults and the generated decision rule
-  - slow-load message after 4s (fake timers)
-  - existing coverage thresholds kept
-- **Playwright:** update `flows.spec.ts` for the stepper and new labels; add a keyboard-only pass (tab to a `?`, open with Enter, close with Esc) and a reduced-motion run.
-- **Screenshots:** regenerate light and dark for:
-  1. home
-  2. Studio step 2
-  3. Studio review
-  4. plan locked
-  5. results clear win
-  6. results tradeoff
-  7. results under-powered/collecting
-  8. results with second opinion and disagreement
-  9. conclude dialog
-  10. memo (frozen)
-  11. offline vs online
-  12. first-run guide
-- **Self-review:** check each screenshot against the checklist (3-second verdict, every term explained, one primary button), fix and re-shoot. Notes go in the commit message.
-- **Decisions:** D-044 (redesign plus Inter), D-045 (additive summary fields, if approved).
-- **Commit:** the full suite (`uv run pytest -m "slow or not slow"`, `web: npm run check && npm run e2e`) must pass before committing.
+**Part 1 status (2026-11-29): built.** Shipped as specified, with these notes: the sidebar shows only Overview, Experiments and Offline vs online until later parts add modules; Help holds "How this works" and the Glossary until the tour (Part 4); the Experiments list keeps v1's grouped table (it gains `?status=`, `?readiness=` and `?verdict=` filters for the KPI links) and its green-tinted "reached plan" rows until Part 2 rebuilds it; the Simulated tag has a compact size for dense lists.
+
+**Landing in Part 1:** "every visible button works", so in Part 1 the landing shows only working entries: **Explore the simulated examples** in place of the tour. The Playground card appears in Part 3, and the tour card in Part 4.
+
+**New dependencies (all free, no accounts):** `lucide-react` (ISC) and `@axe-core/playwright` (MPL-2.0, dev only). No new services.
 
 ---
 
-## 8. Open questions for approval
+## 14. Open questions for approval
 
-1. **Additive API fields on `GET /experiments`.** The list needs `trust` (worst of SRM / peeking / novelty / power for started experiments, else `null`) and `hypothesis`. Both are computed server-side from existing stats outputs, so no TS statistics are involved.
-   - Additive fields don't break the contract or tests.
-   - Without them I'd drop the trust dot from the list, or fetch results per row (slow).
-   - **Recommendation:** add them.
-2. **Splitting the hypothesis into three prompts** (what / for whom / why) that join into the existing single `hypothesis` string. **Recommendation:** yes. No schema change, and old drafts fall back to one text box.
-3. **"Explore a simulated example" on an empty install.** There's no seed endpoint, and adding one would be a new write API. **Recommendation:** show the seed command as a hint and don't add an endpoint. When seeded examples exist, link to them.
-4. **Accent.** Keep petrol (D-030), or change to something new? **Recommendation:** keep petrol. It's distinctive and already AA-checked.
+1. **Phase placement.** Add "Phase 5.5: Product experience" before Phase 6 in `docs/spec.md` (§13)? **Recommendation:** yes. Without it, rule 6 blocks everything except the landing page.
+2. **Sandbox purge vs immutability (§7.4).** Allow a scoped delete of *expired visitor* rows only, through one SQL function, with owner rows provably undeletable? **Recommendation:** yes. The alternative, soft-expiring (hide but keep), stays fully append-only, but grows storage without bound on Neon's 0.5 GB.
+3. **Playground events generated on demand, not stored (§8.3).** **Recommendation:** yes. Storing them would fill Neon's free tier after a few dozen visitors. The parity test proves the shortcut gives identical results to the Postgres path.
+4. **Conclude without a review when out of quota (§9.4).** Visitors could otherwise be stuck unable to conclude. **Recommendation:** allow it for visitor workspaces only; owners keep today's behavior.
+5. **Indigo accent and cyan Simulated (§2.1).** This supersedes the petrol accent from D-030 and D-044, as the brief asks. **Recommendation:** go with the brief.
+6. **Not built:** an AI-written Overview briefing (needs a multi-experiment analyst job) and AI hypothesis suggestions in the wizard (new prompt, eval and quota). Both use deterministic versions instead. **Recommendation:** defer and log in D-055.
+7. **Event explorer privacy.** Raw events of real (non-simulated) experiments are owner-only, even though results are public. **Recommendation:** yes, ahead of the Phase 6 privacy review.

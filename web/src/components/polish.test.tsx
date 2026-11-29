@@ -7,7 +7,7 @@ import { startCommand } from './ErrorBox'
 describe('API unreachable', () => {
   it('shows the command to start the API locally', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'))
-    renderAt('/')
+    renderAt('/app/experiments')
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent("Can't reach the ExperimentLab server.")
     expect(alert).toHaveTextContent("The API isn't responding at http://localhost:8000")

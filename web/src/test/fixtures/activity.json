@@ -1,0 +1,66 @@
+[
+  {
+    "at": "2026-11-29T22:07:00.822237Z",
+    "kind": "stopped",
+    "experiment_key": "support-model-upgrade",
+    "name": "Larger model for support chat",
+    "is_simulated": true,
+    "detail": null
+  },
+  {
+    "at": "2026-11-29T22:07:00.192831Z",
+    "kind": "started",
+    "experiment_key": "support-model-upgrade",
+    "name": "Larger model for support chat",
+    "is_simulated": true,
+    "detail": null
+  },
+  {
+    "at": "2026-11-29T22:07:00.189154Z",
+    "kind": "locked",
+    "experiment_key": "support-model-upgrade",
+    "name": "Larger model for support chat",
+    "is_simulated": true,
+    "detail": null
+  },
+  {
+    "at": "2026-11-29T22:06:58.605791Z",
+    "kind": "started",
+    "experiment_key": "ai-product-recs",
+    "name": "LLM product recommendations",
+    "is_simulated": true,
+    "detail": null
+  },
+  {
+    "at": "2026-11-29T22:06:58.602399Z",
+    "kind": "locked",
+    "experiment_key": "ai-product-recs",
+    "name": "LLM product recommendations",
+    "is_simulated": true,
+    "detail": null
+  },
+  {
+    "at": "2026-11-29T22:06:58.584440Z",
+    "kind": "stopped",
+    "experiment_key": "ai-onboarding-tips",
+    "name": "AI-written onboarding tips",
+    "is_simulated": true,
+    "detail": null
+  },
+  {
+    "at": "2026-11-29T22:06:55.472686Z",
+    "kind": "started",
+    "experiment_key": "ai-onboarding-tips",
+    "name": "AI-written onboarding tips",
+    "is_simulated": true,
+    "detail": null
+  },
+  {
+    "at": "2026-11-29T22:06:55.468023Z",
+    "kind": "locked",
+    "experiment_key": "ai-onboarding-tips",
+    "name": "AI-written onboarding tips",
+    "is_simulated": true,
+    "detail": null
+  }
+]

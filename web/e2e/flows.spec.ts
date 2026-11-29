@@ -1,14 +1,18 @@
 // Main flows against the real local stack, seeded with SIMULATED experiments.
 import { expect, test, type Page } from '@playwright/test'
+import { API_PORT } from '../playwright.config.ts'
 import { ADMIN_TOKEN } from './stack.ts'
 
+/** Sets the token through Settings (the real UI), then returns to the page we were on. */
 async function setAdminToken(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'Settings' }).click()
-  await page.getByRole('button', { name: /Admin token/ }).click()
+  const back = page.url()
+  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByRole('button', { name: 'Set admin token' }).click()
   const dialog = page.getByRole('dialog', { name: 'Admin token' })
   await dialog.getByLabel('Token').fill(ADMIN_TOKEN)
   await dialog.getByRole('button', { name: 'Save' }).click()
-  await expect(page.getByRole('button', { name: 'Settings (admin on)' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Settings (admin token set)' }).first()).toBeVisible()
+  await page.goto(back)
 }
 
 /** On-page primary buttons (not in closed dialogs): the design allows exactly one. */
@@ -17,7 +21,7 @@ async function primaryCount(page: Page): Promise<number> {
 }
 
 test('experiments list: grouped, reached-plan first, verdict, trust and the Simulated label', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app/experiments')
   const table = page.getByRole('table', { name: 'Experiments' })
   await expect(table.locator('tr[data-key]')).toHaveCount(3)
   await expect(table.locator('tr[data-key]').first()).toHaveAttribute('data-key', 'ai-product-recs')
@@ -37,7 +41,7 @@ test('experiments list: grouped, reached-plan first, verdict, trust and the Simu
 })
 
 test('results: clear win answers first, with trust chips and details on demand', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app/experiments')
   await page.getByRole('link', { name: 'AI-written onboarding tips' }).click()
   await expect(page).toHaveURL(/ai-onboarding-tips\/results$/)
   const verdict = page.getByRole('region', { name: 'Verdict' })
@@ -65,7 +69,7 @@ test('results: clear win answers first, with trust chips and details on demand',
 })
 
 test('results: tradeoff shows the breached returns guardrail in plain words', async ({ page }) => {
-  await page.goto('/experiments/ai-product-recs/results')
+  await page.goto('/app/experiments/ai-product-recs/results')
   await expect(page.getByRole('region', { name: 'Verdict' })).toHaveAttribute('data-verdict', 'tradeoff')
   await expect(page.getByTestId('answer')).toHaveText("Promising, but there's a tradeoff.")
   const returned = page.getByRole('region', { name: 'Guardrails' }).locator('li[data-guardrail="returned"]')
@@ -75,7 +79,7 @@ test('results: tradeoff shows the breached returns guardrail in plain words', as
 })
 
 test('results: under-powered experiment explains why it is inconclusive', async ({ page }) => {
-  await page.goto('/experiments/support-model-upgrade/results')
+  await page.goto('/app/experiments/support-model-upgrade/results')
   const verdict = page.getByRole('region', { name: 'Verdict' })
   await expect(verdict).toHaveAttribute('data-verdict', 'inconclusive')
   await expect(verdict.getByText('Not enough (35% power)')).toBeVisible()
@@ -88,7 +92,7 @@ test('results: under-powered experiment explains why it is inconclusive', async 
 })
 
 test('studio: guided steps, plain-English review, lock with a fingerprint, then amend append-only', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app/experiments')
   await setAdminToken(page)
   await page.getByRole('link', { name: 'New experiment' }).click()
 
@@ -149,14 +153,14 @@ test('studio: guided steps, plain-English review, lock with a fingerprint, then 
   await expect(page.getByRole('heading', { name: /as amended, #1/ })).toBeVisible()
   await expect(page.getByText(/must not get higher by more than 300/)).toBeVisible()
 
-  await page.goto('/')
+  await page.goto('/app/experiments')
   const row = page.locator('tr[data-key="smart-reply-suggestions"]')
   await expect(row.getByText('Amended')).toBeVisible()
   await expect(row.locator('[data-experiment-status="locked"]')).toBeVisible()
 })
 
 test('studio: writes without the admin token are refused with a clear next step', async ({ page }) => {
-  await page.goto('/new')
+  await page.goto('/app/experiments/new')
   await page.getByLabel('Name').fill('No token')
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Next' }).click()
@@ -168,7 +172,7 @@ test('studio: writes without the admin token are refused with a clear next step'
 })
 
 test('decision memo renders as a document and downloads as Markdown', async ({ page }) => {
-  await page.goto('/experiments/ai-product-recs/results')
+  await page.goto('/app/experiments/ai-product-recs/results')
   await page.getByRole('navigation', { name: 'Experiment pages' }).getByRole('link', { name: 'Memo' }).click()
   const memo = page.getByRole('article', { name: 'Decision memo' })
   await expect(memo.getByRole('heading', { level: 1 })).toHaveText('Decision memo: LLM product recommendations')
@@ -178,13 +182,14 @@ test('decision memo renders as a document and downloads as Markdown', async ({ p
   expect(download.suggestedFilename()).toBe('decision-memo-ai-product-recs-SIMULATED.md')
   // Print: chrome hidden, the Simulated label kept.
   await page.emulateMedia({ media: 'print' })
-  await expect(page.locator('.topbar')).toBeHidden()
+  await expect(page.locator('.app-header')).toBeHidden()
+  await expect(page.locator('.sidebar')).toBeHidden()
   await expect(page.locator('.print-sim')).toBeVisible()
   await page.emulateMedia({ media: 'screen' })
 })
 
 test('offline vs online answers in one sentence over one chart', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app/experiments')
   await page.getByRole('link', { name: 'Offline vs online' }).click()
   await expect(page.getByTestId('offline-answer')).toContainText('offline evals called the direction right')
   await expect(page.getByRole('img', { name: /3 experiments/ })).toBeVisible()
@@ -195,17 +200,18 @@ test('offline vs online answers in one sentence over one chart', async ({ page }
 })
 
 test('dark mode toggles and persists', async ({ page }) => {
-  await page.goto('/')
-  await page.getByRole('button', { name: /Switch to dark mode/ }).click()
+  await page.goto('/app/experiments')
+  await page.getByRole('button', { name: /Switch to Light/ }).click()
+  await page.getByRole('button', { name: /Switch to Dark/ }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor)
-  expect(bg).toBe('rgb(15, 15, 15)')
+  expect(bg).toBe('rgb(11, 15, 23)') // --page in dark (tokens.css)
 })
 
 test('keyboard only: glossary tips open from the keyboard with a visible focus ring', async ({ page }) => {
-  await page.goto('/experiments/ai-onboarding-tips/results')
+  await page.goto('/app/experiments/ai-onboarding-tips/results')
   const verdict = page.getByRole('region', { name: 'Verdict' })
   await expect(verdict).toBeVisible()
   // Tab until the traffic-split "?" has focus.
@@ -218,13 +224,14 @@ test('keyboard only: glossary tips open from the keyboard with a visible focus r
   await page.keyboard.press('Escape')
   await expect(page.getByRole('tooltip')).toHaveCount(0)
   // A mouse click on the logo leaves no outline behind.
-  await page.locator('.brand').click()
-  expect(await page.locator('.brand').evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
+  const brand = page.locator('.sidebar .brand')
+  await brand.click()
+  expect(await brand.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe('none')
 })
 
 test('reduced motion turns off animation', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await page.goto('/')
+  await page.goto('/app/experiments')
   await expect(page.locator('tr[data-key]').first()).toBeVisible()
   const transition = await page.locator('.progress-fill').first().evaluate((el) => getComputedStyle(el).transitionDuration)
   expect(transition).toBe('0s')
@@ -232,7 +239,7 @@ test('reduced motion turns off animation', async ({ page }) => {
 
 test('tablet width: results fit without sideways scrolling', async ({ page }) => {
   await page.setViewportSize({ width: 834, height: 1112 })
-  await page.goto('/experiments/ai-product-recs/results')
+  await page.goto('/app/experiments/ai-product-recs/results')
   await expect(page.getByRole('region', { name: 'Verdict' })).toBeVisible()
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect(overflow).toBeLessThanOrEqual(0)
@@ -241,9 +248,9 @@ test('tablet width: results fit without sideways scrolling', async ({ page }) =>
 // Phase 5. The API runs a deterministic fake analyst (api/tests/fake_analyst.py) that must
 // pass the real number-trace and citation checks; no LLM is called.
 test('second opinion: design critique on the review step shows findings with evidence', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/app/experiments')
   await setAdminToken(page)
-  await page.goto('/new')
+  await page.goto('/app/experiments/new')
   await page.getByLabel('Name').fill('Critique me')
   await page.getByRole('checkbox', { name: /Simulated experiment/ }).check()
   await page.getByLabel('What will change?').fill('Shorter AI answers')
@@ -264,7 +271,7 @@ test('second opinion: design critique on the review step shows findings with evi
 })
 
 test('second opinion: analysis, then conclude with a human decision and a frozen memo', async ({ page }) => {
-  await page.goto('/experiments/support-model-upgrade/results')
+  await page.goto('/app/experiments/support-model-upgrade/results')
   await setAdminToken(page)
   const panel = page.getByRole('region', { name: 'Skeptic analyst' })
   await panel.getByRole('button', { name: 'Get second opinion' }).click()
@@ -297,6 +304,82 @@ test('second opinion: analysis, then conclude with a human decision and a frozen
   await expect(memo.getByText(/the analyst recommended Iterate/)).toBeVisible()
   await expect(memo.getByText('Decision recorded on simulated data.')).toBeVisible()
 
-  await page.goto('/')
+  await page.goto('/app/experiments')
   await expect(page.locator('tr[data-key="support-model-upgrade"] [data-experiment-status="concluded"]')).toBeVisible()
+})
+
+// --- Design v2, Part 1: landing, shell, Overview (docs/design.md §4, §5.1, §5.2) ------------
+
+test('landing: explore the examples opens the Overview, with one primary button', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Know whether your AI feature actually worked.')
+  expect(await primaryCount(page)).toBe(1)
+  await expect(page.getByText('Starts with the public launch')).toBeVisible()
+  await page.getByRole('link', { name: /Explore the examples/ }).click()
+  await expect(page).toHaveURL(/\/app$/)
+  await expect(page.getByRole('list', { name: 'Key numbers' })).toBeVisible()
+})
+
+test('overview: KPI cards match the API and open the filtered list', async ({ page, request }) => {
+  const api = await (await request.get(`http://localhost:${API_PORT}/overview`)).json()
+  await page.goto('/app')
+  const kpis = page.getByRole('list', { name: 'Key numbers' })
+  for (const k of ['total', 'running', 'ready', 'investigate', 'recommended_launch']) {
+    await expect(kpis.locator(`[data-kpi="${k}"] .kpi-value`)).toHaveText(String(api.counts[k]))
+  }
+  await expect(page.getByText('From the stats engine · no AI')).toBeVisible()
+  await expect(page.getByRole('list', { name: 'Recent activity' }).getByRole('listitem').first()).toBeVisible()
+  await expect(page.getByText('Includes simulated examples')).toBeVisible()
+  expect(await primaryCount(page)).toBe(1)
+  await kpis.locator('[data-kpi="ready"]').click()
+  await expect(page).toHaveURL(/readiness=ready/)
+  await expect(page.getByRole('status').filter({ hasText: 'Showing: Ready to decide' })).toBeVisible()
+  await expect(page.locator('tr[data-key]')).toHaveCount(api.counts.ready)
+})
+
+test('shell: sidebar collapses and remembers, search jumps to an experiment', async ({ page }) => {
+  await page.goto('/app')
+  const sidebar = page.locator('.sidebar')
+  await expect(sidebar).toBeVisible()
+  const before = (await sidebar.boundingBox())!.width
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await expect.poll(async () => (await sidebar.boundingBox())!.width).toBeLessThan(before)
+  await page.reload()
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+  await page.getByRole('button', { name: 'Expand sidebar' }).click()
+
+  await page.keyboard.press('ControlOrMeta+k')
+  const search = page.getByRole('dialog', { name: 'Search' })
+  await search.getByRole('combobox').fill('product rec')
+  await expect(search.getByRole('option')).toHaveCount(1)
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/app\/experiments\/ai-product-recs\/results$/)
+  await expect(page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('LLM product recommendations')
+})
+
+test('v1 links redirect to the v2 routes', async ({ page }) => {
+  await page.goto('/experiments/ai-onboarding-tips/results')
+  await expect(page).toHaveURL(/\/app\/experiments\/ai-onboarding-tips\/results$/)
+  await expect(page.getByRole('region', { name: 'Verdict' })).toBeVisible()
+})
+
+test('phone: drawer navigation and an Overview without sideways scrolling', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto('/app')
+  await expect(page.locator('.sidebar')).toBeHidden()
+  await expect(page.getByRole('list', { name: 'Key numbers' })).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+  await page.getByRole('button', { name: 'Open navigation' }).click()
+  const drawer = page.getByRole('dialog', { name: 'Navigation' })
+  await drawer.getByRole('link', { name: 'Experiments' }).click()
+  await expect(page).toHaveURL(/\/app\/experiments$/)
+  await expect(drawer).toBeHidden()
+})
+
+test('tablet: the sidebar starts collapsed to icons', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 })
+  await page.goto('/app')
+  await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
+  expect((await page.locator('.sidebar').boundingBox())!.width).toBeLessThanOrEqual(64)
 })

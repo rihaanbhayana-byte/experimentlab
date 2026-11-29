@@ -12,7 +12,7 @@ import { ErrorBox } from '../components/ErrorBox'
 import { ExperimentTabs } from '../components/ExperimentTabs'
 import { Details, Nudge, Term, type NudgeTone } from '../components/Help'
 import { FileIcon, RepeatIcon, RocketIcon, XIcon } from '../components/icons'
-import { useAdminToken } from '../components/Layout'
+import { PageHeader, useAdminToken } from '../components/Layout'
 import { Loading } from '../components/Loading'
 import { NUDGE } from '../copy/nudges'
 import { ANSWER, TRUST_CHIP } from '../copy/verdicts'
@@ -45,6 +45,7 @@ import {
   VERDICT_LABEL,
 } from '../format'
 import { useAsync } from '../useAsync'
+import { paths } from '../routes'
 
 // --- trust ------------------------------------------------------------------------------
 
@@ -563,7 +564,7 @@ function OfflineOnlineCard({ c }: { c: Comparison }): ReactElement {
     <section className="card" aria-label="Offline vs online">
       <div className="card-head">
         <h2><Term id="offline_eval">Offline vs online</Term></h2>
-        <Link to="/offline-online" className="small">Across all experiments →</Link>
+        <Link to={paths.offlineOnline} className="small">Across all experiments →</Link>
       </div>
       {c.offline_online.length === 0 ? (
         <div className="card-body"><p className="muted">No offline eval scores were recorded before launch.</p></div>
@@ -657,7 +658,7 @@ function ConcludeButton({ exp, run, primary }: { exp: Experiment; run: AnalystRu
     setBusy(true)
     setError(null)
     api.conclude(exp.key, { decision, rationale: rationale.trim(), decided_by: by.trim(), analysis_run_id: run?.id ?? null })
-      .then(() => { ref.current?.close(); navigate(`/experiments/${exp.key}/memo`) }, (e: unknown) => setError(e))
+      .then(() => { ref.current?.close(); navigate(paths.memo(exp.key)) }, (e: unknown) => setError(e))
       .finally(() => setBusy(false))
   }
   return (
@@ -728,7 +729,7 @@ export function Results(): ReactElement {
     return (
       <div className="stack">
         <ErrorBox error={error ?? new Error('Not found')} onRetry={reload} />
-        <Link to={`/experiments/${key}`}>Open the plan</Link>
+        <Link to={paths.plan(key)}>Open the plan</Link>
       </div>
     )
   }
@@ -743,7 +744,7 @@ export function Results(): ReactElement {
     <>
       <div className="page-head">
         <div>
-          <div className="crumbs"><Link to="/">Experiments</Link> / {r.name}</div>
+          <PageHeader crumbs={[{ label: 'Experiments', to: paths.experiments }, { label: r.name }]} simulated={r.is_simulated} />
           <h1>{r.name}</h1>
           <div className="meta">
             <StatusPill status={r.status} />
@@ -754,7 +755,7 @@ export function Results(): ReactElement {
         <div className="row">
           {canConclude && <ConcludeButton exp={exp} run={currentRun} primary={ready} />}
           {r.status === 'concluded' && (
-            <Link to={`/experiments/${key}/memo`} className="btn primary"><FileIcon width={15} />View memo</Link>
+            <Link to={paths.memo(key)} className="btn primary"><FileIcon width={15} />View memo</Link>
           )}
         </div>
       </div>
@@ -762,11 +763,11 @@ export function Results(): ReactElement {
       {r.is_simulated && <SimulatedBanner />}
       {r.status === 'concluded' && (
         <div className="note-box" role="status" style={{ marginBottom: 16 }}>
-          <strong>Concluded.</strong> The decision and its memo are frozen. <Link to={`/experiments/${key}/memo`}>Read the decision memo</Link>.
+          <strong>Concluded.</strong> The decision and its memo are frozen. <Link to={paths.memo(key)}>Read the decision memo</Link>.
         </div>
       )}
       {!token && ready && (
-        <p className="small muted" style={{ marginBottom: 12 }}>To record a decision, set the admin token in Settings (top right).</p>
+        <p className="small muted" style={{ marginBottom: 12 }}>To record a decision, set the admin token in Settings.</p>
       )}
       {r.comparisons.length > 1 && (
         <div className="tabs" role="tablist">

@@ -12,7 +12,7 @@ import { ExperimentTabs } from '../components/ExperimentTabs'
 import { Field, ScaledInput } from '../components/Field'
 import { Details, Nudge, Term } from '../components/Help'
 import { AlertIcon, CheckIcon, EditIcon, LockIcon, PlusIcon } from '../components/icons'
-import { useAdminToken } from '../components/Layout'
+import { PageHeader, useAdminToken } from '../components/Layout'
 import { Loading } from '../components/Loading'
 import { NUDGE } from '../copy/nudges'
 import { fmtDate, fmtInt, fmtPct, fmtSigned, metricName } from '../format'
@@ -30,6 +30,7 @@ import {
   type FormMetric,
   type StudioForm,
 } from './studioForm'
+import { paths } from '../routes'
 
 const FIELDS: EventField[] = ['count', 'value', 'latency_ms', 'cost_usd', 'quality_score']
 const KINDS: { type: MetricType; label: string; example: string }[] = [
@@ -739,7 +740,7 @@ function GuidedStudio({ exp, initialStep = 0, onSaved }: { exp: Experiment | nul
     // Leaving step 3 saves the draft, so Review can ask for a design critique.
     save().then(
       (saved) => {
-        if (creating) navigate(`/experiments/${(saved as Experiment).key}?step=4`)
+        if (creating) navigate(`${paths.plan((saved as Experiment).key)}?step=4`)
         else { setStep(3); onSaved?.() }
       },
       fail,
@@ -756,7 +757,7 @@ function GuidedStudio({ exp, initialStep = 0, onSaved }: { exp: Experiment | nul
     <>
       <div className="page-head">
         <div>
-          <div className="crumbs"><Link to="/">Experiments</Link> / {creating ? 'new' : exp.name}</div>
+          <PageHeader crumbs={[{ label: 'Experiments', to: paths.experiments }, { label: creating ? 'New experiment' : exp.name }]} simulated={!creating && exp.is_simulated} />
           <h1>{creating ? 'New experiment' : exp.name}</h1>
           <div className="meta">
             {!creating && <StatusPill status={exp.status} />}
@@ -895,7 +896,7 @@ function PlanPage({ exp, reload }: { exp: Experiment; reload: () => void }): Rea
     <>
       <div className="page-head">
         <div>
-          <div className="crumbs"><Link to="/">Experiments</Link> / {exp.name}</div>
+          <PageHeader crumbs={[{ label: 'Experiments', to: paths.experiments }, { label: exp.name }]} simulated={exp.is_simulated} />
           <h1>{exp.name}</h1>
           <div className="meta">
             <StatusPill status={exp.status} />
@@ -916,7 +917,7 @@ function PlanPage({ exp, reload }: { exp: Experiment; reload: () => void }): Rea
               Start experiment
             </button>
           )}
-          {started && <Link to={`/experiments/${exp.key}/results`} className="btn primary">View results</Link>}
+          {started && <Link to={paths.results(exp.key)} className="btn primary">View results</Link>}
         </div>
       </div>
       <ExperimentTabs expKey={exp.key} status={exp.status} />
