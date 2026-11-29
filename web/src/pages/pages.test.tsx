@@ -43,6 +43,11 @@ describe('Experiments list', () => {
     expect(within(row('support-model-upgrade')).getByText('Ran 5.2 days')).toBeInTheDocument()
     expect(within(row('ai-product-recs')).getByText('Running 12.3 days')).toBeInTheDocument()
     expect(within(table).getAllByText('Simulated')).toHaveLength(3)
+    // Trust light and hypothesis come from the API's list fields (D-045).
+    expect(row('ai-onboarding-tips').querySelector('[data-trust-light]')).toHaveAttribute('data-trust-light', 'pass')
+    expect(within(row('ai-onboarding-tips')).getByText('Trustworthy')).toBeInTheDocument()
+    expect(within(row('support-model-upgrade')).getByText('Check')).toBeInTheDocument()
+    expect(within(row('ai-product-recs')).getByText(/^Recommendations written by an LLM/)).toBeInTheDocument()
     expect(screen.getByText('Each verdict follows the rules you set before the test started.')).toBeInTheDocument()
     expect(document.querySelector('[data-summary]')?.textContent).toBe('3 ready to decide')
     // One primary action on the page.
@@ -181,11 +186,25 @@ describe('Offline vs online', () => {
     expect(screen.getByRole('img', { name: /3 experiments/ })).toBeInTheDocument()
     expect(screen.getByText(/At least one experiment in this comparison uses simulated users/)).toBeInTheDocument()
     expect(screen.getByText(/Only 3 comparisons so far/)).toBeInTheDocument()
+    // n < 5: no correlation sentence or number up front.
+    expect(screen.queryByText(/offline gains went with/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /Correlation/ })).toBeNull()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Show details' }))
     const cal = screen.getByRole('complementary', { name: 'Calibration' })
     expect(within(cal).getByText('100%')).toBeInTheDocument()
     expect(within(cal).getByText(/With only 3 experiments/)).toBeInTheDocument()
     expect(pagePrimaryButtons()).toHaveLength(0)
+  })
+})
+
+describe('Offline vs online with enough comparisons', () => {
+  it('adds the correlation sentence from the API at 5 or more', async () => {
+    const many = { ...calibration, calibration: { ...calibration.calibration, status: 'ok', n: 6, sign_agreement_rate: 0.8333, pearson_r: 0.71 } }
+    mockApi({ 'GET /offline-online': many })
+    renderAt('/offline-online')
+    expect(await screen.findByTestId('offline-answer')).toHaveTextContent('Across 6 comparisons, offline evals called the direction right 83% of the time.')
+    expect(screen.getByText(/Bigger offline gains went with bigger real gains/)).toHaveTextContent('0.71')
+    expect(screen.queryByText(/comparisons so far/)).toBeNull()
   })
 })
 

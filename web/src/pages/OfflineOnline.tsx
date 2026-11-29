@@ -49,7 +49,8 @@ export function OfflineOnline(): ReactElement {
               <>Not enough finished experiments yet to judge your offline evals.</>
             )}
           </p>
-          {cal.status === 'ok' && cal.pearson_r != null && (
+          {/* With few comparisons a correlation is noise: show direction agreement only (fewer than 5). */}
+          {cal.status === 'ok' && cal.pearson_r != null && cal.n >= 5 && (
             <p className="muted">
               {cal.pearson_r >= 0 ? 'Bigger offline gains went with bigger real gains' : 'Bigger offline gains went with smaller real gains'}{' '}
               (<Term id="correlation">correlation</Term> {two(cal.pearson_r)}).

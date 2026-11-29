@@ -513,7 +513,7 @@ All `aria-label`s stay so tests and deep links keep working.
 - **Answer:** *do our offline evals predict real results?*
 - **Primary button:** none. It's a read-only screen; the only links go to experiments.
 - One sentence at the top, built from `calibration` fields:
-  - status `ok`: "Across **{n}** comparisons, offline evals called the direction right **{sign_agreement_rate}** of the time." If `pearson_r` is present: "Bigger offline gains went with bigger real gains (correlation {r})."
+  - status `ok`: "Across **{n}** comparisons, offline evals called the direction right **{sign_agreement_rate}** of the time." If `pearson_r` is present and there are at least 5 comparisons: "Bigger offline gains went with bigger real gains (correlation {r})." Below 5, only direction agreement and the `offline.few` nudge show.
   - otherwise the `offline.few` nudge
 - One scatter chart:
   - x = offline score change, y = real lift
