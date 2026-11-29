@@ -1,12 +1,14 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+import { resetApiStatus } from '../components/ApiStatus'
 
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
   sessionStorage.clear()
   localStorage.clear()
+  resetApiStatus()
   delete document.documentElement.dataset.theme
 })
 

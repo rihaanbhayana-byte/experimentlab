@@ -22,7 +22,7 @@ export function Memo(): ReactElement {
   const [copied, setCopied] = useState(false)
 
   if (loading) return <Loading label="Writing the memo…" slow={slow} lines={2} />
-  if (error || !data) return <ErrorBox error={error ?? new Error('Not found')} onRetry={reload} />
+  if (error || !data) return <ErrorBox error={error ?? new Error('Not found')} onRetry={reload} what="the decision memo" scope="experiment" />
 
   const download = () => {
     const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }))

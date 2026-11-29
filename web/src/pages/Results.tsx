@@ -728,7 +728,7 @@ export function Results(): ReactElement {
   if (error || !data) {
     return (
       <div className="stack">
-        <ErrorBox error={error ?? new Error('Not found')} onRetry={reload} />
+        <ErrorBox error={error ?? new Error('Not found')} onRetry={reload} what="this experiment's results" scope="experiment" />
         <Link to={paths.plan(key)}>Open the plan</Link>
       </div>
     )

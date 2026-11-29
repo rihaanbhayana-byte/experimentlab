@@ -242,7 +242,18 @@ input:disabled, select:disabled, textarea:disabled { background: var(--surface-s
 .warn-box { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); }
 .warn-box ul { margin: 6px 0 0; padding-left: 18px; }
 .error-box { padding: 10px 14px; border-radius: var(--radius-sm); background: var(--bad-bg); border: 1px solid var(--bad-line); color: var(--bad); font-size: var(--fs-small); }
-.error-actions { margin-top: var(--space-2); display: flex; gap: var(--space-2); }
+.error-actions { margin-top: var(--space-2); display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.error-what { display: block; margin-bottom: 2px; }
+.stale-banner {
+  display: flex; align-items: flex-start; gap: var(--space-3); margin-bottom: var(--space-4); padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--warn-line); border-left: 3px solid var(--warn); border-radius: var(--radius-md); background: var(--surface); color: var(--ink);
+}
+.stale-banner > svg { color: var(--warn); flex: none; margin-top: 2px; }
+.stale-body { display: grid; gap: 4px; flex: 1; min-width: 0; }
+.stale-body pre.cmd { border-color: var(--line-strong); margin: 4px 0 0; }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 6px var(--space-3); margin: 0; font-size: var(--fs-small); }
+dl.kv dt { color: var(--ink-2); }
+dl.kv dd { margin: 0; }
 pre.cmd { margin: 8px 0; padding: 8px 10px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--bad-line); color: var(--ink); overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
 @media (max-width: 1023px) {
   main { padding: var(--space-4); }

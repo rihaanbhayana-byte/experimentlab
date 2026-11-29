@@ -548,6 +548,11 @@ def test_one_broken_experiment_does_not_hide_the_others(
         return real(con, exp, *args)
 
     monkeypatch.setattr(results_module, "analyze", flaky)
+    # An empty summary cache (D-049): unchanged data would otherwise be served from cache
+    # without reaching the injected failure. monkeypatch restores the session's cache.
+    from app.summary_cache import SummaryCache
+
+    monkeypatch.setattr(client.app.state, "summary_cache", SummaryCache())  # type: ignore[attr-defined]
     rows = {s["key"]: s for s in client.get("/experiments").json()}
     assert rows["ai-product-recs"]["verdict"] == "error"
     assert "more than one variant" in rows["ai-product-recs"]["headline"]
@@ -556,6 +561,10 @@ def test_one_broken_experiment_does_not_hide_the_others(
     assert r.status_code == 409 and "can't be computed" in r.json()["detail"]
     keys = {row["experiment_key"] for row in client.get("/offline-online").json()["rows"]}
     assert "ai-product-recs" not in keys and "ai-onboarding-tips" in keys
+    # Errors are never cached: once the failure clears, the next list load recovers.
+    monkeypatch.setattr(results_module, "analyze", real)
+    rows = {s["key"]: s for s in client.get("/experiments").json()}
+    assert rows["ai-product-recs"]["verdict"] == "tradeoff"
 
 
 @pytest.mark.parametrize(

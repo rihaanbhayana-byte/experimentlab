@@ -502,3 +502,31 @@ def list_activity(conn: Connection, limit: int) -> list[ActivityItem]:
                          is_simulated=r["is_simulated"], detail=r["detail"])
             for r in cur.fetchall()
         ]  # fmt: skip
+
+
+# --- List fingerprints (D-049) --------------------------------------------------------------
+
+_FINGERPRINT_SQL = """
+select e.key,
+       experimentlab_status(e.id) as status,
+       p.updated_at, p.locked_at, p.sha256,
+       (select count(*) from preregistration_amendments a where a.experiment_id = e.id) as n_amend,
+       (select max(l.at) from experiment_lifecycle l where l.experiment_id = e.id) as lifecycle_at,
+       coalesce(ev.n, 0) as n_events, ev.last_received,
+       (select count(*) from offline_evals o where o.experiment_id = e.id) as n_evals,
+       (select count(*) from result_views v where v.experiment_id = e.id) as n_views
+  from experiments e
+  join preregistrations p on p.experiment_id = e.id
+  left join (select experiment_id, count(*) as n, max(received_at) as last_received
+               from events group by experiment_id) ev on ev.experiment_id = e.id
+ order by e.created_at desc, e.id desc
+"""
+
+
+def list_fingerprints(conn: Connection) -> list[tuple[str, tuple[Any, ...]]]:
+    """Every experiment key (newest first) with a fingerprint of everything its results
+    depend on: lifecycle, plan (draft edits, lock, amendments), events, offline evals and
+    result views (the peeking check). One query for all experiments; if the fingerprint is
+    unchanged, so are the results, apart from the clock (see app.summary_cache)."""
+    rows = conn.execute(_FINGERPRINT_SQL).fetchall()
+    return [(r[0], tuple(r[1:])) for r in rows]

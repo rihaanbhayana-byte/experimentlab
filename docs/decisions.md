@@ -671,3 +671,39 @@ Record of significant technical and product decisions. Add new entries at the bo
 - **Consequences:**
   - the guide card leaves the dashboard; "How this works" lives in Help until the Part 4 tour
   - the activity feed shows real lifecycle times, so freshly seeded simulated experiments read "just now" although their data spans 14 days; durations use `days_running`
+
+## D-049: Fast list pages (summary cache), stale-API detection, page-fitting errors
+- **Date:** 2026-11-29
+- **Phase:** 5.5, Part 1 fixes (user bug report)
+- **Status:** accepted
+- **Context:**
+  - **Bug 1:** the Overview showed "Not Found" with "Back to experiments". The API on :8000 had been started on Nov 26 without `--reload`; its route table lacked `/overview`, `/activity` and every Phase 5 route. The dashboard then showed the 404 with the copy meant for a missing experiment.
+  - **Bug 2:** `/experiments` and `/overview` took about 1.7 s warm with 3 experiments, because every list load recomputed full results per experiment (0.3 to 0.8 s each, mostly the seeded quantile bootstrap; the DuckDB attach adds 50 to 80 ms).
+- **Decision:**
+  - **Summary cache** (`app/summary_cache.py`): list summaries are cached in process with a fingerprint of everything results depend on: lifecycle, plan (draft edits, lock, amendments), event count and latest `received_at`, offline evals, and result views (the peeking check). `store.list_fingerprints` reads all fingerprints in one query; only experiments whose fingerprint changed are recomputed.
+    - The one clock-dependent value, a running experiment's `days_running`, is recomputed on every hit with the same formula as `results.analyze`, so nothing goes stale and there is no TTL.
+    - Errors are not cached. Computation is single-flight per experiment.
+    - The startup warm-up runs in a background thread (`EXPERIMENTLAB_WARM_CACHE`, on by default; off in tests that build `Settings` directly).
+    - DuckDB is attached lazily, only on a cache miss.
+    - A test asserts the cached list always equals a fresh computation after events, views, lifecycle, plan and offline-eval changes.
+  - **Stale-API detection:** `/health` returns `version` and `api_revision` (2 = design v2). The dashboard requires `REQUIRED_API_REVISION` (`web/src/api/compat.ts`; a pytest keeps the two equal). If the revision is missing or lower and the API is local, a banner says "Your API is running old code. Restart it." with the exact `--reload` command. A "Check API status" dialog shows address, status, version and revision.
+  - **Errors fit their page:**
+    - errors say what failed ("Couldn't load the overview.") and name the request (`GET /overview`)
+    - list pages offer Retry and Check API status
+    - "Back to experiments" appears only for a missing experiment
+  - **Loading:** skeletons only after 250 ms; every request times out after 10 s with a waking-up message.
+- **Measured** (`uv run python -m scripts.measure_latency`: Docker Postgres, the SIMULATED seed, uvicorn, timed over HTTP):
+
+  | Request | Before, warm | After, first visit after restart | After, warm |
+  |---|---|---|---|
+  | `/overview` | 1,642 ms | 35 ms | 14 ms |
+  | `/activity` | 1 ms | 4 ms | 3 ms |
+  | `/experiments` | 1,703 ms | 12 ms | 11 ms |
+
+  - Two cases remain above 300 ms: a request in the first ~1.5 s after the API starts, while warm-up runs (1,517 ms; it waits for the warm-up instead of duplicating it), and the first list load after an experiment gets new events (569 ms: that experiment is recomputed, as the invalidation rule requires).
+  - Playwright: the Overview showed real content in 988 ms (mostly Vite's first dev compile) and Experiments in 250 ms; the whole e2e suite went from 1.6 to 0.8 min.
+- **Alternatives:**
+  - a TTL cache (rejected: serves stale verdicts)
+  - stale-while-revalidate (serves the previous summary for a few seconds after new events; not built, because the brief says invalidate on new events; open to the user)
+  - a persisted summary table (needs a migration and write-path hooks; not needed at free-tier scale)
+- **Consequences:** each API process has its own cache, so a restart recomputes once (in the background). The fixes need the API restarted with `--reload`: `cd api && uv run --env-file ../.env uvicorn app.main:create_app --factory --reload`.

@@ -20,6 +20,27 @@ async function primaryCount(page: Page): Promise<number> {
   return page.locator('.btn.primary').evaluateAll((els) => els.filter((e) => !e.closest('dialog')).length)
 }
 
+// First in the file, so it runs right after the stack starts (D-049): the list pages must
+// show real content quickly, with no error box, even on the API's first requests.
+test('overview and experiments load real content within 2 s, with no error box', async ({ page }) => {
+  const errors: string[] = []
+  page.on('response', (r) => { if (r.url().includes(`:${API_PORT}/`) && r.status() >= 400) errors.push(`${r.status()} ${r.url()}`) })
+  for (const [path, content] of [
+    ['/app', page.getByRole('list', { name: 'Key numbers' }).locator('[data-kpi="total"] .kpi-value')],
+    ['/app/experiments', page.locator('tr[data-key]').first()],
+  ] as const) {
+    const t0 = Date.now()
+    await page.goto(path)
+    await expect(content).toBeVisible({ timeout: 2000 })
+    const ms = Date.now() - t0
+    console.log(`[latency] ${path} showed real content in ${ms} ms`)
+    expect(ms).toBeLessThan(2000)
+    await expect(page.locator('.error-box')).toHaveCount(0)
+    await expect(page.locator('[data-api-state="stale"]')).toHaveCount(0)
+  }
+  expect(errors).toEqual([])
+})
+
 test('experiments list: grouped, reached-plan first, verdict, trust and the Simulated label', async ({ page }) => {
   await page.goto('/app/experiments')
   const table = page.getByRole('table', { name: 'Experiments' })

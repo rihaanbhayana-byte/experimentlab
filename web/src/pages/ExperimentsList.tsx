@@ -138,7 +138,7 @@ export function ExperimentsList(): ReactElement {
       )}
       <div className="card">
         {loading && <Loading label="Loading experiments…" slow={slow} lines={3} />}
-        {error && <div className="card-body" style={{ paddingTop: 16 }}><ErrorBox error={error} onRetry={reload} /></div>}
+        {error && <div className="card-body" style={{ paddingTop: 16 }}><ErrorBox error={error} onRetry={reload} what="the experiments list" /></div>}
         {data && data.length === 0 && (
           <div className="empty stack" style={{ gap: 10, justifyItems: 'center' }}>
             <p>{HOME.empty}</p>

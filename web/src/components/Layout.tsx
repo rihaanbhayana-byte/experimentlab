@@ -19,6 +19,7 @@ import { GLOSSARY } from '../copy/glossary'
 import { GUIDE_STEPS } from '../copy/guide'
 import { SHELL } from '../copy/shell'
 import { experimentHome, paths } from '../routes'
+import { ApiStatusDialog, StaleApiBanner } from './ApiStatus'
 import { SimulatedBadge } from './Badges'
 import {
   BookIcon,
@@ -513,6 +514,7 @@ export function Layout(): ReactElement {
         <div className="app-main">
           <Header head={head} onMenu={() => setDrawer(true)} />
           <main id="main" tabIndex={-1}>
+            <StaleApiBanner />
             <Outlet />
           </main>
         </div>
@@ -522,6 +524,7 @@ export function Layout(): ReactElement {
       <AdminTokenDialog />
       <GuideDialog />
       <GlossaryDrawer />
+      <ApiStatusDialog />
     </HeadContext.Provider>
   )
 }

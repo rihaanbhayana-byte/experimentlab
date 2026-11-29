@@ -60,7 +60,8 @@ def test_writes_disabled_without_configured_token(database_url: str) -> None:
     with TestClient(app) as c:
         r = c.post("/experiments", json=factories.experiment(), headers=AUTH)
         assert r.status_code == 503
-        assert c.get("/health").json() == {"status": "ok"}
+        health = c.get("/health").json()
+        assert health["status"] == "ok" and health["api_revision"] >= 2  # D-049
 
 
 # --- lifecycle -------------------------------------------------------------------------

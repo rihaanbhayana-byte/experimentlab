@@ -25,6 +25,10 @@ class Settings:
     gemini_api_key: str | None = field(default=None, repr=False)
     groq_model: str = DEFAULT_GROQ_MODEL
     gemini_model: str = DEFAULT_GEMINI_MODEL
+    # Precompute list summaries in the background at startup, so the first dashboard load
+    # after a restart is fast (D-049). On for real runs; tests construct Settings directly
+    # and leave it off, so no background thread races the database.
+    warm_summary_cache: bool = False
 
     def __post_init__(self) -> None:
         if not self.database_url:
@@ -55,4 +59,5 @@ class Settings:
             gemini_api_key=os.environ.get("GEMINI_API_KEY") or None,
             groq_model=os.environ.get("GROQ_MODEL") or DEFAULT_GROQ_MODEL,
             gemini_model=os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL,
+            warm_summary_cache=os.environ.get("EXPERIMENTLAB_WARM_CACHE", "1") != "0",
         )

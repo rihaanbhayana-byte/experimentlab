@@ -9,7 +9,9 @@ public: the SDK needs config, and pre-registrations are meant to be transparent.
 from __future__ import annotations
 
 import hmac
+import logging
 import math
+import threading
 from collections.abc import Iterator, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -54,6 +56,7 @@ from app.schemas import (
     PrimaryMetricSummary,
 )
 from app.settings import Settings
+from app.summary_cache import SummaryCache
 from assignment import Variant
 
 ExperimentKeyPath = Annotated[str, Path(pattern=EXPERIMENT_KEY_PATTERN)]
@@ -96,6 +99,41 @@ def get_duck(request: Request) -> Iterator[duckdb.DuckDBPyConnection]:
 
 
 Duck = Annotated[duckdb.DuckDBPyConnection, Depends(get_duck)]
+
+
+class LazyDuck:
+    """Attaches DuckDB only when first needed (D-049): list pages served from the summary
+    cache skip the ~50-80 ms attach entirely."""
+
+    def __init__(self, database_url: str) -> None:
+        self._url = database_url
+        self._con: duckdb.DuckDBPyConnection | None = None
+
+    def get(self) -> duckdb.DuckDBPyConnection:
+        if self._con is None:
+            self._con = analytics.connect_postgres(self._url)
+        return self._con
+
+    def close(self) -> None:
+        if self._con is not None:
+            self._con.close()
+
+
+def get_lazy_duck(request: Request) -> Iterator[LazyDuck]:
+    lazy = LazyDuck(request.app.state.settings.database_url)
+    try:
+        yield lazy
+    finally:
+        lazy.close()
+
+
+Lazy = Annotated[LazyDuck, Depends(get_lazy_duck)]
+
+# Bumped when the dashboard starts needing new API routes. The dashboard compares it with
+# its own REQUIRED_API_REVISION (web/src/api/compat.ts; kept equal by a test) to detect an
+# API process still running old code (D-049). 2 = design v2 (/overview, /activity).
+API_REVISION = 2
+API_VERSION = "0.6.0"
 
 
 class MemoOut(BaseModel):
@@ -204,13 +242,16 @@ def create_app(
         )
         pool.open(wait=True)
         app.state.pool = pool
+        if settings.warm_summary_cache:
+            threading.Thread(target=_warm_summaries, name="warm-summaries", daemon=True).start()
         try:
             yield
         finally:
             pool.close()
 
-    app = FastAPI(title="ExperimentLab API", version="0.5.0", lifespan=lifespan)
+    app = FastAPI(title="ExperimentLab API", version=API_VERSION, lifespan=lifespan)
     app.state.settings = settings
+    app.state.summary_cache = SummaryCache()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.dashboard_origins),
@@ -257,9 +298,11 @@ def create_app(
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.get("/health")
-    def health(conn: Conn) -> dict[str, str]:
+    def health(conn: Conn) -> dict[str, str | int]:
+        """Liveness plus the API's version and revision, so the dashboard can tell a
+        stale API process from a missing route (D-049)."""
         conn.execute("select 1")
-        return {"status": "ok"}
+        return {"status": "ok", "version": API_VERSION, "api_revision": API_REVISION}
 
     @app.post("/experiments", status_code=201, dependencies=[Admin])
     def create_experiment(body: ExperimentCreate, conn: Conn) -> ExperimentOut:
@@ -296,14 +339,14 @@ def create_app(
         return store.get_config(conn, key)
 
     @app.get("/experiments")
-    def list_experiments(conn: Conn, duck: Duck) -> list[ExperimentSummary]:
+    def list_experiments(conn: Conn, duck: Lazy) -> list[ExperimentSummary]:
         """Every experiment with its quick verdict. Listing doesn't log a result view: for a
         fixed-horizon experiment still collecting, the verdict is "keep running" and no
         effect is shown, so there is nothing to peek at."""
         return _summaries(conn, duck)
 
     @app.get("/overview")
-    def get_overview(conn: Conn, duck: Duck) -> OverviewOut:
+    def get_overview(conn: Conn, duck: Lazy) -> OverviewOut:
         """KPI counts and the "needs your attention" list for the dashboard (D-048).
         Counting and ranking only; no statistics. Like the list, it logs no result view."""
         summaries = _summaries(conn, duck)
@@ -332,24 +375,42 @@ def create_app(
         """Recent locks, starts, stops, conclusions and amendments, newest first."""
         return store.list_activity(conn, limit)
 
-    def _summaries(
-        conn: store.Connection, duck: duckdb.DuckDBPyConnection
-    ) -> list[ExperimentSummary]:
-        out = []
-        for key in store.list_experiment_keys(conn):
+    def _summaries(conn: store.Connection, duck: LazyDuck) -> list[ExperimentSummary]:
+        """Every experiment's summary, newest first. One fingerprint query for all; results
+        are recomputed only for experiments whose fingerprint changed (D-049)."""
+
+        def compute(key: str) -> tuple[ExperimentSummary, datetime | None]:
             exp = store.get_experiment(conn, key)
             if exp.status in ("draft", "locked"):
-                out.append(_summary(exp, None))
-                continue
+                return _summary(exp, None), None
             try:
-                out.append(_summary(exp, _results(conn, duck, exp, record=False)))
+                r = _results(conn, duck.get(), exp, record=False)
             except analytics.AggregationError as e:
                 # One broken experiment must not hide the others.
-                out.append(_summary(exp, None).model_copy(
+                return _summary(exp, None).model_copy(
                     update={"verdict": "error", "headline": f"Results can't be computed: {e}",
                             "readiness": overview.readiness(exp.status, "error", None, None)}
-                ))  # fmt: skip
-        return out
+                ), None  # fmt: skip
+            start = r.data_window[0] if r.data_window else exp.started_at
+            return _summary(exp, r), start
+
+        cache: SummaryCache = app.state.summary_cache
+        return cache.summaries(
+            store.list_fingerprints(conn), compute, datetime.now(UTC),
+            cacheable=lambda s: s.verdict != "error",
+        )  # fmt: skip
+
+    def _warm_summaries() -> None:
+        """Startup warm-up: one pass over every experiment fills the summary cache."""
+        try:
+            with app.state.pool.connection() as conn:
+                duck = LazyDuck(settings.database_url)
+                try:
+                    _summaries(conn, duck)
+                finally:
+                    duck.close()
+        except Exception:  # best effort: the first request computes instead
+            logging.getLogger(__name__).warning("summary cache warm-up failed", exc_info=True)
 
     @app.post("/plan")
     def plan(body: PlanRequest) -> PlanOut:

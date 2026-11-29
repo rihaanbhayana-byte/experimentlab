@@ -121,6 +121,19 @@ test('v2: landing, overview, experiments, search, glossary, settings', async ({ 
   await page.setViewportSize({ width: 1280, height: 860 })
 })
 
+// The reported bug, reproduced: an old API process (no api_revision, no /overview).
+// Playwright answers those two requests the way the stale API did; everything else is real.
+test('v2: stale API banner and a page-fitting error', async ({ page }) => {
+  await page.route('**/health', (r) => r.fulfill({ json: { status: 'ok' } }))
+  await page.route('**/overview', (r) => r.fulfill({ status: 404, json: { detail: 'Not Found' } }))
+  await open(page, '/app', (p) => expect(p.getByText('Your API is running old code. Restart it.')).toBeVisible())
+  await expect(page.locator('[data-error="missing-route"]')).toBeVisible()
+  await both(page, 'v2-11-stale-api')
+  await page.locator('[data-error="missing-route"]').getByRole('button', { name: 'Check API status' }).click()
+  await expect(page.getByRole('dialog', { name: 'API status' }).getByText('Running old code: restart it')).toBeVisible()
+  await page.screenshot({ path: join(OUT, 'v2-12-api-status-light.png') })
+})
+
 test('results', async ({ page }) => {
   const verdict = (p: Page) => expect(p.getByRole('region', { name: 'Verdict' })).toBeVisible()
   await open(page, '/app/experiments/ai-onboarding-tips/results', verdict)

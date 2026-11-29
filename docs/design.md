@@ -156,7 +156,9 @@ The **Simulated / Live** tag is a fourth, independent marker (cyan, dashed, flas
 | Loading | Skeleton blocks shaped like the final layout (no spinners). Animation is off under `prefers-reduced-motion`. |
 | Slow first load | After 4s with no response: "Waking up the server (~30s). Free-tier servers sleep when idle." The skeleton stays visible. |
 | Empty | It teaches: what goes here, plus one action (§5). |
-| Error | Plain cause, then the next step, then a **Try again** button. Technical detail goes in a collapsed "Technical details". Examples are in §6. |
+| Loading | Skeletons appear only if loading takes longer than **250 ms** (fast pages don't flicker); the label is announced at once. |
+| Timeout | Requests give up after **10 s**: "The server didn't answer within 10 seconds…" with **Retry** and **Check API status**. |
+| Error | What failed ("Couldn't load the overview."), the plain cause, then **Retry** and, where useful, **Check API status**. "Back to experiments" only when an *experiment* is missing. Examples are in §6. |
 
 
 ### 2.6 Accessibility and responsive layout
@@ -760,8 +762,11 @@ v2 changes and additions:
 
 | Case | Copy | Next step |
 |---|---|---|
-| Network / API down, **on localhost** | "Can't reach the ExperimentLab server." | "Check it's running (`uvicorn …`)." **Try again**. The uvicorn hint shows only when `location.hostname` is `localhost`/`127.0.0.1`. |
-| Network / API down, deployed | "Can't reach the ExperimentLab server." | "It may be waking up; free-tier servers sleep when idle." **Try again** |
+| Network / API down, **on localhost** | "Can't reach the ExperimentLab server." | The start command (with `--reload`), **Retry**, **Check API status**. The command shows only for a local API URL. |
+| Network / API down, deployed | "Can't reach the ExperimentLab server." | "It may be waking up; free-tier servers sleep when idle." **Retry**, **Check API status** |
+| **Stale API** (local): `/health` reports no `api_revision`, or one below the dashboard's `REQUIRED_API_REVISION` | Banner: "Your API is running old code. Restart it." with the exact restart command and **Check again**. A page whose route is missing says "Couldn't load {page}. The API answered “Not Found” for `GET /path`." | **Retry**, **Check API status** (dialog: address, status, version, revision) |
+| 404 on a list page, API current | "Couldn't load {page}. The API answered “Not Found” for `GET /path`. The API may be running an older version…" | **Retry**, **Check API status** (never "Back to experiments") |
+| No answer in 10 s | "Couldn't load {page}. The server didn't answer within 10 seconds…" | **Retry**, **Check API status** |
 | Slow first response (> 4s) | "Waking up the server (~30s). Free-tier servers sleep when idle." The skeleton stays visible. | — |
 | 401/403 on a visitor write | "Your practice workspace has expired." | **Start a new practice workspace** |
 | 404 on another visitor's experiment | Same as any 404 (existence is never revealed) | **Back to experiments** |

@@ -2,6 +2,7 @@
 // arrives with visitor sandboxes (Part 3).
 import type { ReactElement } from 'react'
 import { setAdminToken } from '../api/client'
+import { openApiStatus } from '../components/ApiStatus'
 import { KeyIcon } from '../components/icons'
 import {
   openAdminDialog,
@@ -56,6 +57,14 @@ export function Settings(): ReactElement {
               <button type="button" className="btn" onClick={openAdminDialog}><KeyIcon />{token ? 'Replace token' : 'Set admin token'}</button>
               {token && <button type="button" className="btn danger" onClick={() => setAdminToken(null)}>Clear token</button>}
             </div>
+          </div>
+        </section>
+
+        <section className="card" aria-labelledby="api-title">
+          <div className="card-head"><h2 id="api-title">API</h2></div>
+          <div className="card-body row">
+            <span className="small muted">The address, version and revision of the API this dashboard talks to.</span>
+            <button type="button" className="btn" onClick={openApiStatus}>Check API status</button>
           </div>
         </section>
 

@@ -981,7 +981,7 @@ function ExistingStudio({ expKey }: { expKey: string }): ReactElement {
   const { data: exp, error, loading, slow, reload } = useAsync(() => api.getExperiment(expKey), [expKey])
   const [params] = useSearchParams()
   if (loading && !exp) return <Loading label="Loading the plan…" slow={slow} />
-  if (error || !exp) return <ErrorBox error={error ?? new Error('Not found')} onRetry={reload} />
+  if (error || !exp) return <ErrorBox error={error ?? new Error('Not found')} onRetry={reload} what="this experiment" scope="experiment" />
   return exp.preregistration.status === 'draft'
     ? <GuidedStudio exp={exp} initialStep={Math.max(0, Number(params.get('step') ?? 1) - 1)} onSaved={reload} />
     : <PlanPage exp={exp} reload={reload} />

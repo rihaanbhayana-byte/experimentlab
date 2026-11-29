@@ -106,13 +106,14 @@ uv run ruff check .         # lint
 uv run ruff format .        # format
 uv run pytest -m "not db"               # everything that doesn't need Docker
 uv run --env-file ../.env python -m app.migrate                       # apply DB migrations
-uv run --env-file ../.env uvicorn app.main:create_app --factory --reload   # run the API locally
+uv run --env-file ../.env uvicorn app.main:create_app --factory --reload   # run the API locally (always with --reload)
 uv run python -m scripts.generate_assignment_vectors                  # regenerate testdata/assignment_vectors.json
 uv run --env-file ../.env python -m scripts.seed_demo                 # seed the 3 SIMULATED example experiments (skips existing)
 uv run python -m analyst.eval --report                                # rebuild docs/analyst-eval.md: baseline + replayed recordings (Docker)
 uv run --env-file ../.env python -m analyst.eval --live --provider groq --resume   # MANUAL ONLY: live run on SIMULATED scenarios; records replies, resumable across days
 uv run python -m scripts.generate_event_vectors                       # regenerate testdata/event_vectors.json
 uv run python -m scripts.record_web_fixtures                          # re-record web/src/test/fixtures from the API (Docker)
+uv run python -m scripts.measure_latency                              # time the list-page requests over HTTP (Docker)
 ```
 
 No test calls a live LLM. Analyst tests use scripted or recorded replies (`analyst/replay.py`); the Playwright stack runs the test-only fake `tests.fake_analyst:create_app`. Don't run the live eval unless the user asks: it spends free-tier quota.
@@ -218,3 +219,4 @@ The API must allow the dashboard origin (`EXPERIMENTLAB_DASHBOARD_ORIGIN`, defau
 - **Part 1 (done):** tokens v2 (indigo accent; cyan dashed "Simulated"; `contrast.test.ts` covers text 4.5:1, controls 3:1 and dark-block parity, D-047), Lucide icons, sidebar shell at `/app` with v1 redirects, landing at `/`, Overview (`GET /overview`, `GET /activity`, readiness and guardrail roll-ups in `app/overview.py`, D-048).
 - **Routes:** build in-app paths with `web/src/routes.ts`; pages set breadcrumbs with `usePageHeader`/`<PageHeader>`.
 - **Fixtures:** re-record web fixtures with `uv run python -m scripts.record_web_fixtures` (Docker).
+- **List speed and API revision (D-049):** list summaries are cached by fingerprint (`app/summary_cache.py`); anything new that results depend on must be added to `store.list_fingerprints`. When the dashboard starts needing a new route, bump `API_REVISION` in `app/main.py` and `REQUIRED_API_REVISION` in `web/src/api/compat.ts` together (a test checks).

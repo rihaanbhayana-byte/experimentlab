@@ -18,7 +18,7 @@ const two = (x: number | null): string => (x == null ? DASH : x.toFixed(2))
 export function OfflineOnline(): ReactElement {
   const { data, error, loading, slow, reload } = useAsync(() => api.calibration(), [])
   if (loading) return <Loading label="Comparing offline and online…" slow={slow} lines={2} />
-  if (error || !data) return <ErrorBox error={error ?? new Error('Failed')} onRetry={reload} />
+  if (error || !data) return <ErrorBox error={error ?? new Error('Failed')} onRetry={reload} what="the offline vs online comparison" />
   const cal = data.calibration
   const points = data.rows
     .filter((r) => r.online_delta != null)

@@ -3,6 +3,7 @@
 // (D-027), so it is gone when the tab closes and is never written to disk by the app.
 import type {
   ActivityItem,
+  ApiHealth,
   AnalystJob,
   AnalystRun,
   Calibration,
@@ -44,6 +45,10 @@ export function setAdminToken(token: string | null): void {
 export class ApiError extends Error {
   readonly status: number
   readonly details: string[]
+  /** What failed, e.g. "GET /overview", so pages can say which request broke. */
+  request = ''
+  /** No answer within REQUEST_TIMEOUT_MS (status is 0, like a network failure). */
+  timedOut = false
 
   constructor(status: number, message: string, details: string[] = []) {
     super(message)
@@ -51,6 +56,9 @@ export class ApiError extends Error {
     this.details = details
   }
 }
+
+/** Requests give up after this long (free-tier servers can take ~30 s to wake). */
+export const REQUEST_TIMEOUT_MS = 10_000
 
 interface ValidationIssue {
   loc?: (string | number)[]
@@ -79,25 +87,47 @@ async function request<T>(method: string, path: string, body?: unknown, write = 
     const token = getAdminToken()
     if (token) headers.Authorization = `Bearer ${token}`
   }
+  const what = `${method} ${path.split('?')[0]}`
+  const tag = (e: ApiError): ApiError => { e.request = what; return e }
+  const abort = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => { timedOut = true; abort.abort() }, REQUEST_TIMEOUT_MS)
   let res: Response
   try {
     res = await fetch(`${API_URL}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: abort.signal,
     })
   } catch {
-    throw new ApiError(0, `Can't reach the API at ${API_URL}.`)
+    clearTimeout(timer)
+    const e = tag(new ApiError(0, timedOut
+      ? `The API didn't answer within ${REQUEST_TIMEOUT_MS / 1000} seconds.`
+      : `Can't reach the API at ${API_URL}.`))
+    e.timedOut = timedOut
+    throw e
   }
-  const text = await res.text()
-  const parsed: unknown = text ? JSON.parse(text) : null
-  if (!res.ok) throw describe(res.status, parsed)
+  let text: string
+  try {
+    text = await res.text()
+  } finally {
+    clearTimeout(timer)
+  }
+  let parsed: unknown = null
+  try {
+    parsed = text ? JSON.parse(text) : null
+  } catch {
+    if (res.ok) throw tag(new ApiError(res.status, 'The API sent a response the dashboard could not read.'))
+  }
+  if (!res.ok) throw tag(describe(res.status, parsed))
   return parsed as T
 }
 
 const enc = encodeURIComponent
 
 export const api = {
+  health: () => request<ApiHealth>('GET', '/health'),
   listExperiments: () => request<ExperimentSummary[]>('GET', '/experiments'),
   overview: () => request<Overview>('GET', '/overview'),
   activity: (limit = 8) => request<ActivityItem[]>('GET', `/activity?limit=${limit}`),

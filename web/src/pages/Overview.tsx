@@ -98,7 +98,7 @@ function Activity(): ReactElement {
     <section className="card" aria-labelledby="activity-title">
       <div className="card-head"><h2 id="activity-title">{OVERVIEW.activityTitle}</h2></div>
       {loading && <Loading label="Loading activity…" slow={slow} lines={3} />}
-      {error && <div className="card-body"><ErrorBox error={error} onRetry={reload} /></div>}
+      {error && <div className="card-body"><ErrorBox error={error} onRetry={reload} what="recent activity" /></div>}
       {data && data.length === 0 && <p className="card-body faint small">{OVERVIEW.activityEmpty}</p>}
       {data && data.length > 0 && (
         <ol className="list-rows activity" aria-label={OVERVIEW.activityTitle}>
@@ -135,7 +135,7 @@ export function Overview(): ReactElement {
         <Link to={paths.newExperiment} className="btn primary" data-tour="new-experiment"><PlusIcon />New experiment</Link>
       </div>
       {loading && <div className="card"><Loading label="Loading overview…" slow={slow} lines={4} /></div>}
-      {error && <ErrorBox error={error} onRetry={reload} />}
+      {error && <ErrorBox error={error} onRetry={reload} what="the overview" />}
       {data && data.counts.total === 0 && (
         <div className="card empty">
           <p>{OVERVIEW.empty}</p>

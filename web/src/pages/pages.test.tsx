@@ -159,7 +159,7 @@ describe('Results', () => {
     mockApi({ 'GET /experiments/x/results': [409, { detail: 'experiment has not started yet (status: locked)' }], 'GET /experiments/x': experimentShip })
     renderAt('/experiments/x/results')
     expect(await screen.findByText(/has not started yet/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
   })
 })
 

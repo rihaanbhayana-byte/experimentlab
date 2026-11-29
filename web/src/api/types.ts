@@ -425,3 +425,10 @@ export interface Calibration {
     intercept: number | null
   }
 }
+
+/** GET /health (D-049). Older APIs return only `status`. */
+export interface ApiHealth {
+  status: string
+  version?: string
+  api_revision?: number
+}
