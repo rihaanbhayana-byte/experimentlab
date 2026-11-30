@@ -32,6 +32,7 @@ from stats import (
     mde_proportions,
     msprt,
     msprt_sequence,
+    naive_peeking_false_positive_rate,
     normal_ci,
     novelty_check,
     offline_online_calibration,
@@ -83,6 +84,7 @@ CALLS: dict[str, Callable[[], Any]] = {
     "benjamini_hochberg": lambda: benjamini_hochberg([0.01, 0.04, 0.03, 0.2]),
     "msprt": lambda: msprt(0.1, 0.001, 0.1),
     "msprt_sequence": lambda: msprt_sequence([(0.1, 0.01), (0.12, 0.005)], 0.1),
+    "naive_peeking_false_positive_rate": lambda: naive_peeking_false_positive_rate([100, 250, 400]),
     "srm_check": lambda: srm_check([5000, 5100], [1, 1]),
     "peeking_check": lambda: peeking_check("fixed_horizon", 1000, [100, 500]),
     "novelty_check": lambda: novelty_check(

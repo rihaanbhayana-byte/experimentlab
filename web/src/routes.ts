@@ -11,6 +11,9 @@ export const paths = {
   results: (key: string) => `/app/experiments/${enc(key)}/results`,
   memo: (key: string) => `/app/experiments/${enc(key)}/memo`,
   offlineOnline: '/app/offline-online',
+  playground: '/app/playground',
+  playgroundRun: (id: string) => `/app/playground/${enc(id)}`,
+  playgroundReveal: (id: string) => `/app/playground/${enc(id)}/reveal`,
   settings: '/app/settings',
 } as const
 

@@ -1,0 +1,144 @@
+{
+  "caught": [
+    {
+      "caught": true,
+      "id": "peeking",
+      "text": "You decided after 2 looks, before the planned sample. With 2 looks, a naive test's false-positive risk is 8.3% instead of 5.0%. The peeking-safe (always-valid) p-value was 0.432.",
+      "title": "Peeking"
+    },
+    {
+      "caught": false,
+      "id": "guardrail",
+      "text": "Every guardrail (p95 response time, cost per response) stayed within its limit.",
+      "title": "Guardrails"
+    },
+    {
+      "caught": true,
+      "id": "power",
+      "text": "You had 21% of the planned 7,682 visitors. Under-powered: 27% power to detect the pre-registered effect (0.02); target is 80%. At the current sample (21% of planned) the smallest reliably detectable effect is 0.0417. A non-significant result here does not show there is no effect.",
+      "title": "Power and sample size"
+    },
+    {
+      "caught": false,
+      "id": "srm",
+      "text": "Arm sizes are consistent with the planned split (p = 0.69).",
+      "title": "Traffic split"
+    },
+    {
+      "caught": false,
+      "id": "lock",
+      "text": "The plan was locked before any data arrived (sha256 9b4c2f99755d\u2026), so the metric, limits and sample size couldn't be changed after seeing results.",
+      "title": "Locked plan"
+    }
+  ],
+  "grade": {
+    "headline": "Wrong call",
+    "outcome": "wrong",
+    "reasons": [
+      "There was nothing to find. The early lift was noise, and it faded as data came in.",
+      "You decided on day 2, before the planned sample (day 10). Early results swing, so even a right call this early is partly luck."
+    ],
+    "score": 6,
+    "waited": false
+  },
+  "headline_at_decision": "Results aren't final: 21% of the planned sample so far",
+  "is_simulated": true,
+  "lesson": "Early results swing. Checking every day and stopping at the first significant result turns a 5% false-positive risk into a much bigger one.",
+  "naive_stop_day": 2,
+  "run": {
+    "created_at": "2026-11-30T14:36:11.858412Z",
+    "decision": {
+      "day": 2,
+      "decided_at": "2026-11-30T14:36:12.534510Z",
+      "decision": "launch"
+    },
+    "id": "11111111-2222-4333-8444-555555555555",
+    "is_simulated": true,
+    "plan": {
+      "document": {
+        "alpha": 0.05,
+        "analysis_method": "fixed_horizon",
+        "decision_rule": "Ship if the signup rate rises significantly at the planned sample size and p95 response time and cost per response stay within their limits.",
+        "guardrails": [
+          {
+            "max_degradation": 300.0,
+            "metric_key": "latency_p95",
+            "quantile": 0.95,
+            "source": {
+              "event": "ai_response",
+              "field": "latency_ms"
+            },
+            "type": "quantile",
+            "worse_direction": "increase"
+          },
+          {
+            "max_degradation": 0.002,
+            "metric_key": "cost_per_response",
+            "quantile": null,
+            "source": {
+              "denominator": {
+                "event": "ai_response",
+                "field": "count"
+              },
+              "event": "ai_response",
+              "field": "cost_usd"
+            },
+            "type": "ratio",
+            "worse_direction": "increase"
+          }
+        ],
+        "hypothesis": "An AI-written headline that matches the visitor's referrer makes more visitors sign up.",
+        "mde": 0.02,
+        "multiple_comparison": "holm",
+        "planned_total_units": null,
+        "power": 0.8,
+        "primary_metric": {
+          "baseline": 0.1,
+          "direction": "increase",
+          "key": "signup",
+          "quantile": null,
+          "sigma": null,
+          "type": "proportion"
+        },
+        "secondary_metrics": []
+      },
+      "planned_units": 7682,
+      "sha256": "9b4c2f99755d901018d7d2c1190df93e095ea961f0090827f94ce06b5fcf1e08"
+    },
+    "scenario": {
+      "daily_units": 800,
+      "feature": "AI-written signup headline",
+      "id": "early-winner",
+      "is_simulated": true,
+      "max_day": 15,
+      "planned_day": 10,
+      "planned_units": 7682,
+      "story": "An AI-written headline on the signup page. By day 2 it looks like a big win.",
+      "teaches": "Peeking",
+      "title": "The early winner"
+    },
+    "seed": 16
+  },
+  "ship_check": {
+    "alpha": 0.05,
+    "always_valid_p_value": 0.43199659186847494,
+    "before_plan": true,
+    "day": 2,
+    "fixed_p_value": 0.04070514422566471,
+    "looks": 2,
+    "looks_significant_naively": true,
+    "n_units": 1600,
+    "naive_false_positive_risk": 0.08311780335524488,
+    "planned_day": 10,
+    "planned_units": 7682
+  },
+  "truth": {
+    "best": "kill",
+    "effect": "none",
+    "guardrail_damage": null,
+    "summary": "The new headline had no effect: both versions convert at 10.0%.",
+    "true_lift": 0.0,
+    "why": "There was nothing to find. The early lift was noise, and it faded as data came in."
+  },
+  "verdict_at_decision": "keep_running"
+}

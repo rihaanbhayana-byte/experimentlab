@@ -66,6 +66,7 @@ from app.settings import Settings
 from app.summary_cache import SummaryCache
 from assignment import Variant
 
+log = logging.getLogger(__name__)
 ExperimentKeyPath = Annotated[str, Path(pattern=EXPERIMENT_KEY_PATTERN)]
 
 
@@ -267,9 +268,10 @@ Lazy = Annotated[LazyDuck, Depends(get_lazy_duck)]
 # Bumped when the dashboard starts needing new API routes. The dashboard compares it with
 # its own REQUIRED_API_REVISION (web/src/api/compat.ts; kept equal by a test) to detect an
 # API process still running old code (D-049). 2 = design v2 (/overview, /activity);
-# 3 = sandboxes (POST /visitor) and /health database and AI status.
-API_REVISION = 3
+# 3 = sandboxes (POST /visitor) and /health database and AI status; 4 = the Playground.
+API_REVISION = 4
 API_VERSION = "0.6.0"
+PURGE_EVERY_S = 600
 
 
 class MemoOut(BaseModel):
@@ -386,8 +388,10 @@ def create_app(
         )
         pool.open(wait=True)
         app.state.pool = pool
+        _purge()
         if settings.warm_summary_cache:
             threading.Thread(target=_warm_summaries, name="warm-summaries", daemon=True).start()
+            threading.Thread(target=_warm_playground, name="warm-playground", daemon=True).start()
         try:
             yield
         finally:
@@ -397,6 +401,29 @@ def create_app(
     app.state.settings = settings
     app.state.summary_cache = SummaryCache()
     app.state.sandbox_rate = SandboxRateLimit(settings.sandboxes_per_hour)
+    app.state.last_purge = 0.0
+
+    def _purge() -> None:
+        """Delete expired sandboxes (design.md §7.4). Free hosting has no cron, so this runs
+        at startup and, at most every PURGE_EVERY_S, when a new sandbox is made."""
+        app.state.last_purge = time.monotonic()
+        try:
+            with app.state.pool.connection() as c:
+                n = store.purge_expired_sandboxes(c)
+            if n:
+                log.info("purged %d expired sandbox(es)", n)
+        except Exception:  # never block startup or a visitor on housekeeping
+            log.exception("purging expired sandboxes failed")
+
+    def _warm_playground() -> None:
+        from app import playground
+
+        for sid in playground.SCENARIOS:
+            try:
+                playground.engine(sid).warm()
+            except Exception:
+                log.exception("warming the playground failed for %s", sid)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.dashboard_origins),
@@ -469,6 +496,8 @@ def create_app(
                 status.HTTP_429_TOO_MANY_REQUESTS, "Too many new sandboxes from this address; "
                 "try again in an hour.",
             )  # fmt: skip
+        if time.monotonic() - app.state.last_purge > PURGE_EVERY_S:
+            _purge()
         token = secrets.token_urlsafe(32)
         expires = datetime.now(UTC) + timedelta(hours=settings.sandbox_hours)
         store.create_sandbox(conn, _token_sha256(token), expires)
@@ -743,4 +772,7 @@ def create_app(
             },
         )  # fmt: skip
 
+    from app.playground_routes import add_playground_routes
+
+    add_playground_routes(app, analyst_providers)
     return app

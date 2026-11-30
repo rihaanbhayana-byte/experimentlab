@@ -29,6 +29,7 @@ import {
   Menu,
   Monitor,
   Moon,
+  Pause,
   PanelLeftClose,
   PanelLeftOpen,
   Pencil,
@@ -40,9 +41,13 @@ import {
   Rocket,
   Scale,
   Search,
+  Sparkles,
+  StepForward,
   Settings,
   Square,
   Sun,
+  Target,
+  TrendingUp,
   TriangleAlert,
   X,
 } from 'lucide-react'
@@ -100,6 +105,12 @@ export const RunningIcon = wrap(CircleDot)
 export const PlayIcon = wrap(Play)
 export const StoppedIcon = wrap(Square)
 export const ConcludedIcon = wrap(CheckCheck)
+export const PauseIcon = wrap(Pause)
+export const StepIcon = wrap(StepForward)
+export const SparkleIcon = wrap(Sparkles)
+export const TrendIcon = wrap(TrendingUp)
+export const TargetIcon = wrap(Target)
+export const PlaygroundIcon = wrap(Target)
 
 /** The brand mark. Its colors come from tokens (--logo, --logo-ink). */
 export const Logo = (p: P): ReactElement => (

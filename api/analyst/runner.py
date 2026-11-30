@@ -20,7 +20,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from analyst.prompts import SYSTEM, USER, regenerate_feedback
+from analyst.prompts import SYSTEM, USER, USER_WITH_VISITOR_REQUEST, regenerate_feedback
 from analyst.providers import AnalystUnavailableError, Message, Provider, ProviderError, ToolCall
 from analyst.rails import rail_failures
 from analyst.schema import SECTIONS, AnalysisOutput, CritiqueOutput, Job, response_schema
@@ -87,8 +87,8 @@ def _prune(x: Any) -> Any:
     return x
 
 
-def _fresh(job: str, feedback: list[str] | None) -> list[Message]:
-    user = USER[job]
+def _fresh(job: str, ctx: ToolContext, feedback: list[str] | None) -> list[Message]:
+    user = USER_WITH_VISITOR_REQUEST if job == "analysis" and ctx.visitor_request else USER[job]
     if feedback:
         user += "\n\n" + regenerate_feedback(feedback)
     return [Message("system", SYSTEM[job]), Message("user", user)]
@@ -113,7 +113,7 @@ def _converse(
     msgs = messages
     while idx < len(providers):
         p = providers[idx]
-        msgs = list(msgs) if msgs is not None else _fresh(job, feedback)
+        msgs = list(msgs) if msgs is not None else _fresh(job, ctx, feedback)
         try:
             for _ in range(MAX_TOOL_ROUNDS + 1):
                 reply = p.complete(msgs, specs, schema)
@@ -242,7 +242,12 @@ def _keep_collecting_run(ctx: ToolContext) -> AnalystRun | None:
 
 
 def run_job(job: Job, ctx: ToolContext, providers: Sequence[Provider]) -> AnalystRun:
-    if job == "analysis" and (rule := _keep_collecting_run(ctx)) is not None:
+    # A visitor's request gets a model's answer, so they can see it decline (D-058).
+    if (
+        job == "analysis"
+        and not ctx.visitor_request
+        and (rule := _keep_collecting_run(ctx)) is not None
+    ):
         return rule
     if not providers:
         raise AnalystUnavailableError([])

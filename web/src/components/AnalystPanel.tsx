@@ -113,7 +113,7 @@ export function TraceBadge({ run }: { run: AnalystRun }): ReactElement {
     return <span className="badge bad" data-trace="flagged"><AlertIcon />Failed number checks</span>
   }
   const n = verifiedCount(run)
-  const text = n == null || n === 0 ? 'Every number verified' : n === 1 ? 'The 1 number verified' : `All ${n} numbers verified`
+  const text = n == null || n === 0 ? 'Verified: every number traced' : n === 1 ? 'Verified: the 1 number traced' : `Verified: all ${n} numbers traced`
   return (
     <span className="badge good" data-trace="passed"
       title="Every number matched a stats-engine output, and every statement cites evidence that resolves">

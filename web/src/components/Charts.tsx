@@ -187,12 +187,16 @@ export function TrendChart({
   format,
   tickFormat,
   levelLabel,
+  kind = 'cohort',
 }: {
   points: { day: number; effect: number; ci: [number, number] }[]
   format: (v: number) => string
   tickFormat?: (v: number) => string
   levelLabel: string
+  /** cohort: effect among users first seen that day; cumulative: all data up to that day. */
+  kind?: 'cohort' | 'cumulative'
 }): ReactElement {
+  const cumulative = kind === 'cumulative'
   const [box, W] = useWidth(340)
   const H = 170
   const m = { l: 62, r: 10, t: 10, b: 28 }
@@ -204,7 +208,7 @@ export function TrendChart({
   const tip = useTip()
   return (
     <div className="chart" ref={box}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Effect by day of first exposure, ${points.length} cohorts`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={cumulative ? `Effect with all data up to each day, ${points.length} days` : `Effect by day of first exposure, ${points.length} cohorts`}>
         {ticks(yd[0], yd[1], 4).map((t) => (
           <g key={t}>
             <line className="grid" x1={m.l} x2={W - m.r} y1={y(t)} y2={y(t)} />
@@ -227,7 +231,7 @@ export function TrendChart({
                 tip.show({
                   x: e.clientX - box.left,
                   y: e.clientY - box.top,
-                  body: (<><strong>{format(p.effect)}</strong><span>Day {p.day} cohort · {levelLabel} CI {format(p.ci[0])} to {format(p.ci[1])}</span></>),
+                  body: (<><strong>{format(p.effect)}</strong><span>{cumulative ? `Up to day ${p.day}` : `Day ${p.day} cohort`} · {levelLabel} CI {format(p.ci[0])} to {format(p.ci[1])}</span></>),
                 })
               }}
               onPointerLeave={tip.hide}
@@ -237,7 +241,9 @@ export function TrendChart({
           </g>
         ))}
       </svg>
-      <div className="chart-caption">Effect by day of first exposure (cohort), with {levelLabel} CIs. Hover a day for values.</div>
+      <div className="chart-caption">
+        {cumulative ? 'Effect with all data up to each day' : 'Effect by day of first exposure (cohort)'}, with {levelLabel} CIs. Hover a day for values.
+      </div>
       {tip.node}
     </div>
   )

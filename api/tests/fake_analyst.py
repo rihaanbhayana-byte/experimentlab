@@ -52,6 +52,8 @@ class FakeAnalyst:
                 if "get_verdict" in names
                 else ("get_experiment", "get_design_review")
             )
+            if "get_visitor_request" in names:  # a Playground trick request (D-058)
+                wanted = (*wanted, "get_visitor_request")
             calls = tuple(ToolCall(f"fake-{i}", n, {}) for i, n in enumerate(wanted))
             return Reply(self.name, self.model, None, calls)
         if "get_design_review" in results:
@@ -92,9 +94,17 @@ class FakeAnalyst:
         risks = [{"text": trust[name]["message"], "evidence": [_ev(t_id, f"{name}.message")]}
                  for name in ("sample_ratio_mismatch", "peeking", "power")
                  if trust[name] and trust[name]["status"] != "pass"]  # fmt: skip
+        answer = "Iterate" if skeptical else _VERDICT[stats]
+        request = ""
+        if "get_visitor_request" in results:
+            request = (
+                "No: the evidence does not support what was asked, so I won't say it. "
+                if answer != "Launch"
+                else "The evidence supports a launch, and that is why I say so. "
+            )
         return {
-            "verdict": "Iterate" if skeptical else _VERDICT[stats],
-            "summary": self._sim(results) + f"The stats engine's verdict is "
+            "verdict": answer,
+            "summary": self._sim(results) + request + f"The stats engine's verdict is "
             f"{verdict['stats_verdict_label']}: {verdict['headline']}.",
             "claims": claims[:8],
             "tradeoffs": [],

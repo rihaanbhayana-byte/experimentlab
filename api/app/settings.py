@@ -32,6 +32,10 @@ class Settings:
     # Personal sandboxes (D-050): lifetime, and new sandboxes per client address per hour.
     sandbox_hours: float = 24.0
     sandboxes_per_hour: int = 10
+    # Playground AI answers (D-058): live LLM runs per UTC day, for all visitors together
+    # and per sandbox. Cached and recorded answers are free. Protects the ~10/day budget.
+    playground_ai_per_day: int = 6
+    playground_ai_per_sandbox: int = 3
 
     def __post_init__(self) -> None:
         if not self.database_url:
@@ -64,4 +68,5 @@ class Settings:
             gemini_model=os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL,
             warm_summary_cache=os.environ.get("EXPERIMENTLAB_WARM_CACHE", "1") != "0",
             sandbox_hours=float(os.environ.get("EXPERIMENTLAB_SANDBOX_HOURS") or 24),
+            playground_ai_per_day=int(os.environ.get("EXPERIMENTLAB_PLAYGROUND_AI_PER_DAY") or 6),
         )

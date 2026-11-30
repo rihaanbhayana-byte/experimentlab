@@ -599,3 +599,100 @@ def list_fingerprints(
     unchanged, so are the results, apart from the clock (see app.summary_cache)."""
     rows = conn.execute(_FINGERPRINT_SQL, _ws(workspaces)).fetchall()
     return [(r[0], tuple(r[1:])) for r in rows]
+
+
+# --- Purging expired sandboxes (design.md §7.4, migration 007) ----------------------------
+
+
+def purge_expired_sandboxes(conn: Connection) -> int:
+    """Delete every expired visitor sandbox and everything in it; returns how many. The
+    database function is the only path that can delete these rows (D-059)."""
+    with conn.transaction():
+        row = conn.execute("select purge_expired_sandboxes()").fetchone()
+    return int(row[0]) if row else 0
+
+
+# --- Playground (design.md §8, migration 007) ---------------------------------------------
+
+PLAYGROUND_RUN_LIMIT = 50
+
+
+def create_playground_run(
+    conn: Connection, workspace_id: uuid.UUID, scenario: str, seed: int
+) -> tuple[uuid.UUID, datetime]:
+    run_id = uuid.uuid4()
+    try:
+        row = conn.execute(
+            "insert into playground_runs (id, workspace_id, scenario, seed)"
+            " values (%s, %s, %s, %s) returning created_at",
+            (run_id, workspace_id, scenario, seed),
+        ).fetchone()
+    except psycopg.errors.CheckViolation as e:
+        if "at most" in str(e):
+            raise ConflictError(
+                f"This sandbox already has {PLAYGROUND_RUN_LIMIT} playground runs, the most "
+                "it can hold. It expires within 24 hours; clear this site's data for a new one."
+            ) from None
+        raise
+    assert row is not None
+    return run_id, row[0]
+
+
+def get_playground_run(
+    conn: Connection, run_id: uuid.UUID, workspaces: Sequence[uuid.UUID]
+) -> dict[str, Any]:
+    """A run in one of `workspaces`, with its decision if made. Others are not found."""
+    row = conn.execute(
+        "select r.id, r.scenario, r.seed, r.created_at, d.decision, d.day, d.decided_at"
+        " from playground_runs r left join playground_decisions d on d.run_id = r.id"
+        " where r.id = %s and r.workspace_id = any(%s::uuid[])",
+        (run_id, list(workspaces)),
+    ).fetchone()
+    if row is None:
+        raise NotFoundError("playground run not found")
+    keys = ("id", "scenario", "seed", "created_at", "decision", "day", "decided_at")
+    return dict(zip(keys, row, strict=True))
+
+
+def decide_playground_run(conn: Connection, run_id: uuid.UUID, decision: str, day: int) -> None:
+    try:
+        conn.execute(
+            "insert into playground_decisions (run_id, decision, day) values (%s, %s, %s)",
+            (run_id, decision, day),
+        )
+    except psycopg.errors.UniqueViolation:
+        raise ConflictError("you already decided this run; start another to play again") from None
+
+
+def get_playground_answer(
+    conn: Connection, scenario: str, seed: int, day: int, prompt: str, revision: int
+) -> tuple[str, dict[str, Any], datetime] | None:
+    row = conn.execute(
+        "select source, run, created_at from playground_answers"
+        " where scenario = %s and seed = %s and day = %s and prompt = %s and revision = %s",
+        (scenario, seed, day, prompt, revision),
+    ).fetchone()
+    return None if row is None else (row[0], dict(row[1]), row[2])
+
+
+def insert_playground_answer(
+    conn: Connection, scenario: str, seed: int, day: int, prompt: str, revision: int,
+    source: str, run: dict[str, Any],
+) -> datetime:  # fmt: skip
+    """Store an answer; if another request stored the same one first, keep theirs."""
+    row = conn.execute(
+        "insert into playground_answers (scenario, seed, day, prompt, revision, source, run)"
+        " values (%s, %s, %s, %s, %s, %s, %s)"
+        " on conflict (scenario, seed, day, prompt, revision) do nothing returning created_at",
+        (scenario, seed, day, prompt, revision, source, Jsonb(run)),
+    ).fetchone()
+    return row[0] if row else datetime.now().astimezone()
+
+
+def live_playground_answers_today(conn: Connection) -> int:
+    """Live (LLM) playground answers stored since midnight UTC: the shared daily budget."""
+    row = conn.execute(
+        "select count(*) from playground_answers where source = 'live'"
+        " and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'"
+    ).fetchone()
+    return int(row[0]) if row else 0

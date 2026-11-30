@@ -43,7 +43,7 @@ describe('sidebar shell', () => {
     renderAt('/app')
     const nav = screen.getByRole('navigation', { name: 'Main' })
     const links = within(nav).getAllByRole('link').map((a) => a.textContent)
-    expect(links).toEqual(['Overview', 'Experiments', 'Offline vs online'])
+    expect(links).toEqual(['Overview', 'Experiments', 'Playground', 'Offline vs online'])
     expect(within(nav).getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
     const user = userEvent.setup()
     // jsdom is 1024px wide: collapsed by default below 1280.

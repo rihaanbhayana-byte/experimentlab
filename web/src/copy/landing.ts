@@ -1,10 +1,17 @@
-// Copy for the public landing page (docs/design.md §5.1). Part 1 shows only entry points
-// that work today; the Playground card arrives in Part 3 and the tour card in Part 4.
+// Copy for the public landing page (docs/design.md §5.1). Only entry points that work
+// today: the Playground (Part 3, D-058) leads; the tour card arrives in Part 4.
 export const LANDING = {
   hero: 'Know whether your AI feature actually worked.',
   sub: 'ExperimentLab tests AI features on behavior, quality, speed and cost together, with a locked plan, honest statistics and a reviewer that argues against launching.',
   openApp: 'Open the app',
+  tryLive: 'Try it live',
   entries: {
+    playground: {
+      title: 'Play an experiment in 60 seconds',
+      body: 'Three simulated experiments, each hiding a true effect. Play the days forward, resist the early win, ask the AI reviewer, decide, and see if you were right.',
+      action: 'Try it live',
+      note: 'No login, no token, no setup',
+    },
     explore: {
       title: 'Explore a simulated example',
       body: 'Walk through finished experiments on simulated users: the plan, the results, the trust checks and the decision.',

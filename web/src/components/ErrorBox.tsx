@@ -36,8 +36,9 @@ interface Props {
   /** What the page was loading, e.g. "the overview". Errors then say what failed. */
   what?: string
   /** "experiment": a 404 means the experiment doesn't exist (offer the list).
-   *  "page" (default): a 404 means the API lacks a route, usually old code. */
-  scope?: 'page' | 'experiment'
+   *  "page" (default): a 404 means the API lacks a route, usually old code.
+   *  "section": part of a page; show the API's own message (e.g. "playground run not found"). */
+  scope?: 'page' | 'experiment' | 'section'
 }
 
 /** One place for errors: what failed, the plain cause, then the next step (docs/design.md §6). */

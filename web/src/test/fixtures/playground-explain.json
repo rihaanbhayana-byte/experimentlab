@@ -1,0 +1,126 @@
+{
+  "day": 2,
+  "is_simulated": true,
+  "note": null,
+  "prompt": "explain",
+  "prompt_text": "Explain these results.",
+  "recorded_day": null,
+  "run": {
+    "attempts": 1,
+    "created_at": "2026-11-30T14:36:12.529463Z",
+    "experiment_key": "playground-early-winner",
+    "failures": [],
+    "fallbacks": [],
+    "flagged": false,
+    "id": 0,
+    "is_simulated": true,
+    "job": "analysis",
+    "model": "keep-collecting-rule",
+    "output": {
+      "claims": [
+        {
+          "basis": "pre_registered",
+          "evidence": [
+            {
+              "call_id": "c1",
+              "found": true,
+              "path": "collecting",
+              "tool": "get_verdict",
+              "untrusted": false,
+              "value": true
+            },
+            {
+              "call_id": "c1",
+              "found": true,
+              "path": "progress_display",
+              "tool": "get_verdict",
+              "untrusted": false,
+              "value": "21%"
+            }
+          ],
+          "text": "The experiment has not reached its planned sample size yet."
+        },
+        {
+          "basis": "pre_registered",
+          "evidence": [
+            {
+              "call_id": "c2",
+              "found": true,
+              "path": "sample_ratio_mismatch.status",
+              "tool": "get_trust_checks",
+              "untrusted": false,
+              "value": "pass"
+            }
+          ],
+          "text": "The traffic split check raises no problem."
+        }
+      ],
+      "risks": [
+        {
+          "evidence": [
+            {
+              "call_id": "c2",
+              "found": true,
+              "path": "peeking.status",
+              "tool": "get_trust_checks",
+              "untrusted": false,
+              "value": "warn"
+            }
+          ],
+          "text": "Results viewed before the planned sample are interim looks; acting on them would inflate false positives."
+        }
+      ],
+      "summary": "Simulated data. This fixed-horizon experiment is still running below its planned sample, so its results aren't final, and no trust check or guardrail needs a decision now.",
+      "tradeoffs": [],
+      "verdict": "Keep collecting",
+      "what_would_change": [
+        {
+          "evidence": [
+            {
+              "call_id": "c1",
+              "found": true,
+              "path": "planned_units",
+              "tool": "get_verdict",
+              "untrusted": false,
+              "value": 7682
+            }
+          ],
+          "text": "Reaching the planned sample size, or a trust check or guardrail failing before then."
+        }
+      ]
+    },
+    "provider": "deterministic",
+    "stats_verdict": "keep_running",
+    "tool_calls": [
+      {
+        "args": {},
+        "call_id": "c1",
+        "tool": "get_verdict"
+      },
+      {
+        "args": {},
+        "call_id": "c2",
+        "tool": "get_trust_checks"
+      }
+    ],
+    "trace": {
+      "attempts": [
+        {
+          "failures": [],
+          "n_claims": 4,
+          "n_numbers": 0,
+          "numbers_traced": true,
+          "provider": "deterministic",
+          "unsupported": [],
+          "untraced": []
+        }
+      ],
+      "deterministic": true,
+      "fallbacks": [],
+      "tokens": 0
+    },
+    "verdict": "Keep collecting"
+  },
+  "saved_at": null,
+  "source": "rule"
+}

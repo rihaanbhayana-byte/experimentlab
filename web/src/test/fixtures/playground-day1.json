@@ -1,0 +1,279 @@
+{
+  "day": 1,
+  "results": {
+    "alpha": 0.05,
+    "amended": false,
+    "analysis_method": "fixed_horizon",
+    "arms": [
+      {
+        "n_units": 406,
+        "variant": "control",
+        "weight": 5000
+      },
+      {
+        "n_units": 394,
+        "variant": "treatment",
+        "weight": 5000
+      }
+    ],
+    "collecting": true,
+    "comparisons": [
+      {
+        "concentration": null,
+        "daily_effects": [
+          {
+            "ci": [
+              -0.0005020382617565503,
+              0.0812952167269112
+            ],
+            "day": 0.0,
+            "effect": 0.04039658923257733,
+            "se": 0.02086703011735779
+          }
+        ],
+        "decision": {
+          "reasons": [
+            "Fixed-horizon experiment still collecting: results aren't final until the planned sample size is reached."
+          ],
+          "verdict": "keep_running"
+        },
+        "guardrails": [
+          {
+            "adjusted_p_value": null,
+            "always_valid": null,
+            "ci": [
+              -115.29999999999995,
+              209.491625
+            ],
+            "control_value": 1128.35,
+            "diff": 33.174999999999955,
+            "dimension": "latency",
+            "direction": null,
+            "guardrail": {
+              "harm": 33.174999999999955,
+              "harm_ci": [
+                -115.29999999999995,
+                209.491625
+              ],
+              "max_degradation": 300.0,
+              "message": "Within the limit: a degradation of more than 300 is ruled out.",
+              "status": "pass",
+              "worse_direction": "increase"
+            },
+            "key": "latency_p95",
+            "message": null,
+            "method": "cluster_bootstrap",
+            "n_control": 396,
+            "n_treatment": 384,
+            "p_value": 0.5994005994005994,
+            "quantile": 0.95,
+            "relative_ci": null,
+            "relative_lift": 0.02940133823724911,
+            "role": "guardrail",
+            "se": 82.85652888571292,
+            "significant": false,
+            "source": {
+              "denominator_event": null,
+              "denominator_field": null,
+              "event": "ai_response",
+              "field": "latency_ms"
+            },
+            "status": "ok",
+            "treatment_value": 1161.5249999999999,
+            "type": "quantile"
+          },
+          {
+            "adjusted_p_value": null,
+            "always_valid": null,
+            "ci": [
+              1.4724694489338525e-05,
+              0.00010261384717732725
+            ],
+            "control_value": 0.0012117500000000006,
+            "diff": 5.866927083333288e-05,
+            "dimension": "cost",
+            "direction": null,
+            "guardrail": {
+              "harm": 5.866927083333288e-05,
+              "harm_ci": [
+                1.4724694489338525e-05,
+                0.00010261384717732725
+              ],
+              "max_degradation": 0.002,
+              "message": "Within the limit: a degradation of more than 0.002 is ruled out.",
+              "status": "pass",
+              "worse_direction": "increase"
+            },
+            "key": "cost_per_response",
+            "message": null,
+            "method": "delta_method",
+            "n_control": 406,
+            "n_treatment": 394,
+            "p_value": 0.008878501583870957,
+            "quantile": null,
+            "relative_ci": [
+              0.011409025675485004,
+              0.08542492659739793
+            ],
+            "relative_lift": 0.04841697613644147,
+            "role": "guardrail",
+            "se": 2.2421114209558732e-05,
+            "significant": true,
+            "source": {
+              "denominator_event": "ai_response",
+              "denominator_field": "count",
+              "event": "ai_response",
+              "field": "cost_usd"
+            },
+            "status": "ok",
+            "treatment_value": 0.0012704192708333335,
+            "type": "ratio"
+          }
+        ],
+        "novelty": {
+          "details": {
+            "n_days": 1
+          },
+          "message": "Need at least 3 periods to assess a trend in the effect (have 1).",
+          "name": "novelty_effect",
+          "status": "insufficient_data"
+        },
+        "offline_online": [],
+        "power": {
+          "details": {
+            "achieved_power": 0.16004821921015105,
+            "current_se": 0.02086703011735779,
+            "mde": 0.02,
+            "mde_at_current_n": 0.0584607631227077,
+            "n_current": 800,
+            "n_planned": 7682,
+            "progress": 0.10413954699297058,
+            "target_power": 0.8
+          },
+          "message": "Under-powered: 16% power to detect the pre-registered effect (0.02); target is 80%. At the current sample (10% of planned) the smallest reliably detectable effect is 0.0585. A non-significant result here does not show there is no effect.",
+          "name": "power",
+          "status": "warn"
+        },
+        "primary": {
+          "adjusted_p_value": null,
+          "always_valid": null,
+          "ci": [
+            -0.0005020382617565503,
+            0.0812952167269112
+          ],
+          "control_value": 0.07635467980295567,
+          "diff": 0.04039658923257733,
+          "dimension": "behavior",
+          "direction": "increase",
+          "guardrail": null,
+          "key": "signup",
+          "message": null,
+          "method": "two_proportion_z",
+          "n_control": 406,
+          "n_treatment": 394,
+          "p_value": 0.05276896055861447,
+          "quantile": null,
+          "relative_ci": [
+            -0.1343032135117338,
+            1.1924332282489205
+          ],
+          "relative_lift": 0.5290650073685934,
+          "role": "primary",
+          "se": 0.02086703011735779,
+          "significant": false,
+          "source": {
+            "denominator_event": null,
+            "denominator_field": null,
+            "event": "signup",
+            "field": "count"
+          },
+          "status": "ok",
+          "treatment_value": 0.116751269035533,
+          "type": "proportion"
+        },
+        "probability_of_improvement": {
+          "method": "beta_binomial",
+          "prior": [
+            1,
+            1
+          ],
+          "probability": 0.973205087197791
+        },
+        "secondaries": [],
+        "segment_note": null,
+        "segments": [],
+        "variant": "treatment"
+      }
+    ],
+    "control_variant": "control",
+    "data_window": [
+      "2026-01-05T00:00:03.651697Z",
+      "2026-01-05T23:58:09.056189Z"
+    ],
+    "days_running": 0.999957734988426,
+    "experiment_key": "playground-early-winner",
+    "headline": "Results aren't final: 10% of the planned sample so far",
+    "is_simulated": true,
+    "multiple_comparison": "holm",
+    "n_units": 800,
+    "name": "The early winner",
+    "peeking": {
+      "details": {
+        "design": "fixed_horizon",
+        "earliest_look_fraction": 0.10413954699297058,
+        "n_interim_looks": 1,
+        "n_looks": 1,
+        "planned_n": 7682
+      },
+      "message": "Results were viewed 1 time(s) before the planned sample size under a fixed-horizon design. Repeated looks inflate the false-positive rate. Wait for the planned sample size, or use the always-valid (mSPRT) results instead.",
+      "name": "peeking",
+      "status": "warn"
+    },
+    "planned_units": 7682,
+    "preregistration_sha256": "9b4c2f99755d901018d7d2c1190df93e095ea961f0090827f94ce06b5fcf1e08",
+    "progress": 0.10413954699297058,
+    "srm": {
+      "details": {
+        "chi_square": 0.18,
+        "df": 1,
+        "expected": [
+          400.0,
+          400.0
+        ],
+        "observed": [
+          406,
+          394
+        ],
+        "observed_share": [
+          0.5075,
+          0.4925
+        ],
+        "p_value": 0.6713732405408727,
+        "planned_share": [
+          0.5,
+          0.5
+        ],
+        "threshold": 0.001
+      },
+      "message": "Arm sizes are consistent with the planned split (p = 0.67).",
+      "name": "sample_ratio_mismatch",
+      "status": "pass"
+    },
+    "status": "running",
+    "verdict": "keep_running",
+    "verdict_variant": "treatment"
+  },
+  "ship_check": {
+    "alpha": 0.05,
+    "always_valid_p_value": 0.5647400916984747,
+    "before_plan": true,
+    "day": 1,
+    "fixed_p_value": 0.05276896055861447,
+    "looks": 1,
+    "looks_significant_naively": false,
+    "n_units": 800,
+    "naive_false_positive_risk": 0.05000000000027227,
+    "planned_day": 10,
+    "planned_units": 7682
+  }
+}

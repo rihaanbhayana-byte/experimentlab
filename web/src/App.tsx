@@ -6,6 +6,9 @@ import { Landing } from './pages/Landing'
 import { Memo } from './pages/Memo'
 import { OfflineOnline } from './pages/OfflineOnline'
 import { Overview } from './pages/Overview'
+import { Playground } from './pages/Playground'
+import { PlaygroundReveal } from './pages/PlaygroundReveal'
+import { PlaygroundRun } from './pages/PlaygroundRun'
 import { Results } from './pages/Results'
 import { Settings } from './pages/Settings'
 import { Studio } from './pages/Studio'
@@ -44,10 +47,14 @@ export function AppRoutes(): ReactElement {
         <Route path="experiments/:key/results" element={<Results />} />
         <Route path="experiments/:key/memo" element={<Memo />} />
         <Route path="offline-online" element={<OfflineOnline />} />
+        <Route path="playground" element={<Playground />} />
+        <Route path="playground/:id" element={<PlaygroundRun />} />
+        <Route path="playground/:id/reveal" element={<PlaygroundReveal />} />
         <Route path="settings" element={<Settings />} />
         <Route path="*" element={<NotFound />} />
       </Route>
       {/* v1 routes */}
+      <Route path="play" element={<RedirectTo to={paths.playground} />} />
       <Route path="new" element={<RedirectTo to={paths.newExperiment} />} />
       <Route path="experiments" element={<RedirectTo to={paths.experiments} />} />
       <Route path="experiments/:key" element={<Redirect to={paths.plan} />} />

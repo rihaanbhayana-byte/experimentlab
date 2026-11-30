@@ -34,7 +34,7 @@ describe('Analyst panel on Results', () => {
     expect(await within(panel).findByText(/Reviewed by Groq/)).toBeInTheDocument()
     expect(within(panel).getByText('groq-test')).toBeInTheDocument()
     // The count comes from the API's trace of the accepted attempt.
-    expect(panel.querySelector('[data-trace="passed"]')).toHaveTextContent('All 5 numbers verified')
+    expect(panel.querySelector('[data-trace="passed"]')).toHaveTextContent('Verified: all 5 numbers traced')
     expect(within(panel).getByRole('heading', { name: 'Second opinion' })).toBeInTheDocument()
     expect(panel.querySelector('[data-disagree]')).toBeNull() // math and reviewer agree
     expect(panel.querySelector('[data-analyst-verdict]')).toHaveAttribute('data-analyst-verdict', 'Launch')

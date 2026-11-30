@@ -1,0 +1,38 @@
+[
+  {
+    "daily_units": 800,
+    "feature": "AI-written signup headline",
+    "id": "early-winner",
+    "is_simulated": true,
+    "max_day": 15,
+    "planned_day": 10,
+    "planned_units": 7682,
+    "story": "An AI-written headline on the signup page. By day 2 it looks like a big win.",
+    "teaches": "Peeking",
+    "title": "The early winner"
+  },
+  {
+    "daily_units": 1000,
+    "feature": "Larger model for support answers",
+    "id": "hidden-cost",
+    "is_simulated": true,
+    "max_day": 12,
+    "planned_day": 8,
+    "planned_units": 7526,
+    "story": "A bigger model writes support answers. Users rate them more helpful.",
+    "teaches": "Guardrails",
+    "title": "The hidden cost"
+  },
+  {
+    "daily_units": 1000,
+    "feature": "AI-written onboarding tips",
+    "id": "real-win",
+    "is_simulated": true,
+    "max_day": 21,
+    "planned_day": 14,
+    "planned_units": 13020,
+    "story": "AI-written onboarding tips. The lift is real but small, and it takes patience to see.",
+    "teaches": "Power and sample size",
+    "title": "The real win"
+  }
+]

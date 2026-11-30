@@ -21,6 +21,12 @@ import type {
   OfflineEval,
   Overview,
   PlanOut,
+  PlaygroundAnswer,
+  PlaygroundDay,
+  PlaygroundDecision,
+  PlaygroundReveal,
+  PlaygroundRun,
+  PlaygroundScenario,
   PreRegistration,
   Results,
   Variant,
@@ -130,23 +136,28 @@ function describe(status: number, body: unknown): ApiError {
   return new ApiError(status, `Request failed (${status})`)
 }
 
-type Auth = 'auto' | 'none'
+/** auto: the admin token if set, else the sandbox. sandbox: always the browser's sandbox
+ *  (the Playground runs there even for the owner). none: no credentials. */
+type Auth = 'auto' | 'sandbox' | 'none'
 
-async function request<T>(method: string, path: string, body?: unknown, write = false, auth: Auth = 'auto'): Promise<T> {
+/** The AI can take a while (a tool loop, a retry, a fallback provider). */
+export const AI_TIMEOUT_MS = 90_000
+
+async function request<T>(method: string, path: string, body?: unknown, write = false, auth: Auth = 'auto', timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
   try {
-    return await send<T>(method, path, body, write, auth)
+    return await send<T>(method, path, body, write, auth, timeoutMs)
   } catch (e) {
     // The sandbox expired (24 h) or the database was reset: forget it and try again, with a
     // new sandbox for writes and anonymously for reads.
-    if (auth === 'auto' && e instanceof ApiError && e.status === 401 && e.message === SANDBOX_GONE) {
+    if (auth !== 'none' && e instanceof ApiError && e.status === 401 && e.message === SANDBOX_GONE) {
       setSandbox(null)
-      return send<T>(method, path, body, write, auth)
+      return send<T>(method, path, body, write, auth, timeoutMs)
     }
     throw e
   }
 }
 
-async function send<T>(method: string, path: string, body: unknown, write: boolean, auth: Auth): Promise<T> {
+async function send<T>(method: string, path: string, body: unknown, write: boolean, auth: Auth, timeoutMs: number): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (auth === 'auto') {
@@ -154,12 +165,14 @@ async function send<T>(method: string, path: string, body: unknown, write: boole
     const sandbox = admin ? null : write ? await ensureSandbox() : getSandbox()
     if (admin) headers.Authorization = `Bearer ${admin}`
     else if (sandbox) headers.Authorization = `Visitor ${sandbox.token}`
+  } else if (auth === 'sandbox') {
+    headers.Authorization = `Visitor ${(await ensureSandbox()).token}`
   }
   const what = `${method} ${path.split('?')[0]}`
   const tag = (e: ApiError): ApiError => { e.request = what; return e }
   const abort = new AbortController()
   let timedOut = false
-  const timer = setTimeout(() => { timedOut = true; abort.abort() }, REQUEST_TIMEOUT_MS)
+  const timer = setTimeout(() => { timedOut = true; abort.abort() }, timeoutMs)
   let res: Response
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -171,7 +184,7 @@ async function send<T>(method: string, path: string, body: unknown, write: boole
   } catch {
     clearTimeout(timer)
     const e = tag(new ApiError(0, timedOut
-      ? `The API didn't answer within ${REQUEST_TIMEOUT_MS / 1000} seconds.`
+      ? `The API didn't answer within ${timeoutMs / 1000} seconds.`
       : `Can't reach the API at ${API_URL}.`))
     e.timedOut = timedOut
     throw e
@@ -233,8 +246,20 @@ export const api = {
   latestRun: (key: string, job: AnalystJob) =>
     request<AnalystRun | null>('GET', `/experiments/${enc(key)}/analyst/latest?job=${job}`),
   critique: (key: string, dailyUnits: number | null) =>
-    request<AnalystRun>('POST', `/experiments/${enc(key)}/analyst/critique`, { daily_units: dailyUnits }, true),
-  analysis: (key: string) => request<AnalystRun>('POST', `/experiments/${enc(key)}/analyst/analysis`, undefined, true),
+    request<AnalystRun>('POST', `/experiments/${enc(key)}/analyst/critique`, { daily_units: dailyUnits }, true, 'auto', AI_TIMEOUT_MS),
+  analysis: (key: string) => request<AnalystRun>('POST', `/experiments/${enc(key)}/analyst/analysis`, undefined, true, 'auto', AI_TIMEOUT_MS),
   conclude: (key: string, body: { decision: HumanDecision; rationale: string; decided_by: string; analysis_run_id: number | null }) =>
-    request<Experiment>('POST', `/experiments/${enc(key)}/conclude`, body, true),
+    request<Experiment>('POST', `/experiments/${enc(key)}/conclude`, body, true, 'auto', AI_TIMEOUT_MS),
+  // Playground (D-058): always in the browser's own sandbox, never with the admin token.
+  scenarios: () => request<PlaygroundScenario[]>('GET', '/playground/scenarios', undefined, false, 'none'),
+  startRun: (scenario: string) =>
+    request<PlaygroundRun>('POST', '/playground/runs', { scenario }, true, 'sandbox'),
+  getRun: (id: string) => request<PlaygroundRun>('GET', `/playground/runs/${enc(id)}`, undefined, false, 'sandbox'),
+  playDay: (id: string, day: number) =>
+    request<PlaygroundDay>('GET', `/playground/runs/${enc(id)}/days/${day}`, undefined, false, 'sandbox'),
+  explain: (id: string, day: number, prompt: string) =>
+    request<PlaygroundAnswer>('POST', `/playground/runs/${enc(id)}/explain`, { day, prompt }, true, 'sandbox', AI_TIMEOUT_MS),
+  decide: (id: string, decision: PlaygroundDecision, day: number) =>
+    request<PlaygroundReveal>('POST', `/playground/runs/${enc(id)}/decision`, { decision, day }, true, 'sandbox'),
+  reveal: (id: string) => request<PlaygroundReveal>('GET', `/playground/runs/${enc(id)}/reveal`, undefined, false, 'sandbox'),
 }

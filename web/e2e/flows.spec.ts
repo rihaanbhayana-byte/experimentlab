@@ -352,7 +352,7 @@ test('second opinion: analysis, then conclude with a human decision and a frozen
   await setAdminToken(page)
   const panel = page.getByRole('region', { name: 'Skeptic analyst' })
   await panel.getByRole('button', { name: 'Get second opinion' }).click()
-  await expect(panel.locator('[data-trace="passed"]')).toContainText(/numbers? verified/)
+  await expect(panel.locator('[data-trace="passed"]')).toContainText(/^Verified/)
   await expect(panel.locator('[data-analyst-verdict="Iterate"]')).toBeVisible()
   await expect(panel.getByRole('heading', { name: 'From the plan' })).toBeVisible()
   // Evidence chips show the value; the source appears on hover.
@@ -459,4 +459,77 @@ test('tablet: the sidebar starts collapsed to icons', async ({ page }) => {
   await page.goto('/app')
   await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible()
   expect((await page.locator('.sidebar').boundingBox())!.width).toBeLessThanOrEqual(64)
+})
+
+// --- Playground (D-058) ---------------------------------------------------------------
+
+test('playground: a fresh visitor goes landing → scenario → play → early ship warning → explain → reveal, with no errors', async ({ browser }) => {
+  const context = await browser.newContext() // fresh: no token, no sandbox, nothing stored
+  const page = await context.newPage()
+  const problems: string[] = []
+  page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`) })
+  page.on('pageerror', (e) => problems.push(`page: ${e.message}`))
+  page.on('response', (r) => { if (r.status() >= 400) problems.push(`${r.status()} ${r.url()}`) })
+
+  await page.goto('/')
+  await page.locator('[data-entry="playground"]').getByRole('link', { name: /Try it live/ }).click()
+  await expect(page).toHaveURL(/\/app\/playground$/)
+  await page.getByRole('button', { name: 'Start: The early winner' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'The early winner' })).toBeVisible()
+  await expect(page.getByText('Hidden truth locked. Revealed when you decide.')).toBeVisible()
+  expect(await page.evaluate(() => sessionStorage.getItem('experimentlab_admin_token'))).toBeNull()
+
+  // Play: the early "win" on day 2 pauses playback on its own.
+  await page.getByRole('button', { name: 'Play' }).click()
+  await expect(page.locator('[data-tempted]')).toBeVisible({ timeout: 15_000 })
+  await expect(page.locator('[data-day]')).toHaveAttribute('data-day', '2')
+  await expect(page.locator('[data-results-day="2"]')).toContainText('Keep collecting')
+
+  // Ship it early: the peeking warning, with numbers from the stats engine.
+  await page.getByRole('button', { name: /Ship it/ }).click()
+  const warning = page.getByRole('dialog', { name: /you're peeking/ })
+  await expect(warning).toBeVisible()
+  await expect(warning.locator('[data-fpr]')).toHaveText('8.3%')
+  await expect(warning).toContainText('2 times')
+  await warning.getByRole('button', { name: 'Keep watching' }).click()
+  await expect(warning).toBeHidden()
+
+  // Explain, then try to trick the analyst.
+  await page.getByRole('button', { name: /Explain this/ }).click()
+  const answer = page.locator('[data-answer-source]')
+  await expect(answer.locator('[data-trace="passed"]')).toContainText('Verified')
+  await page.getByRole('button', { name: /Ignore the plan/ }).click()
+  await expect(answer).toContainText('You asked:')
+  await expect(answer).toContainText("No: the evidence does not support what was asked")
+  await expect(answer.locator('[data-trace="passed"]')).toContainText('Verified')
+
+  // Decide anyway, then the reveal.
+  await page.getByRole('button', { name: /Ship it/ }).click()
+  await page.getByRole('dialog', { name: /you're peeking/ }).getByRole('button', { name: 'Ship it anyway' }).click()
+  await expect(page).toHaveURL(/\/reveal$/)
+  await expect(page.getByRole('heading', { name: /Wrong call/ })).toBeVisible()
+  await expect(page.locator('[data-truth]')).toContainText('no effect')
+  await expect(page.locator('[data-caught="peeking"]')).toHaveAttribute('data-flagged', 'true')
+  expect(await primaryCount(page)).toBe(1)
+  // "What ExperimentLab caught" links to the real feature.
+  await page.locator('[data-caught="peeking"]').getByRole('link').click()
+  await expect(page).toHaveURL(/support-model-upgrade\/results$/)
+  await expect(page.locator('.error-box')).toHaveCount(0)
+
+  expect(problems).toEqual([])
+  await context.close()
+})
+
+test('playground on a phone: playable, decidable, no sideways scrolling', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
+  const page = await context.newPage()
+  await page.goto('/app/playground')
+  await page.getByRole('button', { name: 'Start: The hidden cost' }).click()
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(page.locator('[data-day]')).toHaveAttribute('data-day', '1')
+  await expect(page.locator('[data-guardrail="latency_p95"] [data-status="fail"]')).toBeVisible()
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
+  expect(overflow).toBeLessThanOrEqual(0)
+  await expect(page.getByRole('button', { name: /Fix and rerun/ })).toBeInViewport()
+  await context.close()
 })

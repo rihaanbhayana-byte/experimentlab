@@ -19,9 +19,14 @@ the pre-registered MDE is a sensible default. See docs/decisions.md D-006.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import NDArray
+from scipy.stats import norm
 
 from stats._types import Serializable
 from stats._validation import check_alpha, check_finite, check_positive
@@ -87,3 +92,58 @@ def msprt_sequence(
         p_values.append(p_min)
         cis.append((lo, hi))
     return MSPRTSequenceResult(tuple(p_values), tuple(cis), float(tau), float(alpha))
+
+
+# --- What peeking costs a naive test ----------------------------------------------------
+
+_GRID = 1001  # odd, for Simpson's rule
+_MIN_STEP = 1e-4  # looks closer than this (as a fraction of the larger one) are merged
+
+
+def naive_peeking_false_positive_rate(look_ns: Sequence[int], alpha: float = 0.05) -> float:
+    """Chance that a naive two-sided fixed-horizon test at level `alpha`, checked at every
+    look, declares significance at least once when the true effect is zero.
+
+    `look_ns` is the total sample size at each look. Under the null the z-statistics at the
+    looks are a standardized Brownian motion observed at those sample sizes, so the answer
+    depends only on their ratios. It is computed exactly (up to quadrature error) by the
+    recursive numerical integration of Armitage, McPherson & Rowe (1969): the density of
+    the cumulative sum, restricted to "not yet significant", is carried from look to look
+    and integrated with Simpson's rule. With one look the answer is `alpha`.
+
+    Looks at the same sample size are the same test twice and count once; looks less than
+    0.01% apart are merged (their extra risk is far below the quadrature error).
+    """
+    alpha = check_alpha(alpha)
+    if len(look_ns) == 0:
+        raise ValueError("look_ns must contain at least one look")
+    ns: list[int] = []
+    for n in look_ns:
+        if isinstance(n, bool) or not isinstance(n, int | np.integer) or n < 1:
+            raise ValueError(f"each look must be a positive integer sample size, got {n!r}")
+        ns.append(int(n))
+    times: list[float] = []
+    for n in sorted(set(ns)):
+        if times and (n - times[-1]) / n < _MIN_STEP:
+            times[-1] = float(n)
+        else:
+            times.append(float(n))
+    t = np.array(times) / times[-1]
+    c = float(norm.ppf(1.0 - alpha / 2.0))
+
+    def grid(ti: float) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+        b = c * math.sqrt(ti)
+        s = np.linspace(-b, b, _GRID)
+        w = np.ones(_GRID)
+        w[1:-1:2], w[2:-1:2] = 4.0, 2.0
+        return s, w * (s[1] - s[0]) / 3.0
+
+    s, w = grid(float(t[0]))
+    density = norm.pdf(s, scale=math.sqrt(t[0]))
+    for prev, cur in itertools.pairwise(t):
+        nxt, w_next = grid(float(cur))
+        kernel = norm.pdf(nxt[:, None] - s[None, :], scale=math.sqrt(cur - prev))
+        density = kernel @ (w * density)
+        s, w = nxt, w_next
+    stay = float(np.dot(w, density))
+    return min(1.0, max(0.0, 1.0 - stay))

@@ -37,6 +37,7 @@ import {
   MoonIcon,
   OfflineOnlineIcon,
   OverviewIcon,
+  PlaygroundIcon,
   SearchIcon,
   SunIcon,
 } from './icons'
@@ -283,6 +284,7 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   { label: 'Workspace', items: [
     { to: paths.overview, label: 'Overview', icon: OverviewIcon, end: true },
     { to: paths.experiments, label: 'Experiments', icon: ExperimentsIcon },
+    { to: paths.playground, label: 'Playground', icon: PlaygroundIcon },
   ] },
   { label: 'Experimentation', items: [
     { to: paths.offlineOnline, label: 'Offline vs online', icon: OfflineOnlineIcon },

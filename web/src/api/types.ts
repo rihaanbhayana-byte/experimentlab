@@ -439,3 +439,75 @@ export interface ApiHealth {
   /** Revision 3+: whether an AI provider key is configured (no LLM is called). */
   ai?: { configured: boolean; providers: string[] }
 }
+
+// --- Playground (docs/design.md §8, D-058) ---------------------------------------------
+
+export interface PlaygroundScenario {
+  id: string
+  title: string
+  teaches: string
+  story: string
+  feature: string
+  daily_units: number
+  planned_units: number
+  planned_day: number
+  max_day: number
+  is_simulated: boolean
+}
+
+export type PlaygroundDecision = 'launch' | 'iterate' | 'kill'
+
+export interface PlaygroundRun {
+  id: string
+  scenario: PlaygroundScenario
+  seed: number
+  created_at: string
+  plan: { document: PreRegistration; planned_units: number; sha256: string }
+  decision: { decision: PlaygroundDecision; day: number; decided_at: string } | null
+  is_simulated: boolean
+}
+
+export interface ShipCheck {
+  day: number
+  planned_day: number
+  before_plan: boolean
+  looks: number
+  n_units: number
+  planned_units: number
+  alpha: number
+  naive_false_positive_risk: number
+  fixed_p_value: number | null
+  always_valid_p_value: number | null
+  looks_significant_naively: boolean
+}
+
+export interface PlaygroundDay {
+  day: number
+  results: Results
+  ship_check: ShipCheck
+}
+
+export interface PlaygroundAnswer {
+  prompt: string
+  prompt_text: string
+  day: number
+  source: 'live' | 'cached' | 'rule' | 'recorded'
+  saved_at: string | null
+  recorded_day: number | null
+  note: string | null
+  run: AnalystRun
+  is_simulated: boolean
+}
+
+export interface PlaygroundReveal {
+  run: PlaygroundRun
+  truth: { effect: 'none' | 'real'; true_lift: number; summary: string; guardrail_damage: string | null; best: PlaygroundDecision; why: string }
+  lesson: string
+  grade: { outcome: 'right' | 'acceptable' | 'wrong'; score: number; waited: boolean; headline: string; reasons: string[] }
+  verdict_at_decision: Verdict
+  headline_at_decision: string
+  ship_check: ShipCheck
+  naive_stop_day: number | null
+  caught: { id: 'peeking' | 'guardrail' | 'power' | 'srm' | 'lock'; title: string; caught: boolean; text: string }[]
+  is_simulated: boolean
+}

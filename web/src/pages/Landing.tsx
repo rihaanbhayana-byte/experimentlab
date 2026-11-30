@@ -19,7 +19,8 @@ export function Landing(): ReactElement {
         </Link>
         <div className="row">
           <ThemeToggle />
-          <Link to={paths.overview} className="btn">{LANDING.openApp}</Link>
+          <Link to={paths.overview} className="btn ghost landing-open">{LANDING.openApp}</Link>
+          <Link to={paths.playground} className="btn">{LANDING.tryLive}</Link>
         </div>
       </header>
       <main id="main" className="landing-main">
@@ -29,10 +30,16 @@ export function Landing(): ReactElement {
         </section>
 
         <ul className="entry-grid" aria-label="Ways to start">
+          <li className="entry-card is-lead" data-entry="playground">
+            <h2>{LANDING.entries.playground.title}</h2>
+            <p className="muted">{LANDING.entries.playground.body}</p>
+            <Link to={paths.playground} className="btn primary">{LANDING.entries.playground.action}<ArrowIcon /></Link>
+            <span className="small faint">{LANDING.entries.playground.note}</span>
+          </li>
           <li className="entry-card">
             <h2>{LANDING.entries.explore.title}</h2>
             <p className="muted">{LANDING.entries.explore.body}</p>
-            <Link to={paths.overview} className="btn primary">{LANDING.entries.explore.action}<ArrowIcon /></Link>
+            <Link to={paths.overview} className="btn">{LANDING.entries.explore.action}<ArrowIcon /></Link>
           </li>
           <li className="entry-card is-soon" aria-disabled="true">
             <h2>{LANDING.entries.live.title}</h2>

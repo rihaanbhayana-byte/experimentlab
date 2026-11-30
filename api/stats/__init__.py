@@ -38,7 +38,13 @@ from stats.power import (
 from stats.proportions import ProportionTestResult, proportion_diff_se, two_proportion_ztest
 from stats.quantiles import QuantileDiffResult, bootstrap_quantile_diff, latency_summary
 from stats.ratio import RatioStats, RatioTestResult, ratio_diff_se, ratio_diff_test, ratio_variance
-from stats.sequential import MSPRTResult, MSPRTSequenceResult, msprt, msprt_sequence
+from stats.sequential import (
+    MSPRTResult,
+    MSPRTSequenceResult,
+    msprt,
+    msprt_sequence,
+    naive_peeking_false_positive_rate,
+)
 from stats.trust import (
     DailyEffect,
     cohort_effects_means,
@@ -83,6 +89,7 @@ __all__ = [
     "mde_proportions",
     "msprt",
     "msprt_sequence",
+    "naive_peeking_false_positive_rate",
     "normal_ci",
     "novelty_check",
     "offline_online_calibration",

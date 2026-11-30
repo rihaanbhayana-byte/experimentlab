@@ -822,6 +822,8 @@ Loading states are skeletons shaped like the final layout, everywhere, including
 
 ## 8. Playground
 
+**Status (2026-11-30): built first, at the user's request, as three sealed scenarios (D-058)** rather than templates plus a truth panel: *The early winner* (peeking), *The hidden cost* (guardrails) and *The real win* (power). §8.3 (same pipeline, events generated on demand, Postgres parity), §8.4 (playback, speed, decide any day), §8.5 (reveal, grading, what was caught) are built; the template builder, the truth panel and challenges (§8.6) are not. Routes: `/app/playground`, `/app/playground/:id`, `/app/playground/:id/reveal`; API `GET /playground/scenarios`, `POST /playground/runs`, `GET /playground/runs/{id}`, `GET …/days/{day}`, `POST …/explain`, `POST …/decision`, `GET …/reveal`. §7.4 (purge) is built (D-059).
+
 ### 8.1 Templates (`api/simulator/templates.py`, served by `GET /playground/templates`)
 
 | Template | Primary | Guardrails | Story |
