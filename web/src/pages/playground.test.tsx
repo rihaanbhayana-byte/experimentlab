@@ -60,7 +60,7 @@ describe('scenario picker', () => {
       expect(await screen.findByRole('heading', { name: t })).toBeInTheDocument()
     }
     expect(screen.getByRole('list', { name: 'Scenarios' }).textContent).not.toMatch(/no effect|really is better|\+40%|really work/i)
-    await userEvent.setup().click(screen.getByRole('button', { name: 'Start: The early winner' }))
+    await userEvent.setup().click(within(document.querySelector('[data-scenario="early-winner"]') as HTMLElement).getByRole('button', { name: 'Start' }))
     expect(await screen.findByRole('heading', { name: 'The early winner', level: 1 })).toBeInTheDocument()
     const create = calls.find((c) => c.method === 'POST' && c.path === '/playground/runs')!
     expect(create.body).toEqual({ scenario: 'early-winner' })
@@ -73,7 +73,8 @@ describe('scenario picker', () => {
     setAdminToken('a'.repeat(40))
     const calls = routes()
     renderAt('/app/playground')
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Start: The hidden cost' }))
+    await screen.findByRole('heading', { name: 'The hidden cost' })
+    await userEvent.setup().click(within(document.querySelector('[data-scenario="hidden-cost"]') as HTMLElement).getByRole('button', { name: 'Start' }))
     await waitFor(() => expect(calls.some((c) => c.path === '/playground/runs')).toBe(true))
     expect(calls.find((c) => c.path === '/playground/runs')!.auth).toBe(`Visitor ${SANDBOX.token}`)
   })
@@ -124,7 +125,7 @@ describe('playing a run', () => {
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Next day' }))
     await waitFor(() => expect(document.querySelector('[data-day]')).toHaveAttribute('data-day', '1'))
-    await user.click(screen.getByRole('button', { name: /Don.t ship/ }))
+    await user.click(screen.getByRole('button', { name: "Don't ship" }))
     const dialog = await screen.findByRole('dialog', { name: /Decide before the planned sample/ })
     await user.click(within(dialog).getByRole('button', { name: 'Keep watching' }))
     expect(calls.some((c) => c.path.endsWith('/decision'))).toBe(false)

@@ -35,7 +35,8 @@ def test_good_answer_passes_first_time() -> None:
     assert run.is_simulated is True
     ev = run.output["claims"][0]["evidence"][0]  # type: ignore[index]
     assert ev == {"call_id": "c3", "tool": "get_primary_metric", "path": "metric.display.diff",
-                  "found": True, "value": "+4.31 pp", "untrusted": False}  # fmt: skip
+                  "found": True, "value": "+4.31 pp", "display": None,
+                  "untrusted": False}  # fmt: skip
     assert set(run.calls) == {"c1", "c2", "c3", "c4", "c5"}
     assert results.calls == 1  # results computed once for the whole run (one look)
     assert run.trace["attempts"][0]["numbers_traced"] is True

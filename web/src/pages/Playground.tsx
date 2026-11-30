@@ -58,13 +58,13 @@ export function Playground(): ReactElement {
                   <span className="chip">Teaches: {s.teaches}</span>
                   <SimulatedBadge compact />
                 </div>
-                <h2>{s.title}</h2>
+                <h2 id={`pg-title-${s.id}`}>{s.title}</h2>
                 <p>{s.story}</p>
                 <p className="small muted">
                   {fmtInt(s.daily_units)} visitors a day · plan: {fmtInt(s.planned_units)} visitors ({s.planned_day} days)
                 </p>
                 <button type="button" className={`btn ${i === 0 ? 'primary' : ''}`} onClick={() => start(s.id)}
-                  disabled={starting != null} aria-label={`${PLAYGROUND.start}: ${s.title}`}>
+                  disabled={starting != null} aria-describedby={`pg-title-${s.id}`}>
                   {starting === s.id ? 'Starting…' : PLAYGROUND.start}<ArrowIcon />
                 </button>
               </li>

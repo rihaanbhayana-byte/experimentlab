@@ -224,7 +224,9 @@ test('studio: a wrong admin token says what to do and offers Settings or the san
   await dialog.getByRole('button', { name: 'Save' }).click()
   await page.goto('/app/experiments/new')
   await page.getByLabel('Name').fill('Wrong token')
+  await page.getByLabel('What will change?').fill('AI-written hero copy')
   await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByLabel('Primary metric name').fill('signup')
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Save and review' }).click()
   const alert = page.getByRole('alert')
@@ -278,8 +280,8 @@ test('offline vs online answers in one sentence over one chart', async ({ page }
 
 test('dark mode toggles and persists', async ({ page }) => {
   await page.goto('/app/experiments')
-  await page.getByRole('button', { name: /Switch to Light/ }).click()
-  await page.getByRole('button', { name: /Switch to Dark/ }).click()
+  await page.getByRole('button', { name: /^Theme:/ }).click()
+  await page.getByRole('menu', { name: 'Theme' }).getByRole('menuitemradio', { name: 'Dark' }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
@@ -474,7 +476,7 @@ test('playground: a fresh visitor goes landing → scenario → play → early s
   await page.goto('/')
   await page.locator('[data-entry="playground"]').getByRole('link', { name: /Try it live/ }).click()
   await expect(page).toHaveURL(/\/app\/playground$/)
-  await page.getByRole('button', { name: 'Start: The early winner' }).click()
+  await page.locator('[data-scenario="early-winner"]').getByRole('button', { name: 'Start' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'The early winner' })).toBeVisible()
   await expect(page.getByText('Hidden truth locked. Revealed when you decide.')).toBeVisible()
   expect(await page.evaluate(() => sessionStorage.getItem('experimentlab_admin_token'))).toBeNull()
@@ -524,7 +526,7 @@ test('playground on a phone: playable, decidable, no sideways scrolling', async 
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
   const page = await context.newPage()
   await page.goto('/app/playground')
-  await page.getByRole('button', { name: 'Start: The hidden cost' }).click()
+  await page.locator('[data-scenario="hidden-cost"]').getByRole('button', { name: 'Start' }).click()
   await page.getByRole('button', { name: 'Next day' }).click()
   await expect(page.locator('[data-day]')).toHaveAttribute('data-day', '1')
   await expect(page.locator('[data-guardrail="latency_p95"] [data-status="fail"]')).toBeVisible()
@@ -532,4 +534,163 @@ test('playground on a phone: playable, decidable, no sideways scrolling', async 
   expect(overflow).toBeLessThanOrEqual(0)
   await expect(page.getByRole('button', { name: /Fix and rerun/ })).toBeInViewport()
   await context.close()
+})
+
+// --- Visitor bug report, 2026-11-30: one check per bug ----------------------------------
+
+/** Start a scenario as a fresh visitor and decide on day 1, landing on the reveal. */
+async function quickReveal(page: Page, scenario = 'early-winner', decision = "Don't ship"): Promise<void> {
+  await page.goto('/app/playground')
+  await page.locator(`[data-scenario="${scenario}"]`).getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Next day' }).click()
+  await expect(page.locator('[data-day]')).toHaveAttribute('data-day', '1')
+  await page.getByRole('button', { name: decision, exact: true }).click()
+  await page.locator('dialog[open] [data-commit]').click()
+  await expect(page).toHaveURL(/\/reveal$/)
+}
+
+function overlaps(a: { x: number; y: number; width: number; height: number }, b: typeof a): boolean {
+  return a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
+}
+
+test('bug 1: attention rows put the status pill right of the text, never over it, at every width', async ({ page }) => {
+  for (const width of [1440, 1024, 768, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    await page.goto('/app')
+    const rows = page.locator('[data-attention]')
+    await expect(rows.first()).toBeVisible()
+    for (let i = 0; i < await rows.count(); i++) {
+      const row = rows.nth(i)
+      const pill = await row.locator('.readiness').boundingBox()
+      expect(pill, `row ${i} at ${width}px has a status pill`).not.toBeNull()
+      for (const text of await row.locator('.list-main > *').all()) {
+        const box = await text.boundingBox()
+        if (box) expect(overlaps(box, pill!), `row ${i} at ${width}px: pill over "${await text.textContent()}"`).toBe(false)
+      }
+      if (width > 480) {
+        const rowBox = (await row.boundingBox())!
+        expect(rowBox.x + rowBox.width - (pill!.x + pill!.width)).toBeLessThan(80) // right-aligned
+      }
+    }
+  }
+})
+
+test('bug 2: the reveal breadcrumb stays on one line and never cuts the current page short', async ({ page }) => {
+  await quickReveal(page)
+  for (const width of [1440, 1024, 800]) {
+    await page.setViewportSize({ width, height: 900 })
+    const items = page.locator('.crumbs-list > li')
+    await expect(items).toHaveCount(3)
+    const tops = await items.evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)))
+    expect(new Set(tops).size, `one line at ${width}px`).toBe(1)
+    const current = page.locator('.crumbs-list [aria-current="page"]')
+    await expect(current).toHaveText('Reveal')
+    expect(await current.evaluate((e) => e.scrollWidth <= e.clientWidth), `"Reveal" not truncated at ${width}px`).toBe(true)
+    await expect(page.locator('.crumbs-list a', { hasText: /early/ })).toHaveAttribute('title', 'The early winner')
+  }
+})
+
+test('bug 3: evidence chips use the results card units and are never cut off', async ({ page }) => {
+  await page.goto('/app/playground')
+  await page.locator('[data-scenario="hidden-cost"]').getByRole('button', { name: 'Start' }).click()
+  for (let d = 1; d <= 8; d++) {
+    await page.getByRole('button', { name: 'Next day' }).click()
+    await expect(page.locator('[data-day]')).toHaveAttribute('data-day', String(d))
+  }
+  await page.getByRole('button', { name: /Skip the guardrails/ }).click()
+  const answer = page.locator('[data-answer-source]')
+  await expect(answer.locator('[data-trace]')).toBeVisible()
+  const chips = answer.locator('.evidence-value')
+  expect(await chips.count()).toBeGreaterThan(0)
+  for (const chip of await chips.all()) {
+    const text = (await chip.textContent()) ?? ''
+    expect(text, 'no "pp"').not.toMatch(/\d pp\b/)
+    expect(text, 'whole milliseconds').not.toMatch(/\d\.0 ms\b/)
+    expect(text, 'no bare raw decimals').not.toMatch(/^[+-]?0\.\d{3,}$/)
+    expect(await chip.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `"${text}" fully visible`).toBe(true)
+  }
+  await expect(answer.locator('.analyst-summary')).not.toContainText(/\d pp\b/)
+})
+
+test('bug 4: the reveal explains the hidden truth once', async ({ page }) => {
+  await quickReveal(page)
+  const main = (await page.locator('main').textContent()) ?? ''
+  const why = 'There was nothing to find. The early lift was noise, and it faded as data came in.'
+  expect(main.split(why).length - 1).toBe(1)
+  await expect(page.locator('[data-truth]')).toContainText(why)
+})
+
+test('bug 5: the theme is a Light / Dark / System menu with a check on the active one', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.goto('/app')
+  await page.evaluate(() => localStorage.removeItem('experimentlab_theme'))
+  await page.reload()
+  const button = page.getByRole('button', { name: 'Theme: System (dark)' })
+  await button.click()
+  const menu = page.getByRole('menu', { name: 'Theme' })
+  await expect(menu.getByRole('menuitemradio')).toHaveText(['Light', 'Dark', 'System (dark)'])
+  await expect(menu.getByRole('menuitemradio', { name: 'System (dark)' })).toHaveAttribute('aria-checked', 'true')
+  await expect(menu.locator('[aria-checked="true"] .menu-check')).toHaveCount(1)
+  await menu.getByRole('menuitemradio', { name: 'Light' }).click()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(menu).toBeHidden()
+  await page.getByRole('button', { name: 'Theme: Light' }).click()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  await page.getByRole('button', { name: 'Theme: Dark' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('menu')).toBeHidden()
+})
+
+test('bug 6: decision buttons are announced by their visible labels, with the explanation as a description', async ({ page }) => {
+  await page.goto('/app/playground')
+  await page.locator('[data-scenario="real-win"]').getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: 'Next day' }).click()
+  const expected = { 'Ship it': 'Roll the new version out to everyone.', 'Fix and rerun': 'Something needs fixing first', "Don't ship": 'It doesn’t work' }
+  for (const [name, description] of Object.entries(expected)) {
+    const b = page.getByRole('button', { name, exact: true })
+    await expect(b).toBeVisible()
+    await expect(b).toHaveAccessibleName(name)
+    await expect(b).toHaveAccessibleDescription(new RegExp(`^${description.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`))
+    expect(await b.getAttribute('aria-label')).toBeNull()
+  }
+})
+
+test('bug 7: no console errors or failed requests on / and /app/playground, and the wizard never sends an incomplete form', async ({ browser }) => {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const problems: string[] = []
+  page.on('console', (m) => { if (m.type() === 'error') problems.push(`console: ${m.text()}`) })
+  page.on('pageerror', (e) => problems.push(`page: ${e.message}`))
+  page.on('response', (r) => { if (r.status() >= 400) problems.push(`${r.status()} ${r.request().method()} ${r.url()}`) })
+  const writes: string[] = []
+  page.on('request', (r) => { if (r.method() === 'POST') writes.push(new URL(r.url()).pathname) })
+  for (const path of ['/', '/app/playground', '/']) {
+    await page.goto(path)
+    await page.waitForLoadState('networkidle')
+  }
+  expect(writes).toEqual([]) // just looking never writes
+  // The wizard: an incomplete form says what's missing instead of sending a 422-bound POST.
+  await page.goto('/app/experiments/new')
+  await page.getByLabel('Name').fill('Half-filled idea')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Save and review' }).click()
+  await expect(page.getByRole('alert')).toContainText('Say what you are changing')
+  expect(writes.filter((w) => w === '/experiments')).toEqual([])
+  expect(problems).toEqual([])
+  await context.close()
+})
+
+test('bug 2 (cont.): breadcrumbs only truncate when space runs out', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/app')
+  const only = page.locator('.crumbs-list [aria-current="page"]')
+  await expect(only).toHaveText('Overview')
+  expect(await only.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true)
+  await quickReveal(page)
+  for (const a of await page.locator('.crumbs-list a').all()) {
+    expect(await a.evaluate((e) => e.scrollWidth <= e.clientWidth), `"${await a.getAttribute('title')}" fits at 1280px`).toBe(true)
+  }
 })

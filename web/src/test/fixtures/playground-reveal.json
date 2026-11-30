@@ -35,7 +35,7 @@
     "headline": "Wrong call",
     "outcome": "wrong",
     "reasons": [
-      "There was nothing to find. The early lift was noise, and it faded as data came in.",
+      "That call goes against what really happened.",
       "You decided on day 2, before the planned sample (day 10). Early results swing, so even a right call this early is partly luck."
     ],
     "score": 6,
@@ -46,10 +46,10 @@
   "lesson": "Early results swing. Checking every day and stopping at the first significant result turns a 5% false-positive risk into a much bigger one.",
   "naive_stop_day": 2,
   "run": {
-    "created_at": "2026-11-30T14:36:11.858412Z",
+    "created_at": "2026-11-30T15:28:29.881520Z",
     "decision": {
       "day": 2,
-      "decided_at": "2026-11-30T14:36:12.534510Z",
+      "decided_at": "2026-11-30T15:28:30.362965Z",
       "decision": "launch"
     },
     "id": "11111111-2222-4333-8444-555555555555",

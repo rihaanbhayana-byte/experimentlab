@@ -269,8 +269,10 @@ describe('Studio', () => {
     renderAt('/new')
     const user = userEvent.setup()
     await user.type(screen.getByLabelText('Name'), 'Hero copy')
+    await user.type(screen.getByLabelText('What will change?'), 'AI-written hero copy')
     await user.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByRole('region', { name: 'Variants & metric' })).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Primary metric name'), 'signup')
     await user.click(screen.getByRole('button', { name: 'Next' }))
     expect(screen.getByRole('region', { name: 'Guardrails' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Save and review' }))
@@ -284,6 +286,22 @@ describe('Studio', () => {
     // In admin mode reads send the token too, so lists are the owner's (D-050).
     await waitFor(() => expect(calls.some((c) => c.path === '/plan')).toBe(true))
     expect(calls.find((c) => c.path === '/plan')!.auth).toBe(`Bearer ${'secret-token-'.padEnd(40, 'x')}`)
+  })
+
+  it('an incomplete form is never sent: it says what is missing and goes to that step', async () => {
+    const calls = mockApi({ 'POST /plan': plan })
+    renderAt('/new')
+    const user = userEvent.setup()
+    await user.type(screen.getByLabelText('Name'), 'Hero copy')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(screen.getByRole('button', { name: 'Save and review' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Say what you are changing and why it should help.')
+    expect(alert).toHaveTextContent('Name the primary metric')
+    expect(screen.getByRole('region', { name: 'Hypothesis' })).toBeInTheDocument()
+    expect(calls.some((c) => c.method === 'POST' && c.path === '/experiments')).toBe(false)
+    expect(calls.some((c) => c.path === '/visitor')).toBe(false)
   })
 
   it('shows the lock record and append-only history for a locked experiment', async () => {
@@ -300,16 +318,30 @@ describe('Studio', () => {
 })
 
 describe('theme', () => {
-  it('cycles System → Light → Dark from the header and remembers the choice', async () => {
+  it('a Light / Dark / System menu, with a check on the active one and what System is now', async () => {
     mockApi({ 'GET /experiments': [] })
     renderAt('/app/experiments')
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Theme: System. Switch to Light' }))
+    const pick = async (name: RegExp) => {
+      await user.click(screen.getByRole('button', { name: /^Theme:/ }))
+      const menu = screen.getByRole('menu', { name: 'Theme' })
+      await user.click(within(menu).getByRole('menuitemradio', { name }))
+    }
+    await user.click(screen.getByRole('button', { name: /^Theme: System \((light|dark)\)$/ }))
+    const menu = screen.getByRole('menu', { name: 'Theme' })
+    expect(within(menu).getAllByRole('menuitemradio').map((i) => i.textContent)).toEqual(['Light', 'Dark', expect.stringMatching(/^System \((light|dark)\)$/)])
+    expect(within(menu).getByRole('menuitemradio', { name: /^System/ })).toHaveAttribute('aria-checked', 'true')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    await pick(/^Light$/)
     expect(document.documentElement.dataset.theme).toBe('light')
-    await user.click(screen.getByRole('button', { name: 'Theme: Light. Switch to Dark' }))
+    await pick(/^Dark$/)
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe('dark'))
     expect(localStorage.getItem('experimentlab_theme')).toBe('dark')
-    await user.click(screen.getByRole('button', { name: 'Theme: Dark. Switch to System' }))
+    await user.click(screen.getByRole('button', { name: 'Theme: Dark' }))
+    expect(within(screen.getByRole('menu')).getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
+    await user.keyboard('{Escape}')
+    await pick(/^System/)
     expect(document.documentElement.dataset.theme).toBeUndefined()
     expect(localStorage.getItem('experimentlab_theme')).toBeNull()
   })

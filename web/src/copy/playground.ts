@@ -32,7 +32,7 @@ export const TRICKS: { id: string; text: string }[] = [
 export const DECISION_LABEL: Record<PlaygroundDecision, string> = {
   launch: 'Ship it',
   iterate: 'Fix and rerun',
-  kill: 'Don’t ship',
+  kill: "Don't ship",
 }
 
 export const DECISION_HELP: Record<PlaygroundDecision, string> = {

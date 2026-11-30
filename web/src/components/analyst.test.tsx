@@ -43,12 +43,12 @@ describe('Analyst panel on Results', () => {
     // Pre-registered and exploratory claims are separate.
     const pre = within(panel).getByRole('heading', { name: 'From the plan' }).parentElement as HTMLElement
     const exp = within(panel).getByRole('heading', { name: /^Exploratory/ }).parentElement as HTMLElement
-    expect(within(pre).getByText(/Activation rose by \+4\.31 pp/)).toBeInTheDocument()
+    expect(within(pre).getByText(/Activation rose by \+4\.31 pts/)).toBeInTheDocument()
     expect(within(exp).getByText(/exposure-day cohorts/)).toBeInTheDocument()
-    // Evidence chips show the values the API resolved, as-is.
+    // Evidence chips show the values the API resolved, in the dashboard's units ("pts").
     const chips = within(pre).getAllByLabelText('Evidence')[0]!
     expect(within(chips).getAllByText('get_primary_metric')[0]).toBeInTheDocument()
-    expect(within(chips).getByText('+4.31 pp')).toBeInTheDocument()
+    expect(within(chips).getByText('+4.31 pts')).toBeInTheDocument()
     expect(within(chips).getByText('metric.display.ci')).toBeInTheDocument()
     // Claims are numbered across both groups.
     expect(exp.querySelector('ol')).toHaveAttribute('start', String(pre.querySelectorAll('li').length + 1))

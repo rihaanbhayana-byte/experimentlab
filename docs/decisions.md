@@ -773,3 +773,16 @@ Record of significant technical and product decisions. Add new entries at the bo
 - **Decision:** one SQL function, `purge_expired_sandboxes()` (migration 007). It sets a transaction-local flag, deletes every row of visitor workspaces whose `expires_at` has passed (memos, analyst runs, views, offline evals, events, lifecycle, amendments, pre-registrations, variants, experiments, playground runs and decisions, the workspace), then clears the flag. Every delete guard now allows a delete only when the flag is set **and** the row belongs to an expired visitor workspace; owner rows stay undeletable with the flag forced on (tested), and expired rows can't be deleted without the function (tested). Events gained a delete guard they lacked. The API runs it at startup and at most every 10 minutes on `POST /visitor` (free hosting has no cron).
 - **Alternatives:** soft expiry (append-only, but unbounded growth on Neon's free tier); a scheduled job (no free cron on the chosen hosts).
 - **Consequences:** D-010's immutability holds for every owner row; visitor data lives at most 24 hours plus the next purge.
+
+## D-060: Visitor bug fixes: evidence units, theme menu, accessible names, no incomplete saves
+- **Date:** 2026-11-30
+- **Phase:** 5.5 (user report after clicking through as a visitor)
+- **Status:** accepted
+- **Decision:**
+  - **Evidence chips** read like the results card. When the analyst cites a raw number, `analyst.trace.resolve_evidence` also returns the tool output's formatted twin (`display`: `a.b.display.c` or `c_display`), and `get_trust_checks` adds display strings for the power check (`mde`, `mde_at_current_n`, `achieved_power`, …) in the primary metric's unit. The dashboard (`components/evidence.ts`) shows the twin, labels any bare number by its field ("18% power", "7,682 planned visitors"), writes "pts" for "pp" and whole milliseconds, and wraps long chips instead of cutting them. Display only: the API's number trace is unchanged, and the model still copies "pp" strings.
+  - **Theme:** a Light / Dark / System menu (`menuitemradio`, a check on the active one, "System (dark)" from `prefers-color-scheme`), replacing the cycling icon.
+  - **Accessible names** come from visible labels: decision buttons are "Ship it", "Fix and rerun", "Don't ship", with the explanation via `aria-describedby`; scenario Start buttons are described by their card's title.
+  - **The wizard never sends an incomplete form** (`studioForm.missingFields`). The 422 the user saw came from the wizard's step-3 save with required fields empty, not from the landing page: nothing on `/` or `/app/playground` writes. The check reports the same `path: message` lines as the API, so the same step gets flagged; the API still validates everything.
+  - **Layout:** attention rows are a two-column grid (text, then the status on the right, never over it); breadcrumbs stay on one line, earlier crumbs shrink first with an ellipsis and a full-title tooltip, and the current page doesn't shrink. The reveal explains the hidden truth once (grade reasons are about the grade only).
+  - **Startup:** the Playground cache warms after the list summaries, in one thread, so first page loads stay fast.
+- **Consequences:** a Playwright check per bug (`e2e/flows.spec.ts`, "bug 1" to "bug 7"); the layout checks were confirmed to fail on the old CSS.

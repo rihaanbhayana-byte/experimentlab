@@ -203,20 +203,39 @@ def _display_value(node: Any) -> Any:
     return text if len(text) <= 160 else text[:157] + "..."
 
 
+def _display_for(result: Any, path: str) -> str | None:
+    """The Python-formatted twin of a raw cited number, if the tool output has one: for
+    `a.b.diff` it's `a.b.display.diff`, for `progress` it's `progress_display`. Lets the
+    dashboard show "+4.31 pp" with its unit instead of 0.0431."""
+    head, _, last = path.rpartition(".")
+    for candidate in (f"{head}.display.{last}" if head else f"display.{last}",
+                      f"{path}_display"):  # fmt: skip
+        node = resolve_path(result, candidate)
+        if isinstance(node, str):
+            return node
+    return None
+
+
 def resolve_evidence(
     item: Mapping[str, Any], calls: Mapping[str, Mapping[str, Any]]
 ) -> list[dict[str, Any]]:
-    """The cited values, for display: [{call_id, tool, path, value, untrusted}]."""
+    """The cited values, for display: [{call_id, tool, path, value, display, untrusted}]."""
     out = []
     for ev in item.get("evidence", []):
         call = calls.get(ev["call_id"])
         node = _MISSING if call is None else resolve_path(call["result"], ev["path"])
+        display = (
+            _display_for(call["result"], ev["path"])
+            if call is not None and isinstance(node, int | float) and not isinstance(node, bool)
+            else None
+        )
         out.append({
             "call_id": ev["call_id"],
             "tool": call["tool"] if call else None,
             "path": ev["path"],
             "found": node is not _MISSING,
             "value": None if node is _MISSING else _display_value(node),
+            "display": display,
             "untrusted": isinstance(node, Mapping) and UNTRUSTED_KEY in node,
         })  # fmt: skip
     return out

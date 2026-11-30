@@ -273,3 +273,17 @@ export function formFrom(
     ruleEdited: doc.decision_rule.trim() !== '',
   }
 }
+
+/** Required fields checked before saving, as "path: message" lines in the API's 422 shape,
+ *  so the wizard marks the right step without sending an incomplete form (which would
+ *  only come back as a 422). The API still validates everything. */
+export function missingFields(f: StudioForm): string[] {
+  const out: string[] = []
+  if (!f.name.trim()) out.push('name: Give the experiment a name.')
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(f.key.trim())) out.push('key: Use lowercase letters, numbers and dashes (filled in from the name).')
+  if (!f.hypothesis.trim()) out.push('preregistration.hypothesis: Say what you are changing and why it should help.')
+  if (!/^[a-z][a-z0-9_]{0,63}$/.test(f.primary.key.trim())) out.push('preregistration.primary_metric.key: Name the primary metric (lowercase, e.g. signup).')
+  if (num(f.mde) == null || num(f.mde) === 0) out.push('preregistration.mde: Set the smallest lift worth detecting.')
+  if (!f.decisionRule.trim()) out.push('preregistration.decision_rule: Write the decision rule (or keep the suggested one).')
+  return out
+}

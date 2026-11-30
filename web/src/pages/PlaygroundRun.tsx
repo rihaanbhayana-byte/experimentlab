@@ -178,12 +178,15 @@ function Player({ run }: { run: Run }): ReactElement {
             const Icon = DECISION_ICON[d]
             return (
               <button key={d} type="button" className={`btn ${d === 'launch' ? 'tempt' : ''}`} disabled={!current}
-                onClick={() => ask(d)} title={DECISION_HELP[d]} data-decision={d}>
+                onClick={() => ask(d)} title={DECISION_HELP[d]} aria-describedby={`pg-help-${d}`} data-decision={d}>
                 <Icon />{DECISION_LABEL[d]}
               </button>
             )
           })}
         </div>
+        {(['launch', 'iterate', 'kill'] as const).map((d) => (
+          <span key={d} id={`pg-help-${d}`} className="sr-only">{DECISION_HELP[d]}</span>
+        ))}
         {decideError != null && <ErrorBox error={decideError} what="your decision" scope="section" />}
       </section>
 

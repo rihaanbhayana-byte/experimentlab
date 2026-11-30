@@ -23,6 +23,7 @@ import { ApiStatusDialog, StaleApiBanner, StatusFooter } from './ApiStatus'
 import { SandboxBadge, SimulatedBadge } from './Badges'
 import {
   BookIcon,
+  CheckIcon,
   BoxIcon,
   ChevronIcon,
   CloseIcon,
@@ -46,7 +47,6 @@ import {
 
 export type ThemePref = 'system' | 'light' | 'dark'
 const THEME_KEY = 'experimentlab_theme'
-const THEME_ORDER: ThemePref[] = ['system', 'light', 'dark']
 
 function readTheme(): ThemePref {
   const t = document.documentElement.dataset.theme
@@ -76,18 +76,70 @@ export function useTheme(): [ThemePref, (t: ThemePref) => void] {
 }
 
 const THEME_ICON = { system: MonitorIcon, light: SunIcon, dark: MoonIcon } as const
+const MENU_ORDER: ThemePref[] = ['light', 'dark', 'system']
 
-/** Cycles System → Light → Dark. The label names the current and the next choice. */
+/** What "System" resolves to right now, for "System (dark)". */
+function useSystemScheme(): 'light' | 'dark' {
+  const query = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-color-scheme: dark)') : null
+  const [dark, setDark] = useState(query?.matches ?? false)
+  useEffect(() => {
+    if (!query) return
+    const on = (e: MediaQueryListEvent) => setDark(e.matches)
+    query.addEventListener('change', on)
+    return () => query.removeEventListener('change', on)
+  }, [query])
+  return dark ? 'dark' : 'light'
+}
+
+/** Theme menu: Light, Dark, System (with what System is now), a check on the active one. */
 export function ThemeToggle(): ReactElement {
   const [theme, set] = useTheme()
-  const next = THEME_ORDER[(THEME_ORDER.indexOf(theme) + 1) % THEME_ORDER.length]!
+  const system = useSystemScheme()
+  const [open, setOpen] = useState(false)
+  const box = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
   const Icon = THEME_ICON[theme]
+  const label = (t: ThemePref) => t === 'system' ? `${SHELL.theme.system} (${SHELL.theme[system].toLowerCase()})` : SHELL.theme[t]
+  useEffect(() => {
+    if (!open) return
+    box.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus()
+    const onDown = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false) }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setOpen(false); button.current?.focus() }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const items = [...(box.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? [])]
+        const i = items.indexOf(document.activeElement as HTMLButtonElement)
+        items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus()
+      }
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [open])
   return (
-    <button type="button" className="icon-btn" onClick={() => set(next)}
-      aria-label={`Theme: ${SHELL.theme[theme]}. Switch to ${SHELL.theme[next]}`}
-      title={`Theme: ${SHELL.theme[theme]}`}>
-      <Icon width={18} height={18} />
-    </button>
+    <div className="menu-wrap theme-menu" ref={box}>
+      <button ref={button} type="button" className="icon-btn" onClick={() => setOpen((o) => !o)}
+        aria-haspopup="menu" aria-expanded={open} aria-label={`Theme: ${label(theme)}`} title={`Theme: ${label(theme)}`}>
+        <Icon width={18} height={18} />
+      </button>
+      {open && (
+        <div role="menu" aria-label="Theme" className="menu theme-pop">
+          {MENU_ORDER.map((t) => {
+            const ItemIcon = THEME_ICON[t]
+            return (
+              <button key={t} type="button" role="menuitemradio" aria-checked={theme === t} className="menu-item"
+                onClick={() => { set(t); setOpen(false); button.current?.focus() }}>
+                <ItemIcon width={16} height={16} />
+                <span>{label(t)}</span>
+                {theme === t && <CheckIcon width={16} height={16} className="menu-check" />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -256,7 +308,9 @@ function Breadcrumbs({ head }: { head: PageHead }): ReactElement {
         {head.crumbs.map((c, i) => (
           <li key={`${c.label}-${i}`}>
             {i > 0 && <ChevronIcon className="crumb-sep" width={14} height={14} />}
-            {c.to && i < last ? <Link to={c.to}>{c.label}</Link> : <span aria-current={i === last ? 'page' : undefined}>{c.label}</span>}
+            {c.to && i < last
+              ? <Link to={c.to} title={c.label}>{c.label}</Link>
+              : <span aria-current={i === last ? 'page' : undefined} title={c.label}>{c.label}</span>}
           </li>
         ))}
       </ol>

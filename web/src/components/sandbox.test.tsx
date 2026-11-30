@@ -22,7 +22,9 @@ const sandboxExp: Experiment = {
 async function walkToSave(): Promise<void> {
   const user = userEvent.setup()
   await user.type(screen.getByLabelText('Name'), 'Hero copy')
+  await user.type(screen.getByLabelText('What will change?'), 'AI-written hero copy')
   await user.click(screen.getByRole('button', { name: 'Next' }))
+  await user.type(screen.getByLabelText('Primary metric name'), 'signup')
   await user.click(screen.getByRole('button', { name: 'Next' }))
   await user.click(screen.getByRole('button', { name: 'Save and review' }))
 }

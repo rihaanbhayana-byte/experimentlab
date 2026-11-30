@@ -38,7 +38,8 @@ def test_a_wrong_early_launch_scores_little_and_says_why() -> None:
     g = grade(EARLY, "launch", day=2, planned_day=10)
     assert g.outcome == "wrong" and g.score == PATIENCE_POINTS // 5
     assert g.headline == "Wrong call"
-    assert EARLY.why in g.reasons
+    assert EARLY.why not in g.reasons  # the reveal shows it once, under Hidden truth
+    assert g.reasons[0] == "That call goes against what really happened."
 
 
 def test_scores_stay_in_range() -> None:

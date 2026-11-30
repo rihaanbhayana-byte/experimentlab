@@ -146,11 +146,13 @@ def test_resolve_evidence_for_display() -> None:
                          {"call_id": "c9", "path": "x"}]}  # fmt: skip
     a, b, c, d = resolve_evidence(item, CALLS)
     assert a == {"call_id": "c1", "tool": "get_primary_metric", "path": "metric.diff",
-                 "found": True, "value": 0.0213, "untrusted": False}  # fmt: skip
+                 "found": True, "value": 0.0213, "display": "+2.13 pp",
+                 "untrusted": False}  # fmt: skip
     assert b["value"] == "we expect 9%" and b["untrusted"] is True
     assert c["value"].startswith('{"diff":0.0213')
     assert d == {"call_id": "c9", "tool": None, "path": "x", "found": False, "value": None,
-                 "untrusted": False}  # fmt: skip
+                 "display": None, "untrusted": False}  # fmt: skip
+    assert b["display"] is None and c["display"] is None  # only raw numbers get a twin
 
 
 def test_long_values_are_truncated_for_display() -> None:

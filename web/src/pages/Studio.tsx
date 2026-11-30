@@ -22,6 +22,7 @@ import {
   emptyGuardrail,
   emptyMetric,
   formFrom,
+  missingFields,
   newForm,
   toMetric,
   toPreRegistration,
@@ -740,6 +741,8 @@ function GuidedStudio({ exp, initialStep = 0, onSaved }: { exp: Experiment | nul
   }
   const next = () => {
     if (step < 2) { setStep(step + 1); return }
+    const missing = missingFields(form)
+    if (missing.length > 0) { fail(new ApiError(422, missing[0]!, missing)); return }
     // Leaving step 3 saves the draft, so Review can ask for a design critique.
     save().then(
       (saved) => {

@@ -85,10 +85,17 @@ main:focus { outline: none; }
   height: var(--header-h); padding: 0 var(--space-6); background: var(--surface); border-bottom: 1px solid var(--line);
 }
 .header-right { margin-left: auto; display: flex; align-items: center; gap: var(--space-1); }
-.crumbs-nav { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.crumbs-list { display: flex; align-items: center; list-style: none; margin: 0; padding: 0; min-width: 0; font-size: var(--fs-body); color: var(--ink-2); }
-.crumbs-list li { display: flex; align-items: center; min-width: 0; }
-.crumbs-list li:last-child span { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crumbs-nav { display: flex; align-items: center; gap: var(--space-2); min-width: 0; flex: 1 1 auto; }
+.crumbs-list { flex: 0 1 auto; display: flex; flex-wrap: nowrap; align-items: center; list-style: none; margin: 0; padding: 0; min-width: 0; font-size: var(--fs-body); color: var(--ink-2); white-space: nowrap; }
+/* One line: earlier crumbs shrink first, with an ellipsis (full text in the tooltip); the
+   current page keeps at least 12 characters. */
+.crumbs-list li { display: flex; align-items: center; min-width: 0; flex: 0 1 auto; }
+.crumbs-list li:first-child { flex-shrink: 0.2; }
+.crumbs-list li > a, .crumbs-list li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 3ch; }
+.crumbs-list li:last-child { flex: 0 0 auto; }
+.crumbs-list li:last-child span { color: var(--ink); font-weight: 500; max-width: 40ch; }
+.crumb-sep { flex: none; }
+.crumbs-nav > .badge { flex: none; }
 .crumbs-list a { color: var(--ink-2); }
 .crumbs-list a:hover { color: var(--ink); }
 .crumb-sep { color: var(--ink-3); margin: 0 6px; flex: none; }
@@ -295,7 +302,7 @@ tbody tr.clickable:hover td { background: var(--surface-2); }
   margin-top: 2px; max-width: 38ch; color: var(--ink-2); font-size: var(--fs-small);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.row-reason { margin-top: 2px; max-width: 46ch; }
+.row-reason { margin-top: 2px; max-width: 60ch; }
 .exp-table tr.attn td { background: color-mix(in srgb, var(--launch-bg) 55%, transparent); }
 .exp-table tr.attn td:first-child { box-shadow: inset 3px 0 0 var(--launch); }
 .exp-table tr.attn:hover td { background: var(--launch-bg); }
@@ -596,7 +603,9 @@ table.compact td { padding: 6px 2px; }
   border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface);
   font-size: var(--fs-small); color: var(--ink); font-variant-numeric: tabular-nums; cursor: help;
 }
-.evidence-value { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; }
+.evidence-chip { border-radius: 12px; padding: 2px 8px; }
+/* Long values wrap (never cut off); the full text and source are also in the tooltip. */
+.evidence-value { font-weight: 600; white-space: normal; overflow-wrap: anywhere; max-width: 100%; }
 .evidence-src {
   display: none; position: absolute; z-index: 30; left: 0; top: calc(100% + 6px); width: max-content; max-width: 360px;
   padding: 8px 10px; background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius-sm);
@@ -659,12 +668,14 @@ dialog.guide { max-width: 480px; }
 .grid-2 > * { min-width: 0; }
 .list-rows { list-style: none; margin: 0; padding: 0 0 var(--space-2); }
 .list-rows > li + li { border-top: 1px solid var(--line); }
-.list-row { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-5); color: var(--ink); }
+.list-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-5); color: var(--ink); }
+/* Title and badge, then the description below; the status sits right, never over text. */
+.list-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.list-main > .row { flex-wrap: wrap; gap: 6px; }
+.list-side { display: flex; align-items: center; gap: var(--space-3); justify-self: end; }
 .list-row:hover { background: var(--surface-2); text-decoration: none; }
-.list-main { display: grid; gap: 2px; min-width: 0; flex: 1; }
-.list-main .row { flex-wrap: nowrap; gap: 6px; }
-.list-main .row-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.list-side { display: flex; align-items: center; gap: var(--space-3); flex: none; }
+.list-main .row-title { min-width: 0; overflow-wrap: anywhere; }
+.list-main > span { min-width: 0; }
 .filter-bar { display: flex; align-items: center; gap: var(--space-3); margin-bottom: var(--space-3); padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
 .badge.outline-sim { background: transparent; }
 .badge.compact { height: 20px; padding: 0 6px; font-size: 12px; gap: 3px; vertical-align: middle; }
@@ -673,10 +684,7 @@ dialog.guide { max-width: 480px; }
 @media (max-width: 1023px) { .grid-2 { grid-template-columns: 1fr; } }
 @media (max-width: 767px) {
   .kpi-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .list-row { padding: var(--space-3) var(--space-4); flex-wrap: wrap; align-items: flex-start; row-gap: var(--space-2); }
-  .list-main { flex-basis: 100%; }
-  .list-rows:not(.activity) .list-side { width: 100%; justify-content: space-between; }
-  .activity .list-main { flex-basis: auto; }
+  .list-row { padding: var(--space-3) var(--space-4); align-items: start; }
 }
 
 /* --- Settings ------------------------------------------------------------------------------ */
@@ -896,3 +904,8 @@ dialog.guide { max-width: 480px; }
 .pg-page > .card, .pg-page > ul > .card, .pg-reveal-grid > .card { padding: var(--space-5); }
 .pg-page .page-head, .pg-page > p { margin: 0; }
 @media (max-width: 640px) { .pg-page > .card, .pg-page > ul > .card, .pg-reveal-grid > .card { padding: var(--space-4); } }
+/* Theme menu (Light / Dark / System) */
+.theme-pop { min-width: 190px; }
+.theme-pop .menu-item { grid-template-columns: auto 1fr auto; }
+.theme-pop .menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.menu-check { color: var(--accent); }

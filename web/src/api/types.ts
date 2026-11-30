@@ -347,6 +347,8 @@ export interface ResolvedEvidence {
   path: string
   found: boolean
   value: string | number | boolean | null
+  /** For a raw number: the tool output's formatted twin with its unit, e.g. "+4.31 pp". */
+  display?: string | null
   untrusted: boolean
 }
 

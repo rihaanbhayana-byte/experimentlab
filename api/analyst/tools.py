@@ -243,12 +243,20 @@ def get_secondary_metrics(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str
 
 def get_trust_checks(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any]:
     r, c = _comparison(ctx, args)
+    power = _check(c.power)
+    if power is not None and c.primary.status == "ok" and power.get("details"):
+        # Formatted twins of the raw numbers, in the primary metric's unit (D-060).
+        d, (_, dk) = power["details"], _value_kind(c.primary)
+        shown = {k: _fmt(d[k], dk) for k in ("mde", "mde_at_current_n") if k in d}
+        shown |= {k: _fmt(d[k], "progress") for k in ("achieved_power", "target_power",
+                                                       "progress") if k in d}  # fmt: skip
+        power["details"]["display"] = shown
     return {
         "variant": c.variant,
         "sample_ratio_mismatch": _check(r.srm),
         "peeking": _check(r.peeking),
         "novelty_effect": _check(c.novelty),
-        "power": _check(c.power),
+        "power": power,
         "concentration": _check(c.concentration),  # mean primaries only (heavy users)
         "daily_effects": [d.model_dump(mode="json") for d in c.daily_effects],
     }

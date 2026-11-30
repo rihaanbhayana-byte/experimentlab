@@ -390,8 +390,13 @@ def create_app(
         app.state.pool = pool
         _purge()
         if settings.warm_summary_cache:
-            threading.Thread(target=_warm_summaries, name="warm-summaries", daemon=True).start()
-            threading.Thread(target=_warm_playground, name="warm-playground", daemon=True).start()
+            # One thread, lists first: the Playground warms only after the list pages are
+            # fast, so the two never compete for the (free-tier) CPU at startup.
+            def _warm() -> None:
+                _warm_summaries()
+                _warm_playground()
+
+            threading.Thread(target=_warm, name="warm-caches", daemon=True).start()
         try:
             yield
         finally:

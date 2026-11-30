@@ -10,6 +10,7 @@ import { firstSentence, fmtDate, VERDICT_LABEL } from '../format'
 import { useAsync } from '../useAsync'
 import { SimulatedBadge } from './Badges'
 import { ErrorBox } from './ErrorBox'
+import { evidenceText, tidyUnits } from './evidence'
 import { Term } from './Help'
 import { AlertIcon, CheckIcon, ClockIcon, RepeatIcon, RocketIcon, XIcon } from './icons'
 import { AI_NEEDS_ADMIN } from '../access'
@@ -34,18 +35,13 @@ const CATEGORY: Record<AnalystFinding['category'], string> = {
 }
 const SEVERITY: Record<AnalystFinding['severity'], string> = { high: 'High', medium: 'Medium', low: 'Low' }
 
-function valueText(e: ResolvedEvidence): string {
-  if (!e.found) return 'not found'
-  if (e.value === null) return 'null'
-  return String(e.value)
-}
 
 /** Reviewer text with `identifiers` shown as code. Plain React text: no HTML is rendered. */
 function Prose({ text }: { text: string }): ReactElement {
   const parts = text.split(/(`[^`]+`)/g)
   return <>{parts.map((part, i) => (part.startsWith('`') && part.endsWith('`') && part.length > 2
     ? <code key={i}>{part.slice(1, -1)}</code>
-    : <span key={i}>{part}</span>))}</>
+    : <span key={i}>{tidyUnits(part)}</span>))}</>
 }
 
 /** Evidence chips: the exact value, with its source on hover or focus. */
@@ -53,15 +49,18 @@ function Evidence({ items }: { items: ResolvedEvidence[] }): ReactElement {
   if (items.length === 0) return <div className="evidence"><span className="evidence-chip missing">No evidence cited</span></div>
   return (
     <div className="evidence" aria-label="Evidence">
-      {items.map((e, i) => (
+      {items.map((e, i) => {
+        const { text, full } = evidenceText(e)
+        return (
         <span key={i} tabIndex={0} className={`evidence-chip${e.found ? '' : ' missing'}${e.untrusted ? ' untrusted' : ''}`}
-          title={`${valueText(e)} · from ${e.tool ?? e.call_id} → ${e.path}`}>
-          <span className="evidence-value">{e.untrusted ? `user text: “${valueText(e)}”` : valueText(e)}</span>
+          title={`${full} · from ${e.tool ?? e.call_id} → ${e.path}`} data-evidence-path={e.path}>
+          <span className="evidence-value">{e.untrusted ? `user text: “${text}”` : text}</span>
           <span className="evidence-src" role="tooltip">
             from <code>{e.tool ?? e.call_id}</code> → <span className="evidence-path">{e.path}</span>
           </span>
         </span>
-      ))}
+        )
+      })}
     </div>
   )
 }
