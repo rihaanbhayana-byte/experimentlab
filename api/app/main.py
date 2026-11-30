@@ -28,7 +28,7 @@ from pydantic import BaseModel
 import analytics
 from analyst import AnalystUnavailableError, Provider, build_providers, run_job
 from analyst.tools import ToolContext
-from app import overview, results, store
+from app import db_check, overview, results, store
 from app.memo import render_memo
 from app.planning import estimated_days, mde_target, plan_for
 from app.schemas import (
@@ -232,7 +232,14 @@ def create_app(
 ) -> FastAPI:
     """`providers` overrides the LLM providers built from settings (tests inject recorded
     replies; D-035). Production passes nothing."""
-    settings = settings or Settings.from_env()
+    if settings is None:
+        # A real run (uvicorn --factory): stop at once, with one clear message, if the
+        # database can't be used, instead of a 30 s pool timeout or failing pages (D-056).
+        settings = Settings.from_env()
+        try:
+            db_check.check_database(settings.database_url)
+        except db_check.DatabaseConfigError as e:
+            raise SystemExit(f"ExperimentLab API can't start: {e}") from None
     analyst_providers = list(providers) if providers is not None else build_providers(settings)
 
     @asynccontextmanager

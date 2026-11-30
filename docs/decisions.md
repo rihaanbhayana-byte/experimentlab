@@ -707,3 +707,18 @@ Record of significant technical and product decisions. Add new entries at the bo
   - stale-while-revalidate (serves the previous summary for a few seconds after new events; not built, because the brief says invalidate on new events; open to the user)
   - a persisted summary table (needs a migration and write-path hooks; not needed at free-tier scale)
 - **Consequences:** each API process has its own cache, so a restart recomputes once (in the background). The fixes need the API restarted with `--reload`: `cd api && uv run --env-file ../.env uvicorn app.main:create_app --factory --reload`.
+
+## D-056: Local Postgres via Docker Compose; fail fast on a bad DATABASE_URL
+- **Date:** 2026-11-29
+- **Phase:** 5.5 (local run support, user request; D-050 to D-055 stay reserved for Parts 2 to 5)
+- **Status:** accepted
+- **Context:** there is no Neon database yet, and `.env` still had the `.env.example` placeholder URL. The repo had no persistent local database: tests and Playwright start throwaway containers. With a placeholder or stopped database, the API either waited 30 s on the pool or started and failed every request.
+- **Decision:**
+  - **`docker-compose.yml`** (repo root): one `postgres:17-alpine` service, container `experimentlab-postgres`, bound to `127.0.0.1:5432`, data in the named volume `experimentlab-pgdata`, with a `pg_isready` healthcheck so `docker compose up -d --wait` returns only when it accepts connections. Its credentials (`experimentlab`/`experimentlab`) are local-only and not secret; `.env` points at it. `.env.example` keeps its placeholder.
+  - **Fail fast** (`app/db_check.py`): when the API starts from the environment (`create_app()` with no settings), it rejects a placeholder URL without connecting, connects once with a 3 s timeout, and checks that migrations were applied. Any failure exits with one line ("ExperimentLab API can't start: ..."), naming host, port and database (never the password) and the command to run. `app.migrate` and `scripts.seed_demo` run the same check (migrate doesn't require tables). Tests that pass `Settings` skip it.
+  - **Start commands** are in `README.md` under "Run locally".
+- **Alternatives:**
+  - Postgres installed with Homebrew (not reproducible; differs by machine)
+  - reusing the test containers (thrown away after each run)
+  - checking only in the lifespan (uvicorn prints a long traceback, and the port is already bound)
+- **Consequences:** Docker Desktop must be running for local use, as it already must be for the tests. Port 5432 must be free on the machine. Free tier: no change (local only).

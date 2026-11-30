@@ -30,6 +30,7 @@ import numpy as np
 import psycopg
 
 from app import store
+from app.db_check import DatabaseConfigError, check_database
 from app.schemas import ExperimentCreate, OfflineEvalCreate
 from assignment import Variant, assign
 
@@ -364,6 +365,10 @@ def main() -> None:
     url = os.environ.get("DATABASE_URL")
     if not url:
         sys.exit("DATABASE_URL is not set (copy .env.example to .env)")
+    try:
+        check_database(url)
+    except DatabaseConfigError as e:
+        sys.exit(f"Can't seed: {e}")
     with psycopg.connect(url, autocommit=True) as conn:
         created = seed(conn)
     print(f"[Simulated] seeded {len(created)} experiment(s)")

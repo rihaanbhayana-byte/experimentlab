@@ -1040,6 +1040,13 @@ The challenges are seeded by `scripts/seed_demo` as owner-workspace simulated ex
 
 **Part 1 status (2026-11-29): built.** Shipped as specified, with these notes: the sidebar shows only Overview, Experiments and Offline vs online until later parts add modules; Help holds "How this works" and the Glossary until the tour (Part 4); the Experiments list keeps v1's grouped table (it gains `?status=`, `?readiness=` and `?verdict=` filters for the KPI links) and its green-tinted "reached plan" rows until Part 2 rebuilds it; the Simulated tag has a compact size for dense lists.
 
+**Part 3 wizard requirements (user report, 2026-11-29), in addition to §5 and §7:**
+1. **Write access is checked up front, never at the last step.** With no admin token and no sandbox, "New experiment" opens a choice first: **Try it in a sandbox (no setup)** or **Add admin token**. Nobody fills in three steps and then fails.
+2. **Visitors never need an admin token.** The sandbox flow saves to the visitor's own sandbox with no token.
+3. **Error copy:** replace the raw "write access is not configured" (503) and "missing or invalid admin token" (401) messages with "You can't save yet. Add your admin token in Settings, or try the sandbox." plus an **Open Settings** button (and the sandbox entry). The API codes and messages stay the same; only the dashboard copy changes.
+4. **No lost work:** the wizard keeps a draft in `localStorage` as the user types. It is restored after an error or reload and cleared after a successful save.
+Tests: Playwright for a no-token user (choice shown before step 1, the sandbox path saves with no token); component tests for the copy, the Open Settings button, and draft restore after a failed save.
+
 **Landing in Part 1:** "every visible button works", so in Part 1 the landing shows only working entries: **Explore the simulated examples** in place of the tour. The Playground card appears in Part 3, and the tour card in Part 4.
 
 **New dependencies (all free, no accounts):** `lucide-react` (ISC) and `@axe-core/playwright` (MPL-2.0, dev only). No new services.

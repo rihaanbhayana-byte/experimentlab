@@ -9,6 +9,7 @@ from pathlib import Path
 
 import psycopg
 
+from app.db_check import DatabaseConfigError, check_database
 from app.settings import Settings
 
 MIGRATIONS_DIR = Path(__file__).resolve().parent.parent / "migrations"
@@ -42,7 +43,12 @@ def apply_migrations(database_url: str, migrations_dir: Path = MIGRATIONS_DIR) -
 
 
 def main() -> None:
-    applied = apply_migrations(Settings.from_env().database_url)
+    url = Settings.from_env().database_url
+    try:
+        check_database(url, require_migrations=False)
+    except DatabaseConfigError as e:
+        raise SystemExit(f"Can't migrate: {e}") from None
+    applied = apply_migrations(url)
     print(f"applied {len(applied)} migration(s): {', '.join(applied) or 'none'}")
 
 

@@ -1,0 +1,24 @@
+# Local development database (D-056). Free, runs in Docker Desktop, data kept in a named
+# volume across restarts. These credentials only work on this machine (bound to 127.0.0.1);
+# hosted environments use Neon (DATABASE_URL in .env). Start: docker compose up -d --wait
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: experimentlab-postgres
+    environment:
+      POSTGRES_USER: experimentlab
+      POSTGRES_PASSWORD: experimentlab
+      POSTGRES_DB: experimentlab
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - experimentlab-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U experimentlab -d experimentlab"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+volumes:
+  experimentlab-pgdata:

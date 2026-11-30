@@ -105,6 +105,7 @@ uv run pytest tests/test_x.py -k name   # run a subset
 uv run ruff check .         # lint
 uv run ruff format .        # format
 uv run pytest -m "not db"               # everything that doesn't need Docker
+docker compose up -d --wait                                           # (repo root) start local Postgres (D-056; README "Run locally")
 uv run --env-file ../.env python -m app.migrate                       # apply DB migrations
 uv run --env-file ../.env uvicorn app.main:create_app --factory --reload   # run the API locally (always with --reload)
 uv run python -m scripts.generate_assignment_vectors                  # regenerate testdata/assignment_vectors.json
@@ -219,4 +220,5 @@ The API must allow the dashboard origin (`EXPERIMENTLAB_DASHBOARD_ORIGIN`, defau
 - **Part 1 (done):** tokens v2 (indigo accent; cyan dashed "Simulated"; `contrast.test.ts` covers text 4.5:1, controls 3:1 and dark-block parity, D-047), Lucide icons, sidebar shell at `/app` with v1 redirects, landing at `/`, Overview (`GET /overview`, `GET /activity`, readiness and guardrail roll-ups in `app/overview.py`, D-048).
 - **Routes:** build in-app paths with `web/src/routes.ts`; pages set breadcrumbs with `usePageHeader`/`<PageHeader>`.
 - **Fixtures:** re-record web fixtures with `uv run python -m scripts.record_web_fixtures` (Docker).
+- **Local run (D-056):** `docker-compose.yml` runs Postgres on 127.0.0.1:5432; start commands are in `README.md` ("Run locally"). The API exits at startup with one clear line if `DATABASE_URL` is a placeholder, unreachable or unmigrated (`app/db_check.py`).
 - **List speed and API revision (D-049):** list summaries are cached by fingerprint (`app/summary_cache.py`); anything new that results depend on must be added to `store.list_fingerprints`. When the dashboard starts needing a new route, bump `API_REVISION` in `app/main.py` and `REQUIRED_API_REVISION` in `web/src/api/compat.ts` together (a test checks).
