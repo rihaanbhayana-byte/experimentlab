@@ -786,3 +786,19 @@ Record of significant technical and product decisions. Add new entries at the bo
   - **Layout:** attention rows are a two-column grid (text, then the status on the right, never over it); breadcrumbs stay on one line, earlier crumbs shrink first with an ellipsis and a full-title tooltip, and the current page doesn't shrink. The reveal explains the hidden truth once (grade reasons are about the grade only).
   - **Startup:** the Playground cache warms after the list summaries, in one thread, so first page loads stay fast.
 - **Consequences:** a Playwright check per bug (`e2e/flows.spec.ts`, "bug 1" to "bug 7"); the layout checks were confirmed to fail on the old CSS.
+
+## D-061: Deploy prep: under 350 MB, a waking API, production guards
+- **Date:** 2026-11-30
+- **Phase:** 6 (deploy prep, docs/deploy-plan.md "Before deploying" 1–5; user decisions: no external pinger, a 350 MB budget with a measured test)
+- **Status:** accepted
+- **Decision:**
+  - **Memory** (measured: steady 504 MB → 251 MB, peak 389 MB; `tests/test_memory_budget.py` runs the production app in its own process over every kind of request and fails above 350 MB steady or 450 MB peak):
+    - Playground results are **precomputed by the real pipeline** and shipped (`api/simulator/precomputed/*.json.gz`, 43 KB, `make precompute`); a test requires them byte-identical to a fresh run, and a fingerprint (scenario + `ENGINE_REVISION`) makes stale files fall back to live computation. This also makes days instant on Render's 0.1 CPU.
+    - **One DuckDB per process** (`analytics.SharedPostgres`: Postgres attached once, a cursor per request), 2 threads and a 192 MB cap, instead of a new DuckDB per request (which retained native memory and cost 50–80 ms to attach).
+    - `naive_peeking_false_positive_rate` applies its kernel in row blocks (about 1 MB instead of about 50 MB of temporaries per call; same results within the tested tolerance), and ship checks are cached per day.
+    - `MALLOC_ARENA_MAX=2` on Render.
+  - **Waking:** the landing page pings `/health` on load (`warmUpApi`), and until the API has answered once, requests wait up to 70 s (`WAKE_TIMEOUT_MS`) with "Waking up the server… up to a minute". No external pinger.
+  - **Production guards:** with `EXPERIMENTLAB_ENV=production` the API refuses to start, in one line that names no values, without an admin token, with a non-https or localhost dashboard origin, or with a local or non-TLS database URL. Unhandled errors return a generic 500 (details are logged, never sent). CORS allows only the configured origin. Behind Render's proxy (`--proxy-headers`), the sandbox rate limit adds a **global** cap (300 an hour), since forwarded addresses can be forged, and forgets idle addresses.
+  - **Deploy files:** `render.yaml` (free plan, `rootDir: api`, uv build, no `--reload`, `/health` check, secrets as `sync: false`), `web/public/_redirects` (SPA routes on Pages), `make migrate-prod` / `make seed-prod` (`scripts/prod.py`: reads only `PROD_DATABASE_URL`, refuses local or non-TLS URLs, shows host/db only, asks first), `make e2e:prod` (`playwright.prod.config.ts` + `e2e/prod.spec.ts`: health, CORS, deep links, a visitor's full Playground run, phone layout; no admin token or AI quota). Dry-run against the local stack: 4/4.
+  - **Recorded fallback answers:** recorded once (12 live calls), committed in `api/simulator/recorded_answers.json`.
+- **Consequences:** migrations run from your machine (`make migrate-prod`), since Render's free plan has no pre-deploy step. Any change to scenarios, generation or results needs `make precompute` (a test says so).

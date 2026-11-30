@@ -2,7 +2,7 @@
 
 **Goal:** one link anyone can open, land on the page, press **Try it live** and play the Playground. No login, and nothing that needs a credit card.
 
-**Status:** plan only. Nothing is deployed. Every step that creates an account or pushes code is yours to approve. `wrangler deploy` and `wrangler login` stay off until you say so (CLAUDE.md).
+**Status (2026-11-30):** "Before deploying" items 1–5 are done (D-061). Nothing is deployed yet. Every step that creates an account or pushes code is yours to approve. `wrangler deploy` and `wrangler login` stay off until you say so (CLAUDE.md).
 
 ## Shape
 

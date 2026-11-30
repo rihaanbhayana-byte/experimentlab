@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from urllib.parse import urlsplit
 
 MIN_ADMIN_TOKEN_LENGTH = 32
 # The Vite dev server. D-014: each origin is listed explicitly; there is no wildcard.
@@ -32,14 +33,22 @@ class Settings:
     # Personal sandboxes (D-050): lifetime, and new sandboxes per client address per hour.
     sandbox_hours: float = 24.0
     sandboxes_per_hour: int = 10
+    sandboxes_per_hour_total: int = 300
     # Playground AI answers (D-058): live LLM runs per UTC day, for all visitors together
     # and per sandbox. Cached and recorded answers are free. Protects the ~10/day budget.
     playground_ai_per_day: int = 6
     playground_ai_per_sandbox: int = 3
 
+    # "production" (EXPERIMENTLAB_ENV) refuses settings that would be unsafe in public.
+    environment: str = "development"
+
     def __post_init__(self) -> None:
         if not self.database_url:
             raise ValueError("DATABASE_URL is required")
+        if self.environment not in ("development", "production"):
+            raise ValueError("EXPERIMENTLAB_ENV must be 'development' or 'production'")
+        if self.environment == "production":
+            self._check_production()
         for origin in self.dashboard_origins:
             if "*" in origin or not origin.startswith(("http://", "https://")):
                 raise ValueError(f"dashboard origin must be an explicit http(s) origin: {origin!r}")
@@ -49,6 +58,24 @@ class Settings:
             raise ValueError(
                 f"EXPERIMENTLAB_ADMIN_TOKEN must be at least {MIN_ADMIN_TOKEN_LENGTH} characters"
             )
+
+    def _check_production(self) -> None:
+        """Public deploys (D-061): an admin token, the dashboard's https origin only, and a
+        database reached over TLS. Messages never include the values."""
+        problems = []
+        if self.admin_token is None:
+            problems.append("set EXPERIMENTLAB_ADMIN_TOKEN")
+        for origin in self.dashboard_origins:
+            host = urlsplit(origin).hostname or ""
+            if not origin.startswith("https://") or host in ("localhost", "127.0.0.1"):
+                problems.append("EXPERIMENTLAB_DASHBOARD_ORIGIN must be the dashboard's https URL")
+        url = urlsplit(self.database_url)
+        if (url.hostname or "") in ("localhost", "127.0.0.1", "::1"):
+            problems.append("DATABASE_URL points at a local database")
+        if "sslmode=require" not in url.query and "sslmode=verify-full" not in url.query:
+            problems.append("DATABASE_URL must use sslmode=require (or verify-full)")
+        if problems:
+            raise ValueError("production settings: " + "; ".join(problems))
 
     @classmethod
     def from_env(cls) -> Settings:
@@ -69,4 +96,5 @@ class Settings:
             warm_summary_cache=os.environ.get("EXPERIMENTLAB_WARM_CACHE", "1") != "0",
             sandbox_hours=float(os.environ.get("EXPERIMENTLAB_SANDBOX_HOURS") or 24),
             playground_ai_per_day=int(os.environ.get("EXPERIMENTLAB_PLAYGROUND_AI_PER_DAY") or 6),
+            environment=os.environ.get("EXPERIMENTLAB_ENV") or "development",
         )

@@ -1,0 +1,39 @@
+# Render Blueprint for the ExperimentLab API (docs/deploy-plan.md, D-061).
+# Free plan: 0.1 CPU / 512 MB, sleeps after 15 idle minutes. No secrets in this file:
+# every `sync: false` value is pasted in Render's dashboard when the Blueprint is created.
+services:
+  - type: web
+    name: experimentlab-api
+    runtime: python
+    plan: free
+    rootDir: api
+    buildCommand: pip install --quiet uv && uv sync --frozen --no-dev
+    # No --reload. --proxy-headers so the API sees the visitor's address behind Render's
+    # proxy (for the sandbox rate limit); --no-server-header hides the server banner.
+    startCommand: >-
+      uv run --no-dev uvicorn app.main:create_app --factory
+      --host 0.0.0.0 --port $PORT
+      --proxy-headers --forwarded-allow-ips '*' --no-server-header
+      --workers 1 --log-level info
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: EXPERIMENTLAB_ENV
+        value: production
+      # Fewer glibc malloc arenas: steadier memory under the 512 MB limit.
+      - key: MALLOC_ARENA_MAX
+        value: "2"
+      - key: EXPERIMENTLAB_WARM_CACHE
+        value: "1"
+      - key: DATABASE_URL # Neon connection string, ending in ?sslmode=require
+        sync: false
+      - key: EXPERIMENTLAB_ADMIN_TOKEN # at least 32 random characters
+        sync: false
+      - key: EXPERIMENTLAB_DASHBOARD_ORIGIN # https://<your-project>.pages.dev
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

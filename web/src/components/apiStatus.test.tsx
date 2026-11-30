@@ -2,7 +2,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { REQUEST_TIMEOUT_MS } from '../api/client'
+import { api, REQUEST_TIMEOUT_MS, requestTimeout, WAKE_TIMEOUT_MS } from '../api/client'
 import { classify, isLocalApi, REQUIRED_API_REVISION } from '../api/compat'
 import { mockApi, renderAt } from '../test/render'
 import { startCommand } from './ApiStatus'
@@ -103,7 +103,7 @@ describe('errors fit their page', () => {
 })
 
 describe('timeouts and loading', () => {
-  it('gives up after 10 s with a waking-up message, Retry and Check API status', async () => {
+  it('waits up to 70 s for a sleeping API, then gives up with a waking-up message, Retry and Check API status', async () => {
     vi.useFakeTimers()
     try {
       vi.spyOn(globalThis, 'fetch').mockImplementation((_input, init) => new Promise((_resolve, reject) => {
@@ -111,16 +111,27 @@ describe('timeouts and loading', () => {
       }))
       renderAt('/app/experiments')
       await act(async () => { vi.advanceTimersByTime(4100) })
-      expect(screen.getByText('Waking up the server (~30s). Free-tier servers sleep when idle.')).toBeInTheDocument()
+      expect(screen.getByText(/Waking up the server\. This can take up to a minute/)).toBeInTheDocument()
+      // The API hasn't answered yet: 10 s is not enough to give up on a waking server.
       await act(async () => { vi.advanceTimersByTime(REQUEST_TIMEOUT_MS) })
+      expect(screen.queryAllByRole('alert').find((a) => a.dataset.error === 'timeout')).toBeUndefined()
+      await act(async () => { vi.advanceTimersByTime(WAKE_TIMEOUT_MS) })
       const alert = screen.getAllByRole('alert').find((a) => a.dataset.error === 'timeout')!
       expect(alert).toHaveTextContent("Couldn't load the experiments list.")
-      expect(alert).toHaveTextContent("didn't answer within 10 seconds")
+      expect(alert).toHaveTextContent("didn't answer within 70 seconds")
       expect(within(alert).getByRole('button', { name: 'Retry' })).toBeInTheDocument()
       expect(within(alert).getByRole('button', { name: 'Check API status' })).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('once the API has answered, requests go back to the 10 s timeout', async () => {
+    expect(requestTimeout()).toBe(WAKE_TIMEOUT_MS)
+    mockApi({ 'GET /health': { status: 'ok' } })
+    await api.health()
+    expect(requestTimeout()).toBe(REQUEST_TIMEOUT_MS)
+    expect(requestTimeout(90_000)).toBe(90_000) // the AI's own longer timeout is kept
   })
 
   it('shows skeletons only after 250 ms', () => {

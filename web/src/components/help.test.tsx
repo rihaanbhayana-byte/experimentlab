@@ -127,7 +127,7 @@ describe('slow first load', () => {
       expect(screen.getByRole('status')).toHaveTextContent('Loading experiments…')
       expect(screen.queryByText(/Waking up the server/)).toBeNull()
       await act(async () => { vi.advanceTimersByTime(4100) })
-      expect(screen.getByText('Waking up the server (~30s). Free-tier servers sleep when idle.')).toBeInTheDocument()
+      expect(screen.getByText(/Waking up the server\. This can take up to a minute/)).toBeInTheDocument()
     } finally {
       vi.useRealTimers()
     }

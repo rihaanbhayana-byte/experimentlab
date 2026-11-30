@@ -103,7 +103,9 @@ export class ApiError extends Error {
   readonly details: string[]
   /** What failed, e.g. "GET /overview", so pages can say which request broke. */
   request = ''
-  /** No answer within REQUEST_TIMEOUT_MS (status is 0, like a network failure). */
+  /** How long this request waited, when it timed out. */
+  timeoutMs = REQUEST_TIMEOUT_MS
+  /** No answer within the timeout (status is 0, like a network failure). */
   timedOut = false
 
   constructor(status: number, message: string, details: string[] = []) {
@@ -113,8 +115,29 @@ export class ApiError extends Error {
   }
 }
 
-/** Requests give up after this long (free-tier servers can take ~30 s to wake). */
+/** Requests give up after this long, once the API has answered at least once. */
 export const REQUEST_TIMEOUT_MS = 10_000
+/** Until then, the API may be asleep (a free host sleeps after 15 idle minutes and takes
+ *  about a minute to wake), so requests wait up to this long instead (D-061). */
+export const WAKE_TIMEOUT_MS = 70_000
+
+let apiAwake = false
+
+/** The timeout for a request: the wake-up allowance until the API has answered once. */
+export function requestTimeout(base: number = REQUEST_TIMEOUT_MS): number {
+  return apiAwake ? base : Math.max(base, WAKE_TIMEOUT_MS)
+}
+
+/** For tests: forget that the API has answered. */
+export function resetApiAwake(): void {
+  apiAwake = false
+}
+
+/** Start waking the API without waiting (the landing page calls this on load, so the
+ *  server is usually up by the time a visitor clicks "Try it live"). Never throws. */
+export function warmUpApi(): void {
+  void request('GET', '/health', undefined, false, 'none').catch(() => { /* the next request reports it */ })
+}
 
 interface ValidationIssue {
   loc?: (string | number)[]
@@ -172,7 +195,8 @@ async function send<T>(method: string, path: string, body: unknown, write: boole
   const tag = (e: ApiError): ApiError => { e.request = what; return e }
   const abort = new AbortController()
   let timedOut = false
-  const timer = setTimeout(() => { timedOut = true; abort.abort() }, timeoutMs)
+  const limit = requestTimeout(timeoutMs)
+  const timer = setTimeout(() => { timedOut = true; abort.abort() }, limit)
   let res: Response
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -184,11 +208,13 @@ async function send<T>(method: string, path: string, body: unknown, write: boole
   } catch {
     clearTimeout(timer)
     const e = tag(new ApiError(0, timedOut
-      ? `The API didn't answer within ${timeoutMs / 1000} seconds.`
+      ? `The API didn't answer within ${limit / 1000} seconds.`
       : `Can't reach the API at ${API_URL}.`))
     e.timedOut = timedOut
+    e.timeoutMs = limit
     throw e
   }
+  apiAwake = true // any answer, even an error status, means the server is up
   let text: string
   try {
     text = await res.text()

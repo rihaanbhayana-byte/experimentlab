@@ -142,7 +142,9 @@ describe('landing', () => {
     // The product screenshot is labeled Simulated.
     expect(screen.getByRole('figure')).toHaveTextContent('Simulated')
     expect(pagePrimaryButtons()).toHaveLength(1)
-    expect(calls).toHaveLength(0) // the landing page makes no API calls
+    // The only call: a credential-free /health ping that starts waking a sleeping API.
+    expect(calls.map((c) => `${c.method} ${c.path}`)).toEqual(['GET /health'])
+    expect(calls[0]!.auth).toBeNull()
   })
 })
 

@@ -31,5 +31,5 @@ export const LANDING = {
     { title: 'Second opinion', body: 'An AI reviewer argues against launching, and every number it writes is checked.' },
     { title: 'Offline vs online', body: 'See whether your eval scores predicted what real users did.' },
   ],
-  footer: 'Free and open, running on free tiers. No cookies beyond an anonymous ID.',
+  footer: 'Free and open, running on free tiers. No sign-up and no cookies: the Playground keeps an anonymous sandbox token in your browser, and the sandbox is deleted after 24 hours. Every result shown is simulated.',
 } as const

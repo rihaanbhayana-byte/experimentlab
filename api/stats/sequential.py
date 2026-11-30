@@ -98,6 +98,7 @@ def msprt_sequence(
 
 _GRID = 1001  # odd, for Simpson's rule
 _MIN_STEP = 1e-4  # looks closer than this (as a fraction of the larger one) are merged
+_BLOCK = 64  # kernel rows per block
 
 
 def naive_peeking_false_positive_rate(look_ns: Sequence[int], alpha: float = 0.05) -> float:
@@ -142,8 +143,14 @@ def naive_peeking_false_positive_rate(look_ns: Sequence[int], alpha: float = 0.0
     density = norm.pdf(s, scale=math.sqrt(t[0]))
     for prev, cur in itertools.pairwise(t):
         nxt, w_next = grid(float(cur))
-        kernel = norm.pdf(nxt[:, None] - s[None, :], scale=math.sqrt(cur - prev))
-        density = kernel @ (w * density)
+        weighted = w * density
+        scale = math.sqrt(cur - prev)
+        # The transition kernel is applied in row blocks, so memory stays at a few hundred
+        # KB instead of a full grid x grid matrix per look (a 512 MB server, D-061).
+        density = np.empty_like(nxt)
+        for i in range(0, _GRID, _BLOCK):
+            rows = nxt[i : i + _BLOCK]
+            density[i : i + _BLOCK] = norm.pdf(rows[:, None] - s[None, :], scale=scale) @ weighted
         s, w = nxt, w_next
     stay = float(np.dot(w, density))
     return min(1.0, max(0.0, 1.0 - stay))

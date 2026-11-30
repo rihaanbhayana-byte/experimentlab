@@ -16,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import analytics
+from analyst.rails import _SIMULATED
 from app import playground as pg
 from app import results, store
 from app.main import create_app
@@ -114,7 +115,9 @@ def test_recorded_answers_match_the_scenarios() -> None:
         assert SCENARIOS[r["scenario"]].seed == r["seed"]
         assert r["prompt"] in pg.PROMPTS and r["revision"] == pg.ANSWER_REVISION
         assert r["run"]["is_simulated"] is True
-        assert "Simulated" in r["run"]["output"]["summary"] or r["run"]["flagged"]
+        # The same rule the analyst rails enforce (analyst/rails.py, case-insensitive).
+        assert _SIMULATED.search(r["run"]["output"]["summary"]) or r["run"]["flagged"]
+        assert r["run"]["provider"] != "fake"  # never ship a test double's answer
 
 
 # --- Postgres parity ------------------------------------------------------------------------
@@ -406,3 +409,29 @@ def test_api_revision_matches_the_dashboard() -> None:
 
     compat = (Path(__file__).parents[2] / "web" / "src" / "api" / "compat.ts").read_text()
     assert f"REQUIRED_API_REVISION = {API_REVISION}" in compat
+
+
+# --- Precomputed results (D-061) ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("sid", list(SCENARIOS))
+def test_shipped_precomputed_results_equal_the_engine(sid: str) -> None:
+    """The files served in production are byte-identical to a fresh run of the real
+    pipeline. If this fails: uv run python -m scripts.precompute_playground."""
+    e = pg.Engine(SCENARIOS[sid])
+    assert e.precomputed_path().read_bytes() == e.dump_precomputed(e.compute_all())
+    loaded = e.load_precomputed()
+    assert loaded is not None and len(loaded) == e.max_day and all(r.is_simulated
+                                                                    for r in loaded.values())  # fmt: skip
+
+
+def test_a_stale_precomputed_file_is_ignored(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    s = dataclasses.replace(SCENARIOS["real-win"], seed=SCENARIOS["real-win"].seed + 1)
+    e = pg.Engine(s)
+    monkeypatch.setattr(pg, "PRECOMPUTED_DIR", tmp_path)
+    good = pg.Engine(SCENARIOS["real-win"])
+    (tmp_path / "real-win.json.gz").write_bytes(good.dump_precomputed({1: good.results(1)}))
+    assert e.load_precomputed() is None  # another seed: different fingerprint
+    assert e.results(3).n_units == 3000  # computed live instead

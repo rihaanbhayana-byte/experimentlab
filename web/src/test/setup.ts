@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup } from '@testing-library/react'
 import { afterEach, vi } from 'vitest'
+import { resetApiAwake } from '../api/client'
 import { resetApiStatus } from '../components/ApiStatus'
 
 afterEach(() => {
@@ -9,6 +10,7 @@ afterEach(() => {
   sessionStorage.clear()
   localStorage.clear()
   resetApiStatus()
+  resetApiAwake()
   delete document.documentElement.dataset.theme
 })
 

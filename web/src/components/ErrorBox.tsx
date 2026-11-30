@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
-import { API_URL, ApiError, getAdminToken, REQUEST_TIMEOUT_MS, setAdminToken } from '../api/client'
+import { API_URL, ApiError, getAdminToken, setAdminToken } from '../api/client'
 import { paths } from '../routes'
 import { openApiStatus, startCommand, useApiStatus } from './ApiStatus'
 
@@ -55,8 +55,8 @@ export function ErrorBox({ error, onRetry, what, scope = 'page' }: Props): React
       <div className="error-box" role="alert" data-error="timeout">
         {failed}{' '}
         <span>
-          The server didn't answer within {REQUEST_TIMEOUT_MS / 1000} seconds. Free-tier servers sleep when idle and
-          can take about 30 seconds to wake up; try again in a moment.
+          The server didn't answer within {e.timeoutMs / 1000} seconds. Free-tier servers sleep when idle and
+          can take up to a minute to wake up; try again in a moment.
         </span>
         <div className="error-actions">{retry}{status}</div>
       </div>

@@ -19,6 +19,7 @@ directly in an in-memory DuckDB.
 
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -56,9 +57,15 @@ class ExperimentRef:
     stopped_at: datetime | None
 
 
+# Small, steady memory on a 512 MB free host (D-061). The data here is a few hundred
+# thousand rows at most; inference happens in Python, not in DuckDB.
+DUCKDB_THREADS = 2
+DUCKDB_MEMORY_LIMIT = "192MB"
+
+
 def connect_postgres(database_url: str) -> duckdb.DuckDBPyConnection:
     """In-memory DuckDB with the Postgres tables attached read-only as plain views."""
-    con = duckdb.connect()
+    con = duckdb.connect(config={"threads": DUCKDB_THREADS, "memory_limit": DUCKDB_MEMORY_LIMIT})
     con.execute("INSTALL postgres")
     con.execute("LOAD postgres")
     escaped = database_url.replace("'", "''")
@@ -66,6 +73,29 @@ def connect_postgres(database_url: str) -> duckdb.DuckDBPyConnection:
     for table in TABLES:
         con.execute(f"CREATE VIEW {table} AS SELECT * FROM pg.public.{table}")
     return con
+
+
+class SharedPostgres:
+    """One DuckDB per process with Postgres attached once; each request gets its own cursor
+    (a separate connection to the same database, safe to use on its own thread). A fresh
+    DuckDB per request cost ~50-80 ms to attach and left native memory behind each time."""
+
+    def __init__(self, database_url: str) -> None:
+        self._url = database_url
+        self._base: duckdb.DuckDBPyConnection | None = None
+        self._lock = threading.Lock()
+
+    def cursor(self) -> duckdb.DuckDBPyConnection:
+        with self._lock:
+            if self._base is None:
+                self._base = connect_postgres(self._url)
+            return self._base.cursor()
+
+    def close(self) -> None:
+        with self._lock:
+            if self._base is not None:
+                self._base.close()
+                self._base = None
 
 
 def load_experiment(con: duckdb.DuckDBPyConnection, key: str) -> ExperimentRef:

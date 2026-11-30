@@ -10,12 +10,17 @@ inference; numbers come from `results.analyze` and `stats` (D-058).
 
 from __future__ import annotations
 
+import dataclasses
+import gzip
+import json
+import logging
 import math
 import threading
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import cached_property
+from pathlib import Path
 from typing import Any
 
 import duckdb
@@ -30,6 +35,11 @@ from simulator.scenarios import SCENARIOS, Scenario
 from stats.sequential import msprt_sequence, naive_peeking_false_positive_rate
 
 EXPERIMENT_ID = 1
+# Bump when the engine's output changes for the same scenario (generation, the results
+# pipeline): precomputed files with the old fingerprint are then ignored (D-061).
+ENGINE_REVISION = 1
+PRECOMPUTED_DIR = Path(__file__).resolve().parent.parent / "simulator" / "precomputed"
+log = logging.getLogger(__name__)
 _DDL = """
 CREATE TABLE experiments (id BIGINT, key VARCHAR, is_simulated BOOLEAN);
 CREATE TABLE variants (experiment_id BIGINT, position INTEGER, key VARCHAR, weight INTEGER);
@@ -60,6 +70,7 @@ class Engine:
     def __post_init__(self) -> None:
         self._lock = threading.Lock()
         self._cache: dict[int, results.ResultsOut] = {}
+        self._ship: dict[int, ShipCheckOut] = {}
 
     # --- the plan ---------------------------------------------------------------------
 
@@ -104,9 +115,20 @@ class Engine:
         })  # fmt: skip
 
     # --- the data ---------------------------------------------------------------------
+    # Every day's results are computed once by `compute_all` (the real pipeline) and
+    # shipped precomputed with the API (simulator/precomputed/*.json.gz, written by
+    # scripts/precompute_playground.py). A test recomputes them and requires identical
+    # output, so the files can't drift from the engine. Serving them keeps the API small
+    # (no in-memory DuckDB or events held) and fast on a 0.1-CPU free host (D-061). A
+    # missing or stale file falls back to computing live, then freeing the data.
 
     @cached_property
-    def _con(self) -> duckdb.DuckDBPyConnection:
+    def fingerprint(self) -> str:
+        """Everything a scenario's results depend on, besides the engine's code."""
+        scenario = dataclasses.asdict(self.scenario)
+        return sha256_hex(canonical_json({"revision": ENGINE_REVISION, "scenario": scenario}))
+
+    def _connect(self) -> duckdb.DuckDBPyConnection:
         con = duckdb.connect()
         con.execute("SET TimeZone = 'UTC'")
         con.execute(_DDL)
@@ -128,6 +150,43 @@ class Engine:
         )
         return con
 
+    def compute_all(self) -> dict[int, results.ResultsOut]:
+        """Every day's results through the real pipeline; the data is freed afterwards."""
+        con = self._connect()
+        try:
+            out = {}
+            for day in range(1, self.max_day + 1):
+                cut = EPOCH + timedelta(days=day)
+                con.execute(
+                    "CREATE OR REPLACE TEMP VIEW events AS SELECT * FROM all_events"
+                    f" WHERE client_ts < TIMESTAMPTZ '{cut.isoformat()}'"
+                )
+                out[day] = results.analyze(con, self.experiment(), self.look_ns(day), [], cut)
+            return out
+        finally:
+            con.close()
+
+    def precomputed_path(self) -> Path:
+        return PRECOMPUTED_DIR / f"{self.scenario.id}.json.gz"
+
+    def load_precomputed(self) -> dict[int, results.ResultsOut] | None:
+        path = self.precomputed_path()
+        if not path.exists():
+            return None
+        data = json.loads(gzip.decompress(path.read_bytes()))
+        if data.get("fingerprint") != self.fingerprint:
+            log.warning("precomputed playground results for %s are stale; computing live",
+                        self.scenario.id)  # fmt: skip
+            return None
+        return {int(d): results.ResultsOut.model_validate(r) for d, r in data["days"].items()}
+
+    def dump_precomputed(self, days: dict[int, results.ResultsOut]) -> bytes:
+        by_day = {str(d): r.model_dump(mode="json") for d, r in sorted(days.items())}
+        body = {"fingerprint": self.fingerprint, "scenario": self.scenario.id,
+                "is_simulated": True, "days": by_day}  # fmt: skip
+        # mtime=0: the same results always give the same bytes.
+        return gzip.compress(json.dumps(body, sort_keys=True).encode(), mtime=0)
+
     def look_ns(self, day: int) -> list[int]:
         """Units exposed at each look: one look at the end of each day played."""
         return [self.scenario.daily_units * d for d in range(1, day + 1)]
@@ -138,28 +197,25 @@ class Engine:
         return day
 
     def results(self, day: int) -> results.ResultsOut:
-        """Results at the end of `day`, after looking once a day (cached: deterministic)."""
+        """Results at the end of `day`, after looking once a day (deterministic)."""
         day = self._check_day(day)
         with self._lock:
-            if day not in self._cache:
-                cut = EPOCH + timedelta(days=day)
-                con = self._con
-                con.execute(
-                    "CREATE OR REPLACE TEMP VIEW events AS SELECT * FROM all_events"
-                    f" WHERE client_ts < TIMESTAMPTZ '{cut.isoformat()}'"
-                )
-                self._cache[day] = results.analyze(
-                    con, self.experiment(), self.look_ns(day), [], cut
-                )
+            if not self._cache:
+                self._cache = self.load_precomputed() or self.compute_all()
             return self._cache[day]
 
     def warm(self) -> None:
-        for day in range(1, self.max_day + 1):
-            self.results(day)
+        self.results(1)
 
     # --- peeking ----------------------------------------------------------------------
 
     def ship_check(self, day: int) -> ShipCheckOut:
+        """Deterministic per day, so computed once per process."""
+        if day not in self._ship:
+            self._ship[day] = self._ship_check(day)
+        return self._ship[day]
+
+    def _ship_check(self, day: int) -> ShipCheckOut:
         r = self.results(day)
         looks = self.look_ns(day)
         primary = r.comparisons[0].primary if r.comparisons else None

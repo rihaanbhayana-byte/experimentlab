@@ -205,29 +205,38 @@ WritableKey = Annotated[str, Depends(writable_key)]
 
 
 class SandboxRateLimit:
-    """At most `per_hour` new sandboxes per client address, held in memory only (never
-    stored or logged)."""
+    """At most `per_hour` new sandboxes per client address and `total_per_hour` for
+    everyone, held in memory only (addresses are never stored or logged). The total cap
+    matters behind a proxy, where the client address comes from a header a client could
+    forge (D-061)."""
 
-    def __init__(self, per_hour: int) -> None:
+    def __init__(self, per_hour: int, total_per_hour: int = 300) -> None:
         self.per_hour = per_hour
+        self.total_per_hour = total_per_hour
         self._seen: dict[str, deque[float]] = {}
+        self._all: deque[float] = deque()
         self._lock = threading.Lock()
 
     def allow(self, client: str) -> bool:
         now = time.monotonic()
         with self._lock:
+            while self._all and now - self._all[0] > 3600:
+                self._all.popleft()
+            for key in [k for k, q in self._seen.items() if not q or now - q[-1] > 3600]:
+                del self._seen[key]  # forget idle addresses, so the map can't grow forever
             q = self._seen.setdefault(client, deque())
             while q and now - q[0] > 3600:
                 q.popleft()
-            if len(q) >= self.per_hour:
+            if len(q) >= self.per_hour or len(self._all) >= self.total_per_hour:
                 return False
             q.append(now)
+            self._all.append(now)
             return True
 
 
 def get_duck(request: Request) -> Iterator[duckdb.DuckDBPyConnection]:
     """DuckDB with the Postgres tables attached read-only (D-020), one per request."""
-    con = analytics.connect_postgres(request.app.state.settings.database_url)
+    con = request.app.state.duck.cursor()
     try:
         yield con
     finally:
@@ -241,13 +250,13 @@ class LazyDuck:
     """Attaches DuckDB only when first needed (D-049): list pages served from the summary
     cache skip the ~50-80 ms attach entirely."""
 
-    def __init__(self, database_url: str) -> None:
-        self._url = database_url
+    def __init__(self, shared: analytics.SharedPostgres) -> None:
+        self._shared = shared
         self._con: duckdb.DuckDBPyConnection | None = None
 
     def get(self) -> duckdb.DuckDBPyConnection:
         if self._con is None:
-            self._con = analytics.connect_postgres(self._url)
+            self._con = self._shared.cursor()
         return self._con
 
     def close(self) -> None:
@@ -256,7 +265,7 @@ class LazyDuck:
 
 
 def get_lazy_duck(request: Request) -> Iterator[LazyDuck]:
-    lazy = LazyDuck(request.app.state.settings.database_url)
+    lazy = LazyDuck(request.app.state.duck)
     try:
         yield lazy
     finally:
@@ -374,7 +383,10 @@ def create_app(
     if settings is None:
         # A real run (uvicorn --factory): stop at once, with one clear message, if the
         # database can't be used, instead of a 30 s pool timeout or failing pages (D-056).
-        settings = Settings.from_env()
+        try:
+            settings = Settings.from_env()
+        except ValueError as e:  # e.g. production settings that would be unsafe in public
+            raise SystemExit(f"ExperimentLab API can't start: {e}") from None
         try:
             db_check.check_database(settings.database_url)
         except db_check.DatabaseConfigError as e:
@@ -400,12 +412,16 @@ def create_app(
         try:
             yield
         finally:
+            app.state.duck.close()
             pool.close()
 
-    app = FastAPI(title="ExperimentLab API", version=API_VERSION, lifespan=lifespan)
+    app = FastAPI(title="ExperimentLab API", version=API_VERSION, lifespan=lifespan, debug=False)
     app.state.settings = settings
     app.state.summary_cache = SummaryCache()
-    app.state.sandbox_rate = SandboxRateLimit(settings.sandboxes_per_hour)
+    app.state.duck = analytics.SharedPostgres(settings.database_url)
+    app.state.sandbox_rate = SandboxRateLimit(
+        settings.sandboxes_per_hour, settings.sandboxes_per_hour_total
+    )
     app.state.last_purge = 0.0
 
     def _purge() -> None:
@@ -469,6 +485,13 @@ def create_app(
             else "The AI analyst isn't configured: set GROQ_API_KEY and/or GEMINI_API_KEY."
         )
         return JSONResponse({"detail": detail}, status_code=503)
+
+    @app.exception_handler(Exception)
+    async def _unexpected(request: Request, exc: Exception) -> JSONResponse:
+        """Anything unhandled: logged in full on the server, never shown to the client (no
+        stack traces, paths or SQL in responses, D-061)."""
+        log.error("unhandled error on %s %s", request.method, request.url.path, exc_info=exc)
+        return JSONResponse({"detail": "Something went wrong on the server."}, status_code=500)
 
     @app.exception_handler(store.ConflictError)
     async def _conflict(_: Request, exc: store.ConflictError) -> JSONResponse:
@@ -620,7 +643,7 @@ def create_app(
         """Startup warm-up: one pass over every experiment fills the summary cache."""
         try:
             with app.state.pool.connection() as conn:
-                duck = LazyDuck(settings.database_url)
+                duck = LazyDuck(app.state.duck)
                 try:
                     _summaries(conn, duck)
                 finally:

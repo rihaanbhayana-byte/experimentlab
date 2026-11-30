@@ -1,7 +1,8 @@
 // Public landing page (docs/design.md §5.1). No sidebar, no data calls: it only links into
 // the app. The live-experiment card is an honest placeholder until Phase 6 (no fake data).
-import type { ReactElement } from 'react'
+import { useEffect, type ReactElement } from 'react'
 import { Link } from 'react-router-dom'
+import { warmUpApi } from '../api/client'
 import { SimulatedBadge } from '../components/Badges'
 import { ArrowIcon, FlaskIcon, LockIcon, Logo, OfflineOnlineIcon, RunningIcon, ScaleIcon } from '../components/icons'
 import { ThemeToggle } from '../components/Layout'
@@ -11,6 +12,8 @@ import { paths } from '../routes'
 const PROOF_ICONS = [LockIcon, ScaleIcon, FlaskIcon, OfflineOnlineIcon]
 
 export function Landing(): ReactElement {
+  // Wake the API (free hosting sleeps when idle) while the visitor reads the page.
+  useEffect(() => { warmUpApi() }, [])
   return (
     <div className="landing">
       <header className="landing-head">
