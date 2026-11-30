@@ -92,6 +92,8 @@ export interface Experiment {
   key: string
   name: string
   is_simulated: boolean
+  /** In a personal sandbox: always simulated, private to the browser that made it. */
+  is_sandbox?: boolean
   created_at: string
   status: ExperimentStatus
   started_at: string | null
@@ -105,6 +107,7 @@ export interface ExperimentSummary {
   key: string
   name: string
   is_simulated: boolean
+  is_sandbox?: boolean
   created_at: string
   status: ExperimentStatus
   primary_metric: { key: string; type: MetricType; direction: Direction }
@@ -431,4 +434,8 @@ export interface ApiHealth {
   status: string
   version?: string
   api_revision?: number
+  /** Revision 3+: whether the API's database answers. */
+  database?: 'ok' | 'unreachable'
+  /** Revision 3+: whether an AI provider key is configured (no LLM is called). */
+  ai?: { configured: boolean; providers: string[] }
 }

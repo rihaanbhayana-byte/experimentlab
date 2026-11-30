@@ -186,7 +186,9 @@ def test_plan_and_offline_eval_changes_invalidate(
 def test_health_reports_version_and_revision(client: TestClient) -> None:
     body = client.get("/health").json()
     assert body["status"] == "ok"
-    assert body["api_revision"] == 2 and body["version"]
+    from app.main import API_REVISION
+
+    assert body["api_revision"] == API_REVISION and body["version"]
 
 
 def test_dashboard_requires_the_api_revision_this_api_serves() -> None:

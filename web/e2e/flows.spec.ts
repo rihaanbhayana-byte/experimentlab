@@ -180,16 +180,72 @@ test('studio: guided steps, plain-English review, lock with a fingerprint, then 
   await expect(row.locator('[data-experiment-status="locked"]')).toBeVisible()
 })
 
-test('studio: writes without the admin token are refused with a clear next step', async ({ page }) => {
+test('sandbox: with no admin token, create, save, lock and run an experiment, private to this browser', async ({ page, browser }) => {
   await page.goto('/app/experiments/new')
-  await page.getByLabel('Name').fill('No token')
+  await expect(page.getByRole('link', { name: /Sandbox mode/ })).toBeVisible()
+  // Said up front, before any typing: where this saves and that no token is needed.
+  await expect(page.locator('[data-sandbox-note]')).toContainText('no admin token needed')
+  await page.getByLabel('Name').fill('Sandbox checkout copy')
+  await page.getByLabel('What will change?').fill('A shorter checkout page')
+  await page.getByLabel('For whom?').fill('first-time buyers')
+  await page.getByLabel('Why do you expect it to work?').fill('fewer words, fewer drop-offs')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByLabel('Primary metric name').fill('purchased')
+  await page.getByRole('button', { name: 'Next' }).click()
+  await page.getByRole('button', { name: 'Save and review' }).click()
+  await page.waitForURL(/\/app\/experiments\/v[0-9a-f]{8}-sandbox-checkout-copy/)
+  const key = new URL(page.url()).pathname.split('/')[3]
+  await page.getByRole('button', { name: /Lock plan/ }).click()
+  await page.getByRole('dialog', { name: 'Lock this plan?' }).getByRole('button', { name: 'Lock plan' }).click()
+  await page.getByRole('button', { name: 'Start experiment' }).click()
+  await page.getByRole('dialog', { name: 'Start the experiment?' }).getByRole('button', { name: 'Start experiment' }).click()
+  const meta = page.locator('.page-head .meta')
+  await expect(meta).toContainText('Running')
+  await expect(meta).toContainText('Sandbox')
+  await expect(meta).toContainText('Simulated')
+
+  // In this browser's list, labeled; another browser (another sandbox) can't see or open it.
+  await page.goto('/app/experiments')
+  await expect(page.locator(`tr[data-key="${key}"]`)).toContainText('Sandbox')
+  const other = await browser.newPage()
+  await other.goto('/app/experiments')
+  await expect(other.locator('tr[data-key]').first()).toBeVisible()
+  await expect(other.locator(`tr[data-key="${key}"]`)).toHaveCount(0)
+  await other.goto(`/app/experiments/${key}`)
+  await expect(other.getByRole('alert')).toContainText('not found')
+  await other.close()
+})
+
+test('studio: a wrong admin token says what to do and offers Settings or the sandbox', async ({ page }) => {
+  await page.goto('/app/settings')
+  await page.getByRole('button', { name: 'Set admin token' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Admin token' })
+  await dialog.getByLabel('Token').fill('not-the-right-token-'.repeat(2))
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await page.goto('/app/experiments/new')
+  await page.getByLabel('Name').fill('Wrong token')
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByRole('button', { name: 'Save and review' }).click()
   const alert = page.getByRole('alert')
-  await expect(alert).toContainText('Set the admin token')
-  await alert.getByRole('button', { name: 'Set admin token' }).click()
-  await expect(page.getByRole('dialog', { name: 'Admin token' })).toBeVisible()
+  await expect(alert).toContainText("You can't save yet. Add your admin token in Settings, or try the sandbox.")
+  await expect(alert.getByRole('link', { name: 'Open Settings' })).toBeVisible()
+  await alert.getByRole('button', { name: 'Use the sandbox' }).click()
+  await expect(page.getByRole('link', { name: /Sandbox mode/ })).toBeVisible()
+  // Nothing typed is lost: back on step 1, the name is still there.
+  await page.getByRole('list', { name: 'Steps' }).getByRole('button').first().click()
+  await expect(page.getByLabel('Name')).toHaveValue('Wrong token')
+})
+
+test('status footer: API, Database and AI with a fix on hover', async ({ page }) => {
+  await page.goto('/app')
+  const footer = page.getByRole('contentinfo', { name: 'System status' })
+  await expect(footer.locator('[data-status="API"]')).toHaveAttribute('data-ok', 'true')
+  await expect(footer.locator('[data-status="Database"]')).toHaveAttribute('data-ok', 'true')
+  const ai = footer.locator('[data-status="AI"]')
+  await ai.hover()
+  await expect(ai.getByRole('tooltip')).toBeVisible()
+  await expect(ai.getByRole('tooltip')).toContainText('AI:')
 })
 
 test('decision memo renders as a document and downloads as Markdown', async ({ page }) => {

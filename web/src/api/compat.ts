@@ -4,7 +4,7 @@
 import { api, API_URL, ApiError } from './client'
 import type { ApiHealth } from './types'
 
-export const REQUIRED_API_REVISION = 2
+export const REQUIRED_API_REVISION = 3
 
 export type ApiState = 'ok' | 'stale' | 'unreachable'
 

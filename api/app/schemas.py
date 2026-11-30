@@ -293,6 +293,8 @@ class ExperimentOut(BaseModel):
     key: str
     name: str
     is_simulated: bool
+    # In a personal sandbox (migration 006): always simulated, private to its browser.
+    is_sandbox: bool = False
     created_at: datetime
     status: ExperimentStatus
     started_at: datetime | None
@@ -334,6 +336,7 @@ class ExperimentSummary(BaseModel):
     key: str
     name: str
     is_simulated: bool
+    is_sandbox: bool = False
     created_at: datetime
     status: ExperimentStatus
     primary_metric: PrimaryMetricSummary
@@ -463,3 +466,11 @@ class DecisionRecordOut(BaseModel):
     decided_by: str
     sha256: str
     created_at: datetime
+
+
+class SandboxOut(BaseModel):
+    """A new personal sandbox. The token is shown once; the API stores only its hash."""
+
+    token: str
+    expires_at: datetime
+    max_experiments: int

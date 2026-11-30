@@ -722,3 +722,30 @@ Record of significant technical and product decisions. Add new entries at the bo
   - reusing the test containers (thrown away after each run)
   - checking only in the lifespan (uvicorn prints a long traceback, and the port is already bound)
 - **Consequences:** Docker Desktop must be running for local use, as it already must be for the tests. Port 5432 must be free on the machine. Free tier: no change (local only).
+
+## D-050: Personal sandboxes (sandbox mode), pulled forward from Part 3
+- **Date:** 2026-11-29
+- **Phase:** 5.5. The user asked for it ahead of Part 2: "Demo mode by default locally: if no admin token is set, the dashboard works in a personal sandbox." This builds design.md §7.1 to §7.3 as approved; the purge (§7.4) stays in Part 3.
+- **Status:** accepted
+- **Decision:**
+  - **Migration 006:** `workspaces` (one `owner` row; `visitor` rows store only the token's SHA-256 and an expiry), and `experiments.workspace_id`, added with a constant default so existing rows join the owner workspace and no immutability trigger fires. Triggers force `is_simulated` on sandbox experiments (rule 5), limit a sandbox to 5 experiments, and reject ingested events for sandbox experiments. Workspaces can't be updated, deleted or truncated.
+  - **Identity:** `POST /visitor` returns a random 256-bit token once, rate-limited in memory to 10 per client address per hour (the address is never stored or logged). The browser keeps it in localStorage and sends `Authorization: Visitor <token>`. Lifetime: 24 hours (`EXPERIMENTLAB_SANDBOX_HOURS`).
+  - **Authorization** (`app/main.py`: `get_actor`, `readable_key`, `writable_key`, `require_writer`): the owner (admin token) reads everything and changes owner-workspace experiments; a sandbox reads the shared experiments and its own, changes only its own; another sandbox's experiment is a 404, and lists are filtered in SQL (`store.list_fingerprints`, `list_activity` and `list_experiment_keys` take the workspaces). Sandbox keys are namespaced `v<8 hex>-<key>`. An unknown or expired sandbox token is a 401 with "sandbox expired or unknown"; the dashboard then starts a new sandbox and retries once.
+  - **Not in sandboxes yet:** the AI reviewer and Conclude stay owner-only (403 with a plain message) until Part 4 adds visitor AI quotas (D-046 condition 4).
+  - **Dashboard:** no admin token means sandbox mode. The first save creates the sandbox; the header shows "Sandbox mode"; the new-experiment page says where it saves before anything is typed; sandbox experiments carry Sandbox and Simulated badges. "Can't save" errors (401, and the 503 for an API without a token) read "You can't save yet. Add your admin token in Settings, or try the sandbox." with Open Settings and, if a token is set, Use the sandbox. In admin mode, reads send the token too, so lists are the owner's.
+  - **API revision 3** (`POST /visitor`, `/health` database and AI fields).
+- **Not yet (Part 3):** purging expired sandboxes (§7.4). Until then, expired sandbox rows stay in the database, invisible to everyone but the owner's direct links. That is fine locally; **purge must be built before any public deployment** (Phase 6 gate).
+- **Alternatives:** a sandbox flag in the browser only (the API would still need the admin token, so nothing could be saved); auto-creating a sandbox on page load (creates rows for visitors who never write); no expiry locally (diverges from the approved design).
+- **Consequences:** the authorization matrix is tested in `tests/test_sandbox.py` (owner, two sandboxes, an expired sandbox and anonymous). Wizard requirements 1 and 2 from the user's Part 3 list are met by sandbox mode: nobody fills in a form and then finds they can't save.
+
+## D-057: `make dev` and the status footer
+- **Date:** 2026-11-29
+- **Phase:** 5.5 (local run support, user request)
+- **Status:** accepted
+- **Decision:**
+  - **`make dev`** (`Makefile` → `scripts/dev.sh`, bash 3.2 compatible for macOS): checks for Docker, uv and Node, that Docker is running, and that ports 8000, 5174 and 5432 are free, each failing with one sentence saying what to do. Then it creates `.env` if missing, installs dependencies on first run, starts Postgres (`docker compose up -d --wait`), migrates, seeds, and runs the API (`--reload`, :8000) and Vite (:5174) with `[api]`/`[web]`-prefixed logs. It waits until both answer, then prints "Ready. Open http://localhost:5174/app". Ctrl+C, or either process exiting, stops both and the database container (data kept in the volume).
+  - It exports `DATABASE_URL` (the local Docker database) and `EXPERIMENTLAB_DASHBOARD_ORIGIN` (:5174) so they win over `.env` (uv's `--env-file` doesn't override the environment), so a Neon URL in `.env` is never migrated or seeded by `make dev`.
+  - **Status footer** (`StatusFooter` in `components/ApiStatus.tsx`): API, Database and AI with ✓ or ✗, an overall dot (red when the API or database is down, amber when only AI is missing), and a one-line fix on hover or keyboard focus (a tooltip tied with `aria-describedby`). It reads `/health`, which now reports `database` (a 2 s check that never blocks on the pool) and whether an AI provider key is configured (no LLM call). Rechecked every 30 s while the tab is visible.
+- **Alternatives:** a root `package.json` with `concurrently` (a new dependency for what a short script does); docker compose for the API and web too (slower reloads, and Python and Node images to download).
+- **Consequences:** `make` ships with the macOS command-line tools. The README's "Run locally" is two steps.
+

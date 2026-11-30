@@ -19,10 +19,11 @@ import { GLOSSARY } from '../copy/glossary'
 import { GUIDE_STEPS } from '../copy/guide'
 import { SHELL } from '../copy/shell'
 import { experimentHome, paths } from '../routes'
-import { ApiStatusDialog, StaleApiBanner } from './ApiStatus'
-import { SimulatedBadge } from './Badges'
+import { ApiStatusDialog, StaleApiBanner, StatusFooter } from './ApiStatus'
+import { SandboxBadge, SimulatedBadge } from './Badges'
 import {
   BookIcon,
+  BoxIcon,
   ChevronIcon,
   CloseIcon,
   CollapseIcon,
@@ -393,7 +394,7 @@ function MobileDrawer({ open, onClose }: { open: boolean; onClose: () => void })
 
 export const openSearch = (): void => { window.dispatchEvent(new Event('experimentlab-open-search')) }
 
-interface Hit { id: string; label: string; sub?: string; to: string; simulated?: boolean }
+interface Hit { id: string; label: string; sub?: string; to: string; simulated?: boolean; sandbox?: boolean }
 
 const MODULE_HITS: Hit[] = [
   { id: 'm-overview', label: 'Overview', to: paths.overview },
@@ -407,7 +408,7 @@ const MODULE_HITS: Hit[] = [
 export function searchHits(q: string, experiments: ExperimentSummary[]): Hit[] {
   const n = q.trim().toLowerCase()
   const exp: Hit[] = experiments.map((s) => ({
-    id: `e-${s.key}`, label: s.name, sub: s.hypothesis || s.key, to: experimentHome(s), simulated: s.is_simulated,
+    id: `e-${s.key}`, label: s.name, sub: s.hypothesis || s.key, to: experimentHome(s), simulated: s.is_simulated, sandbox: s.is_sandbox,
   }))
   if (!n) return [...MODULE_HITS, ...exp.slice(0, 6)]
   const match = (h: Hit, extra = '') => `${h.label} ${h.sub ?? ''} ${extra}`.toLowerCase().includes(n)
@@ -460,6 +461,7 @@ function SearchDialog(): ReactElement {
           <li key={h.id} id={`${listId}-${h.id}`} role="option" aria-selected={i === active}
             className={i === active ? 'on' : ''} onMouseEnter={() => setActive(i)} onClick={() => go(h)}>
             <span className="search-label">{h.label}</span>
+            {h.sandbox && <SandboxBadge compact />}
             {h.simulated && <SimulatedBadge />}
             {h.sub && <span className="search-sub faint small">{h.sub}</span>}
           </li>
@@ -487,6 +489,12 @@ function Header({ head, onMenu }: { head: PageHead | null; onMenu: () => void })
           <span className="search-btn-label">Search</span>
           <kbd className="kbd">⌘K</kbd>
         </button>
+        {!token && (
+          <Link to={paths.settings} className="mode-chip" data-mode="sandbox"
+            title="Sandbox mode: you can create, save, lock and run experiments with no admin token. They're private to this browser and expire after 24 hours.">
+            <BoxIcon width={14} height={14} />Sandbox mode
+          </Link>
+        )}
         <ThemeToggle />
         <Link to={paths.settings} className="icon-btn" aria-label={token ? 'Settings (admin token set)' : 'Settings'} title="Settings">
           <GearIcon width={18} height={18} />
@@ -517,6 +525,7 @@ export function Layout(): ReactElement {
             <StaleApiBanner />
             <Outlet />
           </main>
+          <StatusFooter />
         </div>
       </div>
       <MobileDrawer open={drawer} onClose={() => setDrawer(false)} />

@@ -549,10 +549,21 @@ def test_one_broken_experiment_does_not_hide_the_others(
 
     monkeypatch.setattr(results_module, "analyze", flaky)
     # An empty summary cache (D-049): unchanged data would otherwise be served from cache
-    # without reaching the injected failure. monkeypatch restores the session's cache.
+    # without reaching the injected failure. Restored by hand: monkeypatch's undo deletes
+    # attributes of a Starlette State instead of restoring them.
     from app.summary_cache import SummaryCache
 
-    monkeypatch.setattr(client.app.state, "summary_cache", SummaryCache())  # type: ignore[attr-defined]
+    state = client.app.state  # type: ignore[attr-defined]
+    session_cache = state.summary_cache
+    state.summary_cache = SummaryCache()
+    try:
+        _broken_experiment_checks(client, monkeypatch, results_module, real)
+    finally:
+        state.summary_cache = session_cache
+
+
+def _broken_experiment_checks(client: TestClient, monkeypatch: pytest.MonkeyPatch,
+                              results_module: Any, real: Any) -> None:  # fmt: skip
     rows = {s["key"]: s for s in client.get("/experiments").json()}
     assert rows["ai-product-recs"]["verdict"] == "error"
     assert "more than one variant" in rows["ai-product-recs"]["headline"]

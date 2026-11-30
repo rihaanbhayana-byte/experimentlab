@@ -779,6 +779,8 @@ Loading states are skeletons shaped like the final layout, everywhere, including
 
 ## 7. Visitor sandboxes
 
+**Status (2026-11-29): §7.1 to §7.3 built ahead of Part 3 at the user's request, as sandbox mode (D-050). The route is `POST /visitor`. §7.4 (purge) is still Part 3, and the AI reviewer and Conclude stay owner-only until Part 4's quotas.**
+
 ### 7.1 Model (migration 006)
 
 - `workspaces(id, kind 'owner'|'visitor', token_sha256, created_at, expires_at)`. One `owner` row is created by the migration. Visitors get `expires_at = created_at + 24h`.

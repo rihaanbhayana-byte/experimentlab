@@ -4,6 +4,7 @@ import { READINESS_LABEL } from '../copy/overview'
 import { VERDICT_LABEL } from '../format'
 import {
   AlertIcon,
+  BoxIcon,
   CheckIcon,
   ClockIcon,
   ConcludedIcon,
@@ -110,6 +111,16 @@ export function SimulatedBadge({ compact = false }: { compact?: boolean }): Reac
     <span className={`badge sim${compact ? ' compact' : ''}`} title="Simulated data: synthetic users, not real-user results">
       <FlaskIcon />
       Simulated
+    </span>
+  )
+}
+
+/** A personal-sandbox experiment (D-050). Always shown with the Simulated badge. */
+export function SandboxBadge({ compact = false }: { compact?: boolean }): ReactElement {
+  return (
+    <span className={`badge sandbox${compact ? ' compact' : ''}`} title="In your personal sandbox: private to this browser, expires after 24 hours">
+      <BoxIcon />
+      Sandbox
     </span>
   )
 }

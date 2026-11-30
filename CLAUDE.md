@@ -105,6 +105,7 @@ uv run pytest tests/test_x.py -k name   # run a subset
 uv run ruff check .         # lint
 uv run ruff format .        # format
 uv run pytest -m "not db"               # everything that doesn't need Docker
+make dev                                                              # (repo root) the whole local stack in one command (D-057; README "Run locally")
 docker compose up -d --wait                                           # (repo root) start local Postgres (D-056; README "Run locally")
 uv run --env-file ../.env python -m app.migrate                       # apply DB migrations
 uv run --env-file ../.env uvicorn app.main:create_app --factory --reload   # run the API locally (always with --reload)
@@ -220,5 +221,6 @@ The API must allow the dashboard origin (`EXPERIMENTLAB_DASHBOARD_ORIGIN`, defau
 - **Part 1 (done):** tokens v2 (indigo accent; cyan dashed "Simulated"; `contrast.test.ts` covers text 4.5:1, controls 3:1 and dark-block parity, D-047), Lucide icons, sidebar shell at `/app` with v1 redirects, landing at `/`, Overview (`GET /overview`, `GET /activity`, readiness and guardrail roll-ups in `app/overview.py`, D-048).
 - **Routes:** build in-app paths with `web/src/routes.ts`; pages set breadcrumbs with `usePageHeader`/`<PageHeader>`.
 - **Fixtures:** re-record web fixtures with `uv run python -m scripts.record_web_fixtures` (Docker).
-- **Local run (D-056):** `docker-compose.yml` runs Postgres on 127.0.0.1:5432; start commands are in `README.md` ("Run locally"). The API exits at startup with one clear line if `DATABASE_URL` is a placeholder, unreachable or unmigrated (`app/db_check.py`).
+- **Local run (D-056, D-057):** `make dev` from the repo root (`scripts/dev.sh`) starts Docker Postgres (`docker-compose.yml`, 127.0.0.1:5432), migrates, seeds, and runs the API (:8000, reload) and dashboard (:5174) together; Ctrl+C stops all. The API exits at startup with one clear line if `DATABASE_URL` is a placeholder, unreachable or unmigrated (`app/db_check.py`).
+- **Sandbox mode (D-050, migration 006):** with no admin token the dashboard saves to a personal sandbox (`POST /visitor`, `Authorization: Visitor <token>`). Every per-experiment endpoint must take `ReadableKey` or `WritableKey`, and every list must filter by `actor.workspaces`; `tests/test_sandbox.py` holds the authorization matrix. Purging expired sandboxes is Part 3 and must exist before any public deploy.
 - **List speed and API revision (D-049):** list summaries are cached by fingerprint (`app/summary_cache.py`); anything new that results depend on must be added to `store.list_fingerprints`. When the dashboard starts needing a new route, bump `API_REVISION` in `app/main.py` and `REQUIRED_API_REVISION` in `web/src/api/compat.ts` together (a test checks).

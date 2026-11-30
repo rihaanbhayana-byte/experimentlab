@@ -7,48 +7,32 @@ Decisions: [`docs/decisions.md`](docs/decisions.md). Contributor guide: [`CLAUDE
 
 ## Run locally
 
-Needs Docker Desktop (running), [uv](https://docs.astral.sh/uv/) and Node.js.
+1. Open **Docker Desktop** and wait until it says it's running.
+2. From the repository root, run:
 
-**Every time**, from the repository root, in two terminals:
+   ```bash
+   make dev
+   ```
 
-```bash
-# 1. Database + API (http://localhost:8000), auto-reloads on code changes
-docker compose up -d --wait && cd api && uv run --env-file ../.env python -m app.migrate && uv run --env-file ../.env uvicorn app.main:create_app --factory --reload --port 8000
-```
+Then open <http://localhost:5174/app>. Ctrl+C stops everything.
 
-```bash
-# 2. Dashboard (http://localhost:5174/app)
-cd web && npm run dev -- --port 5174
-```
+`make dev` starts Postgres in Docker, applies migrations, seeds three **Simulated** example
+experiments (skipping ones that exist), and runs the API (port 8000, auto-reload) and the
+dashboard (port 5174) with their logs combined. The first run also creates `.env` from
+`.env.example` and installs dependencies; it needs [uv](https://docs.astral.sh/uv/) and
+Node.js. If Docker isn't running or a port is taken, it says what to do in one sentence.
 
-Then open <http://localhost:5174/app>.
+**No setup needed to try it.** With no admin token, the dashboard runs in **sandbox mode**:
+you can create, save, lock and run experiments in a personal sandbox. They're labeled
+Sandbox and Simulated, private to that browser, receive no real traffic, and expire after
+24 hours. The admin token (`EXPERIMENTLAB_ADMIN_TOKEN` in `.env`, pasted into Settings) is
+only for real experiments.
 
-**First time only**, before the two commands above:
+The footer shows whether the API, the database and AI are working; hover over one for the
+fix. AI needs `GROQ_API_KEY` or `GEMINI_API_KEY` in `.env` (free tiers).
 
-```bash
-cp .env.example .env    # then set DATABASE_URL (below) and EXPERIMENTLAB_DASHBOARD_ORIGIN=http://localhost:5174
-(cd api && uv sync) && (cd web && npm install)
-docker compose up -d --wait
-cd api && uv run --env-file ../.env python -m app.migrate && uv run --env-file ../.env python -m scripts.seed_demo
-```
-
-`DATABASE_URL` for the local Docker database (from `docker-compose.yml`; it only listens
-on 127.0.0.1):
-
-```
-DATABASE_URL=postgresql://experimentlab:experimentlab@localhost:5432/experimentlab
-```
-
-The seed adds three **Simulated** example experiments so the Overview and Experiments
-pages have content; it skips experiments that already exist. Data stays in the
-`experimentlab-pgdata` Docker volume across restarts. To stop the database:
-`docker compose down` (add `-v` to delete its data).
-
-If the API can't use the database (a placeholder `DATABASE_URL`, Postgres not running,
-or migrations not applied) it stops at startup with one line saying what to run.
-
-Writes in the dashboard (creating, locking, starting experiments) need
-`EXPERIMENTLAB_ADMIN_TOKEN` in `.env` (at least 32 characters), pasted into Settings.
+`make dev` always uses the local Docker database. Its data stays in the
+`experimentlab-pgdata` volume across restarts; `docker compose down -v` deletes it.
 
 ## Tests
 

@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { ExperimentSummary } from '../api/types'
-import { SimulatedBadge, StatusIcon, VerdictBadge } from '../components/Badges'
+import { SandboxBadge, SimulatedBadge, StatusIcon, VerdictBadge } from '../components/Badges'
 import { ErrorBox } from '../components/ErrorBox'
 import { FlagIcon, PlusIcon } from '../components/icons'
 import { HowItWorksButton, usePageHeader } from '../components/Layout'
@@ -87,6 +87,7 @@ function Row({ s, onOpen }: { s: ExperimentSummary; onOpen: () => void }): React
         {stoppedShort && <div className="small muted" style={{ marginTop: 2 }}>{HOME.stoppedEarly(fmtProgress(s.progress))}</div>}
         {s.status !== 'draft' && s.status !== 'locked' && <div className="small muted row-reason">{s.headline}</div>}
         <div className="row" style={{ gap: 6, marginTop: 4 }}>
+          {s.is_sandbox && <SandboxBadge />}
           {s.is_simulated && <SimulatedBadge />}
           {s.amended && <span className="badge outline" title="The plan was changed after locking">Amended</span>}
         </div>

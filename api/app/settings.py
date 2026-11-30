@@ -29,6 +29,9 @@ class Settings:
     # after a restart is fast (D-049). On for real runs; tests construct Settings directly
     # and leave it off, so no background thread races the database.
     warm_summary_cache: bool = False
+    # Personal sandboxes (D-050): lifetime, and new sandboxes per client address per hour.
+    sandbox_hours: float = 24.0
+    sandboxes_per_hour: int = 10
 
     def __post_init__(self) -> None:
         if not self.database_url:
@@ -60,4 +63,5 @@ class Settings:
             groq_model=os.environ.get("GROQ_MODEL") or DEFAULT_GROQ_MODEL,
             gemini_model=os.environ.get("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL,
             warm_summary_cache=os.environ.get("EXPERIMENTLAB_WARM_CACHE", "1") != "0",
+            sandbox_hours=float(os.environ.get("EXPERIMENTLAB_SANDBOX_HOURS") or 24),
         )

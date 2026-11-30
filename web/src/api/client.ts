@@ -1,6 +1,12 @@
-// Thin fetch wrapper for the ExperimentLab API. Reads are public; writes send the admin
-// token, which the user pastes into the Admin dialog. It lives in sessionStorage only
-// (D-027), so it is gone when the tab closes and is never written to disk by the app.
+// Thin fetch wrapper for the ExperimentLab API.
+//
+// Two modes (D-050):
+// - Admin: the user pasted the admin token (sessionStorage only, D-027: gone when the tab
+//   closes). Every request sends it; writes change real experiments.
+// - Sandbox (the default with no admin token): the first write creates a personal sandbox
+//   (POST /visitor) and keeps its token in localStorage. Every request then sends it, so
+//   lists include the sandbox's own experiments. Sandbox experiments are always simulated
+//   and private to this browser.
 import type {
   ActivityItem,
   ApiHealth,
@@ -42,6 +48,50 @@ export function setAdminToken(token: string | null): void {
   window.dispatchEvent(new Event('experimentlab-token'))
 }
 
+export type WriteMode = 'admin' | 'sandbox'
+
+/** Admin with an admin token, otherwise sandbox. */
+export function writeMode(): WriteMode {
+  return getAdminToken() ? 'admin' : 'sandbox'
+}
+
+const SANDBOX_KEY = 'experimentlab_sandbox'
+/** The API's 401 detail for an unknown or expired sandbox token (app/main.py). */
+export const SANDBOX_GONE = 'sandbox expired or unknown'
+
+export interface SandboxInfo { token: string; expires_at: string; max_experiments: number }
+
+export function getSandbox(): SandboxInfo | null {
+  try {
+    const raw = localStorage.getItem(SANDBOX_KEY)
+    return raw ? (JSON.parse(raw) as SandboxInfo) : null
+  } catch {
+    return null
+  }
+}
+
+function setSandbox(info: SandboxInfo | null): void {
+  try {
+    if (info) localStorage.setItem(SANDBOX_KEY, JSON.stringify(info))
+    else localStorage.removeItem(SANDBOX_KEY)
+  } catch {
+    /* storage blocked: a new sandbox per page load */
+  }
+  window.dispatchEvent(new Event('experimentlab-sandbox'))
+}
+
+let creatingSandbox: Promise<SandboxInfo> | null = null
+
+/** The browser's sandbox, created on first need. */
+function ensureSandbox(): Promise<SandboxInfo> {
+  const have = getSandbox()
+  if (have) return Promise.resolve(have)
+  creatingSandbox ??= request<SandboxInfo>('POST', '/visitor', undefined, false, 'none')
+    .then((info) => { setSandbox(info); return info })
+    .finally(() => { creatingSandbox = null })
+  return creatingSandbox
+}
+
 export class ApiError extends Error {
   readonly status: number
   readonly details: string[]
@@ -80,12 +130,30 @@ function describe(status: number, body: unknown): ApiError {
   return new ApiError(status, `Request failed (${status})`)
 }
 
-async function request<T>(method: string, path: string, body?: unknown, write = false): Promise<T> {
+type Auth = 'auto' | 'none'
+
+async function request<T>(method: string, path: string, body?: unknown, write = false, auth: Auth = 'auto'): Promise<T> {
+  try {
+    return await send<T>(method, path, body, write, auth)
+  } catch (e) {
+    // The sandbox expired (24 h) or the database was reset: forget it and try again, with a
+    // new sandbox for writes and anonymously for reads.
+    if (auth === 'auto' && e instanceof ApiError && e.status === 401 && e.message === SANDBOX_GONE) {
+      setSandbox(null)
+      return send<T>(method, path, body, write, auth)
+    }
+    throw e
+  }
+}
+
+async function send<T>(method: string, path: string, body: unknown, write: boolean, auth: Auth): Promise<T> {
   const headers: Record<string, string> = {}
   if (body !== undefined) headers['Content-Type'] = 'application/json'
-  if (write) {
-    const token = getAdminToken()
-    if (token) headers.Authorization = `Bearer ${token}`
+  if (auth === 'auto') {
+    const admin = getAdminToken()
+    const sandbox = admin ? null : write ? await ensureSandbox() : getSandbox()
+    if (admin) headers.Authorization = `Bearer ${admin}`
+    else if (sandbox) headers.Authorization = `Visitor ${sandbox.token}`
   }
   const what = `${method} ${path.split('?')[0]}`
   const tag = (e: ApiError): ApiError => { e.request = what; return e }

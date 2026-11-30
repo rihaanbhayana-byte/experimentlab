@@ -1,6 +1,7 @@
-// API status (D-049): one /health check on load, shared by the stale-API banner, the
-// "Check API status" dialog and error boxes. Nothing here is statistical.
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
+// API status (D-049): one /health check on load (then every 30 s), shared by the
+// stale-API banner, the status footer, the "Check API status" dialog and error boxes.
+// Nothing here is statistical.
+import { Fragment, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactElement } from 'react'
 import { API_URL } from '../api/client'
 import { checkApi, isLocalApi, REQUIRED_API_REVISION, type ApiStatus } from '../api/compat'
 import { AlertIcon, CheckIcon, XIcon } from './icons'
@@ -68,6 +69,79 @@ export function StaleApiBanner(): ReactElement | null {
   )
 }
 
+// --- status footer (API, Database, AI) ---------------------------------------------------
+
+export const RECHECK_MS = 30_000
+
+export interface StatusItem { name: 'API' | 'Database' | 'AI'; ok: boolean | null; detail: string }
+
+/** The three checks, each with a one-line fix when it fails. null = not known yet. */
+export function statusItems(status: ApiStatus | null): StatusItem[] {
+  const h = status?.health ?? null
+  const local = isLocalApi()
+  const run = local ? 'Run make dev from the repository root' : 'Check the API deployment'
+  if (!status) {
+    return [
+      { name: 'API', ok: null, detail: 'Checking…' },
+      { name: 'Database', ok: null, detail: 'Checking…' },
+      { name: 'AI', ok: null, detail: 'Checking…' },
+    ]
+  }
+  const api: StatusItem = status.state === 'ok'
+    ? { name: 'API', ok: true, detail: `API: running${h?.version ? ` (version ${h.version})` : ''}` }
+    : status.state === 'stale'
+      ? { name: 'API', ok: false, detail: `API: running old code. ${local ? 'Restart it: stop it, then run make dev' : 'Redeploy it'}.` }
+      : { name: 'API', ok: false, detail: `API: not reachable at ${API_URL}. ${run}.` }
+  const dbOk = status.state === 'unreachable' ? null : h?.database === 'ok' ? true : h?.database === 'unreachable' || !h ? false : null
+  const database: StatusItem = dbOk === true
+    ? { name: 'Database', ok: true, detail: 'Database: connected' }
+    : dbOk === false
+      ? { name: 'Database', ok: false, detail: `Database: not reachable. ${local ? 'Open Docker Desktop, then run make dev' : 'Check DATABASE_URL on the API'}.` }
+      : { name: 'Database', ok: null, detail: 'Database: unknown until the API answers' }
+  const aiOk = h?.ai ? h.ai.configured : null
+  const ai: StatusItem = aiOk === true
+    ? { name: 'AI', ok: true, detail: `AI: configured (${h!.ai!.providers.join(', ')})` }
+    : aiOk === false
+      ? { name: 'AI', ok: false, detail: 'AI: no provider key. Add GROQ_API_KEY or GEMINI_API_KEY to .env, then restart the API.' }
+      : { name: 'AI', ok: null, detail: 'AI: unknown until the API answers' }
+  return [api, database, ai]
+}
+
+function Mark({ ok }: { ok: boolean | null }): ReactElement {
+  if (ok === true) return <span className="status-mark ok" aria-hidden="true">✓</span>
+  if (ok === false) return <span className="status-mark bad" aria-hidden="true">✗</span>
+  return <span className="status-mark unknown" aria-hidden="true">…</span>
+}
+
+export function StatusFooter(): ReactElement {
+  const status = useApiStatus()
+  const id = useId()
+  useEffect(() => {
+    const t = window.setInterval(() => { if (document.visibilityState !== 'hidden') void recheckApi() }, RECHECK_MS)
+    return () => window.clearInterval(t)
+  }, [])
+  const items = statusItems(status)
+  // Red when the API or the database is down; amber when only AI is missing.
+  const core = items.filter((i) => i.name !== 'AI')
+  const overall = core.some((i) => i.ok === false) ? 'bad'
+    : items.some((i) => i.ok === false) ? 'warn'
+      : items.every((i) => i.ok === true) ? 'ok' : 'unknown'
+  return (
+    <footer className="status-footer" aria-label="System status">
+      <span className={`status-dot ${overall}`} aria-hidden="true" />
+      {items.map((it, i) => (
+        <span key={it.name} className="status-item" tabIndex={0} data-status={it.name} data-ok={String(it.ok)}
+          aria-describedby={`${id}-${i}`}>
+          {it.name} <Mark ok={it.ok} />
+          <span className="sr-only">{it.ok === true ? 'OK' : it.ok === false ? 'problem' : 'unknown'}</span>
+          <span role="tooltip" id={`${id}-${i}`} className="status-tip">{it.detail}</span>
+        </span>
+      ))}
+      <button type="button" className="link-btn small" onClick={openApiStatus}>Details</button>
+    </footer>
+  )
+}
+
 // --- "Check API status" dialog -----------------------------------------------------------
 
 export const openApiStatus = (): void => { window.dispatchEvent(new Event('experimentlab-open-api-status')) }
@@ -106,6 +180,11 @@ export function ApiStatusDialog(): ReactElement {
           <dt>Version</dt><dd>{status?.health?.version ?? '–'}</dd>
           <dt>Revision</dt>
           <dd>{status?.health?.api_revision ?? 'none reported'} (this dashboard needs {REQUIRED_API_REVISION})</dd>
+          {statusItems(status).slice(1).map((it) => (
+            <Fragment key={it.name}>
+              <dt>{it.name}</dt><dd data-status-detail={it.name}>{it.detail.replace(/^[A-Za-z]+: /, '')}</dd>
+            </Fragment>
+          ))}
         </dl>
         {status?.state !== 'ok' && cmd && (
           <>

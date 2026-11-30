@@ -6,13 +6,14 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { AnalystRun, Check, Comparison, Experiment, HumanDecision, MetricResult, Results as ResultsT } from '../api/types'
 import { AnalystPanel } from '../components/AnalystPanel'
-import { CheckBadge, SimulatedBadge, SimulatedBanner, StatusIcon, StatusPill, VERDICT_TONE, VerdictIcon } from '../components/Badges'
+import { useWriteMode } from '../access'
+import { CheckBadge, SandboxBadge, SimulatedBadge, SimulatedBanner, StatusIcon, StatusPill, VERDICT_TONE, VerdictIcon } from '../components/Badges'
 import { CIMini, IntervalPlot, TrendChart } from '../components/Charts'
 import { ErrorBox } from '../components/ErrorBox'
 import { ExperimentTabs } from '../components/ExperimentTabs'
 import { Details, Nudge, Term, type NudgeTone } from '../components/Help'
 import { FileIcon, RepeatIcon, RocketIcon, XIcon } from '../components/icons'
-import { PageHeader, useAdminToken } from '../components/Layout'
+import { PageHeader } from '../components/Layout'
 import { Loading } from '../components/Loading'
 import { NUDGE } from '../copy/nudges'
 import { ANSWER, TRUST_CHIP } from '../copy/verdicts'
@@ -715,7 +716,7 @@ function ConcludeButton({ exp, run, primary }: { exp: Experiment; run: AnalystRu
 
 export function Results(): ReactElement {
   const { key = '' } = useParams()
-  const token = useAdminToken()
+  const mode = useWriteMode()
   const [run, setRun] = useState<AnalystRun | null>(null)
   const latest = useAsync(() => api.latestRun(key, 'analysis'), [key])
   const { data, error, loading, slow, reload } = useAsync(
@@ -737,7 +738,7 @@ export function Results(): ReactElement {
   const c = r.comparisons[Math.min(tab, r.comparisons.length - 1)]
   const level = fmtPct(1 - r.alpha, 0)
   const ready = r.status === 'stopped' || (r.status === 'running' && r.verdict !== 'keep_running' && r.verdict !== 'not_started')
-  const canConclude = !!token && (r.status === 'running' || r.status === 'stopped')
+  const canConclude = mode === 'admin' && !exp.is_sandbox && (r.status === 'running' || r.status === 'stopped')
   const currentRun = run ?? latest.data ?? null
 
   return (
@@ -748,6 +749,7 @@ export function Results(): ReactElement {
           <h1>{r.name}</h1>
           <div className="meta">
             <StatusPill status={r.status} />
+            {exp.is_sandbox && <SandboxBadge />}
             {r.is_simulated && <SimulatedBadge />}
             {r.amended && <span className="badge outline">Amended after locking</span>}
           </div>
@@ -766,8 +768,10 @@ export function Results(): ReactElement {
           <strong>Concluded.</strong> The decision and its memo are frozen. <Link to={paths.memo(key)}>Read the decision memo</Link>.
         </div>
       )}
-      {!token && ready && (
-        <p className="small muted" style={{ marginBottom: 12 }}>To record a decision, set the admin token in Settings.</p>
+      {!canConclude && ready && (
+        <p className="small muted" style={{ marginBottom: 12 }}>
+          {mode === 'admin' ? "Recording a decision isn't available for sandbox experiments." : "Recording a decision needs the admin token (Settings); it isn't available in sandboxes yet."}
+        </p>
       )}
       {r.comparisons.length > 1 && (
         <div className="tabs" role="tablist">

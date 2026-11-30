@@ -9,6 +9,9 @@ from __future__ import annotations
 
 import json
 import secrets
+import uuid
+from collections.abc import Sequence
+from datetime import datetime
 from typing import Any
 
 import psycopg
@@ -45,6 +48,11 @@ from assignment import Variant
 
 Connection = psycopg.Connection[Any]
 
+# The one owner workspace (migration 006). Every experiment created with the admin token,
+# and every experiment that existed before sandboxes, belongs to it.
+OWNER_WORKSPACE = uuid.UUID(int=0)
+SANDBOX_LIMIT = 5
+
 
 class NotFoundError(Exception):
     pass
@@ -63,19 +71,30 @@ def _new_salt() -> str:
 
 
 def create_experiment(
-    conn: Connection, data: ExperimentCreate, *, salt: str | None = None
+    conn: Connection,
+    data: ExperimentCreate,
+    *,
+    salt: str | None = None,
+    workspace_id: uuid.UUID = OWNER_WORKSPACE,
 ) -> ExperimentOut:
     """Create an experiment with a draft pre-registration. `salt` is for seed scripts and
-    tests that need reproducible assignment; the API always generates a random one."""
+    tests that need reproducible assignment; the API always generates a random one.
+    A sandbox experiment is stored as simulated whatever `is_simulated` says (trigger)."""
     with conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         try:
             cur.execute(
-                "insert into experiments (key, name, salt, is_simulated)"
-                " values (%s, %s, %s, %s) returning id",
-                (data.key, data.name, salt or _new_salt(), data.is_simulated),
+                "insert into experiments (key, name, salt, is_simulated, workspace_id)"
+                " values (%s, %s, %s, %s, %s) returning id",
+                (data.key, data.name, salt or _new_salt(), data.is_simulated, workspace_id),
             )
         except psycopg.errors.UniqueViolation:
             raise ConflictError(f"experiment {data.key!r} already exists") from None
+        except psycopg.errors.CheckViolation as e:
+            if "at most" not in str(e):
+                raise
+            raise ConflictError(
+                f"Your sandbox already has {SANDBOX_LIMIT} experiments, the most it can hold."
+            ) from None
         row = cur.fetchone()
         assert row is not None
         cur.executemany(
@@ -93,7 +112,8 @@ def _load(
     cur: psycopg.Cursor[dict[str, Any]], key: str, *, for_update: bool = False
 ) -> dict[str, Any]:
     cur.execute(
-        "select e.id, e.key, e.name, e.salt, e.is_simulated, e.created_at,"
+        "select e.id, e.key, e.name, e.salt, e.is_simulated, e.created_at, e.workspace_id,"
+        " (e.workspace_id <> '00000000-0000-0000-0000-000000000000') as is_sandbox,"
         " p.draft, p.locked_at, p.canonical, p.sha256,"
         " experimentlab_status(e.id) as status,"
         " (select at from experiment_lifecycle l"
@@ -167,6 +187,7 @@ def get_experiment(conn: Connection, key: str) -> ExperimentOut:
         key=row["key"],
         name=row["name"],
         is_simulated=row["is_simulated"],
+        is_sandbox=row["is_sandbox"],
         created_at=row["created_at"],
         status=row["status"],
         started_at=row["started_at"],
@@ -281,15 +302,56 @@ def get_config(conn: Connection, key: str) -> ConfigOut:
     )
 
 
-def list_experiment_keys(conn: Connection) -> list[str]:
-    """All experiment keys, newest first."""
+def _in_workspaces(alias: str) -> str:
+    """SQL filter on the named `ws` parameter (a uuid array); NULL means every workspace."""
+    return f"(%(ws)s::uuid[] is null or {alias}.workspace_id = any(%(ws)s::uuid[]))"
+
+
+def _ws(workspaces: Sequence[uuid.UUID] | None) -> dict[str, Any]:
+    return {"ws": None if workspaces is None else list(workspaces)}
+
+
+def list_experiment_keys(
+    conn: Connection, workspaces: Sequence[uuid.UUID] | None = None
+) -> list[str]:
+    """Experiment keys in `workspaces` (None: all), newest first."""
     return [
         r[0]
         for r in conn.execute(
             "select e.key from experiments e join preregistrations p on p.experiment_id = e.id"
-            " order by e.created_at desc, e.id desc"
+            f" where {_in_workspaces('e')} order by e.created_at desc, e.id desc",
+            _ws(workspaces),
         )
     ]
+
+
+# --- Workspaces and sandboxes (migration 006, D-050) ------------------------------------
+
+
+def experiment_workspace(conn: Connection, key: str) -> uuid.UUID:
+    row = conn.execute("select workspace_id from experiments where key = %s", (key,)).fetchone()
+    if row is None:
+        raise NotFoundError(f"experiment {key!r} not found")
+    return uuid.UUID(str(row[0]))
+
+
+def create_sandbox(conn: Connection, token_sha256: str, expires_at: datetime) -> uuid.UUID:
+    ws = uuid.uuid4()
+    conn.execute(
+        "insert into workspaces (id, kind, token_sha256, expires_at)"
+        " values (%s, 'visitor', %s, %s)",
+        (ws, token_sha256, expires_at),
+    )
+    return ws
+
+
+def find_sandbox(conn: Connection, token_sha256: str) -> tuple[uuid.UUID, datetime] | None:
+    """The sandbox for a token hash, with its expiry (expired ones too)."""
+    row = conn.execute(
+        "select id, expires_at from workspaces where kind = 'visitor' and token_sha256 = %s",
+        (token_sha256,),
+    ).fetchone()
+    return None if row is None else (uuid.UUID(str(row[0])), row[1])
 
 
 # --- Result views (peeking log, D-025) ---------------------------------------------------
@@ -478,25 +540,29 @@ _ACTIVITY_SQL = """
 select * from (
     select p.locked_at as at, 'locked' as kind, e.key, e.name, e.is_simulated, null as detail
       from preregistrations p join experiments e on e.id = p.experiment_id
-     where p.locked_at is not null
+     where p.locked_at is not null and {ws}
     union all
     select l.at, l.event, e.key, e.name, e.is_simulated,
            case when l.event = 'concluded' then m.human_decision end
       from experiment_lifecycle l join experiments e on e.id = l.experiment_id
       left join decision_memos m on m.experiment_id = e.id
+     where {ws}
     union all
     select a.created_at, 'amended', e.key, e.name, e.is_simulated, a.reason
       from preregistration_amendments a join experiments e on e.id = a.experiment_id
+     where {ws}
 ) feed
 order by at desc, key
-limit %s
-"""
+limit %(limit)s
+""".format(ws=_in_workspaces("e"))
 
 
-def list_activity(conn: Connection, limit: int) -> list[ActivityItem]:
-    """Locks, starts, stops, conclusions and amendments, newest first."""
+def list_activity(
+    conn: Connection, limit: int, workspaces: Sequence[uuid.UUID] | None = None
+) -> list[ActivityItem]:
+    """Locks, starts, stops, conclusions and amendments in `workspaces`, newest first."""
     with conn.cursor(row_factory=dict_row) as cur:
-        cur.execute(_ACTIVITY_SQL, (limit,))
+        cur.execute(_ACTIVITY_SQL, {"limit": limit, **_ws(workspaces)})
         return [
             ActivityItem(at=r["at"], kind=r["kind"], experiment_key=r["key"], name=r["name"],
                          is_simulated=r["is_simulated"], detail=r["detail"])
@@ -519,14 +585,17 @@ select e.key,
   join preregistrations p on p.experiment_id = e.id
   left join (select experiment_id, count(*) as n, max(received_at) as last_received
                from events group by experiment_id) ev on ev.experiment_id = e.id
+ where {ws}
  order by e.created_at desc, e.id desc
-"""
+""".format(ws=_in_workspaces("e"))
 
 
-def list_fingerprints(conn: Connection) -> list[tuple[str, tuple[Any, ...]]]:
+def list_fingerprints(
+    conn: Connection, workspaces: Sequence[uuid.UUID] | None = None
+) -> list[tuple[str, tuple[Any, ...]]]:
     """Every experiment key (newest first) with a fingerprint of everything its results
     depend on: lifecycle, plan (draft edits, lock, amendments), events, offline evals and
     result views (the peeking check). One query for all experiments; if the fingerprint is
     unchanged, so are the results, apart from the clock (see app.summary_cache)."""
-    rows = conn.execute(_FINGERPRINT_SQL).fetchall()
+    rows = conn.execute(_FINGERPRINT_SQL, _ws(workspaces)).fetchall()
     return [(r[0], tuple(r[1:])) for r in rows]

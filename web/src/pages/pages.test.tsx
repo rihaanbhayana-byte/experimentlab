@@ -281,9 +281,9 @@ describe('Studio', () => {
     const create = calls.find((c) => c.method === 'POST' && c.path === '/experiments')!
     expect(create.auth).toBe(`Bearer ${'secret-token-'.padEnd(40, 'x')}`)
     expect(create.body).toMatchObject({ key: 'hero-copy', name: 'Hero copy', is_simulated: false })
-    // Reads never send the token.
+    // In admin mode reads send the token too, so lists are the owner's (D-050).
     await waitFor(() => expect(calls.some((c) => c.path === '/plan')).toBe(true))
-    expect(calls.find((c) => c.path === '/plan')!.auth).toBeNull()
+    expect(calls.find((c) => c.path === '/plan')!.auth).toBe(`Bearer ${'secret-token-'.padEnd(40, 'x')}`)
   })
 
   it('shows the lock record and append-only history for a locked experiment', async () => {
@@ -291,7 +291,7 @@ describe('Studio', () => {
     renderAt('/experiments/ai-onboarding-tips')
     expect(await screen.findByTestId('prereg-hash')).toHaveTextContent((experimentShip as unknown as Experiment).preregistration.sha256!)
     expect(screen.getByRole('region', { name: 'Amendment history' })).toHaveTextContent('No amendments.')
-    expect(screen.getByText(/Read-only: set the admin token/)).toBeInTheDocument()
+    expect(screen.getByText(/Read-only: this is a shared example/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Lock plan/ })).toBeNull()
     expect(screen.getAllByText('Simulated').length).toBeGreaterThan(0)
     expect(screen.getByRole('link', { name: 'View results' })).toHaveClass('primary')

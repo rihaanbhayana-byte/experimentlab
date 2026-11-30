@@ -12,6 +12,7 @@ import { SimulatedBadge } from './Badges'
 import { ErrorBox } from './ErrorBox'
 import { Term } from './Help'
 import { AlertIcon, CheckIcon, ClockIcon, RepeatIcon, RocketIcon, XIcon } from './icons'
+import { AI_NEEDS_ADMIN } from '../access'
 import { useAdminToken } from './Layout'
 
 const PROVIDER: Record<string, string> = { groq: 'Groq', gemini: 'Gemini' }
@@ -231,7 +232,7 @@ export function AnalystPanel({
           {simulated && <SimulatedBadge />}
           {canRun && (
             <button type="button" className="btn small" disabled={!token || running} onClick={start}
-              title={token ? 'Uses free-tier AI quota' : 'Set the admin token in Settings to run the reviewer'}>
+              title={token ? 'Uses free-tier AI quota' : AI_NEEDS_ADMIN}>
               {running ? 'Reviewing…' : run ? 'Run again' : 'Get second opinion'}
             </button>
           )}
@@ -246,7 +247,7 @@ export function AnalystPanel({
             No second opinion yet. {job === 'analysis'
               ? 'The reviewer reads only the computed stats and argues the case against launching.'
               : 'Ask for one before you lock the plan.'}
-            {canRun && !token && ' Set the admin token in Settings to run it.'}
+            {canRun && !token && ` ${AI_NEEDS_ADMIN}`}
           </p>
         )}
         {run && <AnalystRunView run={run} />}

@@ -131,7 +131,7 @@ describe('admin token (Settings)', () => {
     expect(getAdminToken()).toBe('abc'.repeat(12))
     expect(await screen.findByRole('link', { name: 'Settings (admin token set)' })).toBeInTheDocument()
     expect(document.querySelector('[data-token-state]')).toHaveAttribute('data-token-state', 'set')
-    await user.click(screen.getByRole('button', { name: 'Clear token' }))
+    await user.click(screen.getByRole('button', { name: 'Clear token (use the sandbox)' }))
     expect(getAdminToken()).toBeNull()
   })
 })

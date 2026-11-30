@@ -8,14 +8,20 @@ public: the SDK needs config, and pre-registrations are meant to be transparent.
 
 from __future__ import annotations
 
+import hashlib
 import hmac
 import logging
 import math
+import secrets
 import threading
+import time
+import uuid
+from collections import deque
 from collections.abc import Iterator, Sequence
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
-from typing import Annotated, Any
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Annotated, Any, Literal
 
 import duckdb
 from fastapi import Depends, FastAPI, Header, HTTPException, Path, Query, Request, status
@@ -54,6 +60,7 @@ from app.schemas import (
     PlanRequest,
     PreRegistration,
     PrimaryMetricSummary,
+    SandboxOut,
 )
 from app.settings import Settings
 from app.summary_cache import SummaryCache
@@ -71,8 +78,26 @@ def get_conn(request: Request) -> Iterator[store.Connection]:
 Conn = Annotated[store.Connection, Depends(get_conn)]
 
 
+SANDBOX_GONE = "sandbox expired or unknown"
+SANDBOX_ONLY_OWNER = (
+    "Not available in a sandbox: the AI reviewer and recording a decision need the admin "
+    "token (Settings)."
+)
+
+
+def _scheme(authorization: str | None) -> tuple[str, str]:
+    scheme, _, supplied = (authorization or "").partition(" ")
+    return scheme.lower(), supplied.strip()
+
+
+def _token_sha256(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
 def require_admin(request: Request, authorization: Annotated[str | None, Header()] = None) -> None:
     token: str | None = request.app.state.settings.admin_token
+    if _scheme(authorization)[0] == "visitor":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, SANDBOX_ONLY_OWNER)
     if token is None:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "write access is not configured")
     scheme, _, supplied = (authorization or "").partition(" ")
@@ -87,6 +112,116 @@ def require_admin(request: Request, authorization: Annotated[str | None, Header(
 
 
 Admin = Depends(require_admin)
+
+
+@dataclass(frozen=True)
+class Actor:
+    """Who is calling (design.md §7.2): the owner (admin token), a sandbox (visitor token)
+    or anonymous. Lists and per-experiment access are filtered by it, in SQL."""
+
+    kind: Literal["owner", "visitor", "anonymous"]
+    workspace: uuid.UUID | None = None
+
+    @property
+    def workspaces(self) -> list[uuid.UUID]:
+        """Workspaces whose experiments this actor sees in lists: the owner workspace
+        (including the seeded examples), plus a visitor's own sandbox."""
+        if self.kind == "visitor" and self.workspace is not None:
+            return [store.OWNER_WORKSPACE, self.workspace]
+        return [store.OWNER_WORKSPACE]
+
+
+def get_actor(
+    request: Request, conn: Conn, authorization: Annotated[str | None, Header()] = None
+) -> Actor:
+    """A valid admin token is the owner; anything else on Bearer reads as anonymous (writes
+    then fail in require_admin, as before). An unknown or expired sandbox token is a 401
+    with SANDBOX_GONE, so the dashboard can start a new sandbox."""
+    scheme, supplied = _scheme(authorization)
+    if scheme == "bearer":
+        token: str | None = request.app.state.settings.admin_token
+        if token is not None and hmac.compare_digest(supplied.encode(), token.encode()):
+            return Actor("owner")
+        return Actor("anonymous")
+    if scheme == "visitor":
+        found = store.find_sandbox(conn, _token_sha256(supplied)) if supplied else None
+        if found is None or found[1] <= datetime.now(UTC):
+            raise HTTPException(status.HTTP_401_UNAUTHORIZED, SANDBOX_GONE)
+        return Actor("visitor", found[0])
+    return Actor("anonymous")
+
+
+ActorDep = Annotated[Actor, Depends(get_actor)]
+
+
+def readable_key(key: ExperimentKeyPath, conn: Conn, actor: ActorDep) -> str:
+    """The experiment, if this actor may see it. Another sandbox's experiment is a 404, as
+    if it didn't exist. The owner can open any experiment by key."""
+    ws = store.experiment_workspace(conn, key)
+    if actor.kind != "owner" and ws not in actor.workspaces:
+        raise store.NotFoundError(f"experiment {key!r} not found")
+    return key
+
+
+def writable_key(
+    request: Request,
+    key: ExperimentKeyPath,
+    conn: Conn,
+    actor: ActorDep,
+    authorization: Annotated[str | None, Header()] = None,
+) -> str:
+    """The experiment, if this actor may change it: the owner changes owner-workspace
+    experiments, a sandbox only its own. Anonymous callers get the admin-token error."""
+    if actor.kind == "anonymous":
+        require_admin(request, authorization)  # raises 401 or 503
+    ws = store.experiment_workspace(conn, readable_key(key, conn, actor))
+    if actor.kind == "owner" and ws != store.OWNER_WORKSPACE:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "This experiment is in a personal sandbox; only that "
+            "browser can change it.",
+        )  # fmt: skip
+    if actor.kind == "visitor" and ws != actor.workspace:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "This is a shared example, so it can't be changed. "
+            "Create your own experiment: it saves to your sandbox.",
+        )  # fmt: skip
+    return key
+
+
+def require_writer(
+    request: Request, actor: ActorDep, authorization: Annotated[str | None, Header()] = None
+) -> Actor:
+    """The owner or a sandbox. Anonymous callers get the admin-token error (401 or 503)
+    before the request body is validated, as before sandboxes."""
+    if actor.kind == "anonymous":
+        require_admin(request, authorization)
+    return actor
+
+
+Writer = Annotated[Actor, Depends(require_writer)]
+ReadableKey = Annotated[str, Depends(readable_key)]
+WritableKey = Annotated[str, Depends(writable_key)]
+
+
+class SandboxRateLimit:
+    """At most `per_hour` new sandboxes per client address, held in memory only (never
+    stored or logged)."""
+
+    def __init__(self, per_hour: int) -> None:
+        self.per_hour = per_hour
+        self._seen: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def allow(self, client: str) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            q = self._seen.setdefault(client, deque())
+            while q and now - q[0] > 3600:
+                q.popleft()
+            if len(q) >= self.per_hour:
+                return False
+            q.append(now)
+            return True
 
 
 def get_duck(request: Request) -> Iterator[duckdb.DuckDBPyConnection]:
@@ -131,8 +266,9 @@ Lazy = Annotated[LazyDuck, Depends(get_lazy_duck)]
 
 # Bumped when the dashboard starts needing new API routes. The dashboard compares it with
 # its own REQUIRED_API_REVISION (web/src/api/compat.ts; kept equal by a test) to detect an
-# API process still running old code (D-049). 2 = design v2 (/overview, /activity).
-API_REVISION = 2
+# API process still running old code (D-049). 2 = design v2 (/overview, /activity);
+# 3 = sandboxes (POST /visitor) and /health database and AI status.
+API_REVISION = 3
 API_VERSION = "0.6.0"
 
 
@@ -205,7 +341,8 @@ def _summary(exp: ExperimentOut, r: results.ResultsOut | None) -> ExperimentSumm
     trust = results.trust_rollup(r) if r else None
     verdict = r.verdict if r else "not_started"
     return ExperimentSummary(
-        key=exp.key, name=exp.name, is_simulated=exp.is_simulated, created_at=exp.created_at,
+        key=exp.key, name=exp.name, is_simulated=exp.is_simulated, is_sandbox=exp.is_sandbox,
+        created_at=exp.created_at,
         status=exp.status,
         primary_metric=PrimaryMetricSummary(key=m.key, type=m.type, direction=m.direction),
         amended=bool(exp.preregistration.amendments),
@@ -259,6 +396,7 @@ def create_app(
     app = FastAPI(title="ExperimentLab API", version=API_VERSION, lifespan=lifespan)
     app.state.settings = settings
     app.state.summary_cache = SummaryCache()
+    app.state.sandbox_rate = SandboxRateLimit(settings.sandboxes_per_hour)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.dashboard_origins),
@@ -305,58 +443,92 @@ def create_app(
         return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.get("/health")
-    def health(conn: Conn) -> dict[str, str | int]:
-        """Liveness plus the API's version and revision, so the dashboard can tell a
-        stale API process from a missing route (D-049)."""
-        conn.execute("select 1")
-        return {"status": "ok", "version": API_VERSION, "api_revision": API_REVISION}
+    def health() -> dict[str, Any]:
+        """Liveness, the API's version and revision (so the dashboard can tell a stale API
+        process from a missing route, D-049), and whether the database answers and an AI
+        provider is configured, for the dashboard's status footer. Never calls an LLM."""
+        try:
+            with app.state.pool.connection(timeout=2) as c:
+                c.execute("select 1")
+            database = "ok"
+        except Exception:
+            database = "unreachable"
+        names = [str(getattr(p, "name", type(p).__name__)) for p in analyst_providers]
+        return {
+            "status": "ok", "version": API_VERSION, "api_revision": API_REVISION,
+            "database": database, "ai": {"configured": bool(names), "providers": names},
+        }  # fmt: skip
 
-    @app.post("/experiments", status_code=201, dependencies=[Admin])
-    def create_experiment(body: ExperimentCreate, conn: Conn) -> ExperimentOut:
-        return store.create_experiment(conn, body)
+    @app.post("/visitor", status_code=201)
+    def create_visitor(request: Request, conn: Conn) -> SandboxOut:
+        """A new personal sandbox (design.md §7). The token is returned once; only its
+        SHA-256 is stored. No login, cookie, email or address is stored."""
+        client = request.client.host if request.client else "unknown"
+        if not app.state.sandbox_rate.allow(client):
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS, "Too many new sandboxes from this address; "
+                "try again in an hour.",
+            )  # fmt: skip
+        token = secrets.token_urlsafe(32)
+        expires = datetime.now(UTC) + timedelta(hours=settings.sandbox_hours)
+        store.create_sandbox(conn, _token_sha256(token), expires)
+        return SandboxOut(token=token, expires_at=expires, max_experiments=store.SANDBOX_LIMIT)
+
+    @app.post("/experiments", status_code=201, dependencies=[Depends(require_writer)])
+    def create_experiment(body: ExperimentCreate, conn: Conn, actor: ActorDep) -> ExperimentOut:
+        """The owner creates real experiments; a sandbox creates simulated ones in itself,
+        with the key namespaced (`v<8 hex>-<key>`) so it never collides with others."""
+        if actor.kind == "visitor":
+            assert actor.workspace is not None
+            prefix = f"v{actor.workspace.hex[:8]}-"
+            room = 63 - len(prefix)
+            if len(body.key) > room:
+                raise store.UnprocessableError(f"key: in a sandbox, keys can be at most {room} "
+                                               "characters")  # fmt: skip
+            data = body.model_copy(update={"key": prefix + body.key, "is_simulated": True})
+            return store.create_experiment(conn, data, workspace_id=actor.workspace)
+        return store.create_experiment(conn, body)  # the owner (require_writer)
 
     @app.get("/experiments/{key}")
-    def get_experiment(key: ExperimentKeyPath, conn: Conn) -> ExperimentOut:
+    def get_experiment(key: ReadableKey, conn: Conn) -> ExperimentOut:
         return store.get_experiment(conn, key)
 
-    @app.put("/experiments/{key}/preregistration", dependencies=[Admin])
-    def update_draft(key: ExperimentKeyPath, body: PreRegistration, conn: Conn) -> ExperimentOut:
+    @app.put("/experiments/{key}/preregistration")
+    def update_draft(key: WritableKey, body: PreRegistration, conn: Conn) -> ExperimentOut:
         return store.update_draft(conn, key, body)
 
-    @app.post("/experiments/{key}/preregistration/lock", dependencies=[Admin])
-    def lock(key: ExperimentKeyPath, conn: Conn) -> ExperimentOut:
+    @app.post("/experiments/{key}/preregistration/lock")
+    def lock(key: WritableKey, conn: Conn) -> ExperimentOut:
         return store.lock(conn, key)
 
-    @app.post(
-        "/experiments/{key}/preregistration/amendments", status_code=201, dependencies=[Admin]
-    )
-    def add_amendment(key: ExperimentKeyPath, body: AmendmentCreate, conn: Conn) -> ExperimentOut:
+    @app.post("/experiments/{key}/preregistration/amendments", status_code=201)
+    def add_amendment(key: WritableKey, body: AmendmentCreate, conn: Conn) -> ExperimentOut:
         return store.add_amendment(conn, key, body)
 
-    @app.post("/experiments/{key}/start", dependencies=[Admin])
-    def start(key: ExperimentKeyPath, conn: Conn) -> ExperimentOut:
+    @app.post("/experiments/{key}/start")
+    def start(key: WritableKey, conn: Conn) -> ExperimentOut:
         return store.start(conn, key)
 
-    @app.post("/experiments/{key}/stop", dependencies=[Admin])
-    def stop(key: ExperimentKeyPath, conn: Conn) -> ExperimentOut:
+    @app.post("/experiments/{key}/stop")
+    def stop(key: WritableKey, conn: Conn) -> ExperimentOut:
         return store.stop(conn, key)
 
     @app.get("/experiments/{key}/config")
-    def get_config(key: ExperimentKeyPath, conn: Conn) -> ConfigOut:
+    def get_config(key: ReadableKey, conn: Conn) -> ConfigOut:
         return store.get_config(conn, key)
 
     @app.get("/experiments")
-    def list_experiments(conn: Conn, duck: Lazy) -> list[ExperimentSummary]:
+    def list_experiments(conn: Conn, duck: Lazy, actor: ActorDep) -> list[ExperimentSummary]:
         """Every experiment with its quick verdict. Listing doesn't log a result view: for a
         fixed-horizon experiment still collecting, the verdict is "keep running" and no
         effect is shown, so there is nothing to peek at."""
-        return _summaries(conn, duck)
+        return _summaries(conn, duck, actor)
 
     @app.get("/overview")
-    def get_overview(conn: Conn, duck: Lazy) -> OverviewOut:
+    def get_overview(conn: Conn, duck: Lazy, actor: ActorDep) -> OverviewOut:
         """KPI counts and the "needs your attention" list for the dashboard (D-048).
         Counting and ranking only; no statistics. Like the list, it logs no result view."""
-        summaries = _summaries(conn, duck)
+        summaries = _summaries(conn, duck, actor)
         return OverviewOut(
             counts=OverviewCounts(**overview.counts(summaries)),
             attention=[
@@ -377,12 +549,14 @@ def create_app(
 
     @app.get("/activity")
     def get_activity(
-        conn: Conn, limit: Annotated[int, Query(ge=1, le=100)] = 20
+        conn: Conn, actor: ActorDep, limit: Annotated[int, Query(ge=1, le=100)] = 20
     ) -> list[ActivityItem]:
         """Recent locks, starts, stops, conclusions and amendments, newest first."""
-        return store.list_activity(conn, limit)
+        return store.list_activity(conn, limit, actor.workspaces)
 
-    def _summaries(conn: store.Connection, duck: LazyDuck) -> list[ExperimentSummary]:
+    def _summaries(
+        conn: store.Connection, duck: LazyDuck, actor: Actor | None = None
+    ) -> list[ExperimentSummary]:
         """Every experiment's summary, newest first. One fingerprint query for all; results
         are recomputed only for experiments whose fingerprint changed (D-049)."""
 
@@ -403,7 +577,8 @@ def create_app(
 
         cache: SummaryCache = app.state.summary_cache
         return cache.summaries(
-            store.list_fingerprints(conn), compute, datetime.now(UTC),
+            store.list_fingerprints(conn, actor.workspaces if actor else None),
+            compute, datetime.now(UTC),
             cacheable=lambda s: s.verdict != "error",
         )  # fmt: skip
 
@@ -434,13 +609,13 @@ def create_app(
         )
 
     @app.get("/experiments/{key}/results")
-    def get_results(key: ExperimentKeyPath, conn: Conn, duck: Duck) -> results.ResultsOut:
+    def get_results(key: ReadableKey, conn: Conn, duck: Duck) -> results.ResultsOut:
         """Results with trust checks and verdict. Viewing a running experiment's results is
         logged as a look (D-025)."""
         return _results(conn, duck, store.get_experiment(conn, key), record=True)
 
     @app.get("/experiments/{key}/memo")
-    def get_memo(key: ExperimentKeyPath, conn: Conn, duck: Duck) -> MemoOut:
+    def get_memo(key: ReadableKey, conn: Conn, duck: Duck) -> MemoOut:
         """The decision memo. Once concluded, the frozen copy stored at conclusion;
         before that, a live draft with the latest analysis run's narrative."""
         exp = store.get_experiment(conn, key)
@@ -467,7 +642,7 @@ def create_app(
 
     @app.post("/experiments/{key}/analyst/critique", dependencies=[Admin])
     def analyst_critique(
-        key: ExperimentKeyPath, conn: Conn, duck: Duck, body: CritiqueRequest | None = None
+        key: ReadableKey, conn: Conn, duck: Duck, body: CritiqueRequest | None = None
     ) -> AnalystRunOut:
         """Pre-launch design critique (draft or locked experiments)."""
         exp = store.get_experiment(conn, key)
@@ -480,7 +655,7 @@ def create_app(
         return _store_run(conn, "critique", ctx)
 
     @app.post("/experiments/{key}/analyst/analysis", dependencies=[Admin])
-    def analyst_analysis(key: ExperimentKeyPath, conn: Conn, duck: Duck) -> AnalystRunOut:
+    def analyst_analysis(key: ReadableKey, conn: Conn, duck: Duck) -> AnalystRunOut:
         """Results analysis arguing the case against launching (running or stopped)."""
         exp = store.get_experiment(conn, key)
         if exp.status not in ("running", "stopped"):
@@ -490,14 +665,12 @@ def create_app(
         return _store_run(conn, "analysis", _tool_context(conn, duck, exp))
 
     @app.get("/experiments/{key}/analyst/latest")
-    def analyst_latest(key: ExperimentKeyPath, job: AnalystJob, conn: Conn) -> AnalystRunOut | None:
+    def analyst_latest(key: ReadableKey, job: AnalystJob, conn: Conn) -> AnalystRunOut | None:
         """The latest stored run, so viewing a page doesn't spend LLM quota."""
         return store.latest_analyst_run(conn, key, job)
 
     @app.post("/experiments/{key}/conclude", dependencies=[Admin])
-    def conclude(
-        key: ExperimentKeyPath, body: ConcludeRequest, conn: Conn, duck: Duck
-    ) -> ExperimentOut:
+    def conclude(key: WritableKey, body: ConcludeRequest, conn: Conn, duck: Duck) -> ExperimentOut:
         """Record the human decision with a frozen decision memo; stops a running
         experiment in the same transaction. Final."""
         exp = store.get_experiment(conn, key)
@@ -527,23 +700,21 @@ def create_app(
         )  # fmt: skip
 
     @app.get("/experiments/{key}/offline-evals")
-    def list_offline_evals(key: ExperimentKeyPath, conn: Conn) -> list[OfflineEvalOut]:
+    def list_offline_evals(key: ReadableKey, conn: Conn) -> list[OfflineEvalOut]:
         return store.list_offline_evals(conn, key)
 
-    @app.post("/experiments/{key}/offline-evals", status_code=201, dependencies=[Admin])
-    def add_offline_eval(
-        key: ExperimentKeyPath, body: OfflineEvalCreate, conn: Conn
-    ) -> OfflineEvalOut:
+    @app.post("/experiments/{key}/offline-evals", status_code=201)
+    def add_offline_eval(key: WritableKey, body: OfflineEvalCreate, conn: Conn) -> OfflineEvalOut:
         return store.add_offline_eval(conn, key, body)
 
     @app.get("/offline-online")
-    def offline_online(conn: Conn, duck: Duck) -> CalibrationOut:
+    def offline_online(conn: Conn, duck: Duck, actor: ActorDep) -> CalibrationOut:
         """How well offline evals predicted online results on the primary metric, across
         every started experiment with offline evals (stats.offline_online_calibration)."""
         from stats.offline_online import offline_online_calibration
 
         rows: list[CalibrationRow] = []
-        for key in store.list_experiment_keys(conn):
+        for key in store.list_experiment_keys(conn, actor.workspaces):
             exp = store.get_experiment(conn, key)
             if exp.status in ("draft", "locked"):
                 continue

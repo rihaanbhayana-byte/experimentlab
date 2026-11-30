@@ -47,15 +47,17 @@ export function Settings(): ReactElement {
           <div className="card-head"><h2 id="token-title">Admin token</h2></div>
           <div className="card-body stack">
             <p className="muted small">
-              Creating, locking, starting and concluding experiments needs the API's admin token. It stays in this
-              tab's session storage and is cleared when the tab closes.
+              Without a token you're in <strong>sandbox mode</strong>: create, save, lock and run experiments in a
+              personal sandbox. Sandbox experiments are labeled Sandbox and Simulated, are private to this browser,
+              receive no real traffic and expire after 24 hours. The admin token is for real experiments; it stays
+              in this tab's session storage and is cleared when the tab closes.
             </p>
             <p className="small" data-token-state={token ? 'set' : 'unset'}>
-              {token ? <><span className="readiness r-ready"><span className="dot" aria-hidden="true" /></span>A token is set for this tab.</> : 'No token set: you can read everything, but not make changes.'}
+              {token ? <><span className="readiness r-ready"><span className="dot" aria-hidden="true" /></span>A token is set for this tab: changes apply to real experiments.</> : <>No token set: <strong>sandbox mode</strong>.</>}
             </p>
             <div className="row">
               <button type="button" className="btn" onClick={openAdminDialog}><KeyIcon />{token ? 'Replace token' : 'Set admin token'}</button>
-              {token && <button type="button" className="btn danger" onClick={() => setAdminToken(null)}>Clear token</button>}
+              {token && <button type="button" className="btn danger" onClick={() => setAdminToken(null)}>Clear token (use the sandbox)</button>}
             </div>
           </div>
         </section>

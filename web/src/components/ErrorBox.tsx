@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { Link } from 'react-router-dom'
-import { API_URL, ApiError, REQUEST_TIMEOUT_MS } from '../api/client'
+import { API_URL, ApiError, getAdminToken, REQUEST_TIMEOUT_MS, setAdminToken } from '../api/client'
 import { paths } from '../routes'
 import { openApiStatus, startCommand, useApiStatus } from './ApiStatus'
 
@@ -8,12 +8,21 @@ export { startCommand }
 
 export function errorLines(e: unknown): string[] {
   if (e instanceof ApiError) {
-    if (e.status === 401) return ['This needs the admin token. Set the admin token in Settings to make changes.']
-    if (e.status === 503) return [`${e.message}. Set the admin token in Settings if it's missing, or try again later.`]
+    if (isCantSave(e)) return [CANT_SAVE]
     if (e.status === 429) return ['The AI reviewer is out of free quota for today. Stats results are unaffected; try again later.']
     return e.details.length ? e.details : [e.message]
   }
   return [e instanceof Error ? e.message : String(e)]
+}
+
+export const CANT_SAVE = "You can't save yet. Add your admin token in Settings, or try the sandbox."
+/** The API's 503 detail when it has no admin token configured (app/main.py). */
+const WRITES_OFF = 'write access is not configured'
+
+/** 401: missing or wrong admin token; 503 with WRITES_OFF: the API has no admin token. Other
+ *  503s (e.g. the AI reviewer being unavailable) keep their own message. */
+function isCantSave(e: ApiError): boolean {
+  return e.status === 401 || (e.status === 503 && e.message === WRITES_OFF)
 }
 
 /** Opens the admin-token dialog. */
@@ -90,14 +99,17 @@ export function ErrorBox({ error, onRetry, what, scope = 'page' }: Props): React
 
   const lines = errorLines(error)
   const code = e?.status ?? null
-  const serverSide = code != null && code >= 500
+  const cantSave = e != null && isCantSave(e)
+  const serverSide = code != null && code >= 500 && !cantSave
   return (
     <div className="error-box" role="alert" data-error={code ?? 'unknown'}>
       {failed}
       {lines.length === 1 ? <div>{lines[0]}</div> : <ul style={{ margin: 0, paddingLeft: 18 }}>{lines.map((l) => <li key={l}>{l}</li>)}</ul>}
-      {(code === 401 || (code === 404 && scope === 'experiment') || retry || serverSide) && (
+      {(cantSave || (code === 404 && scope === 'experiment') || retry || serverSide) && (
         <div className="error-actions">
-          {code === 401 && <button type="button" className="btn small" onClick={openAdminDialog}>Set admin token</button>}
+          {cantSave && <Link to={paths.settings} className="btn small">Open Settings</Link>}
+          {/* With a wrong or unusable admin token, saving to the sandbox works instead. */}
+          {cantSave && getAdminToken() && <button type="button" className="btn small" onClick={() => setAdminToken(null)}>Use the sandbox</button>}
           {code === 404 && scope === 'experiment' && <Link to={paths.experiments} className="btn small">Back to experiments</Link>}
           {retry}
           {serverSide && status}

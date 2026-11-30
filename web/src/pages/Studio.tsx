@@ -6,13 +6,14 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { ApiError, api } from '../api/client'
 import type { EventField, Experiment, MetricType, OfflineEval, PlanOut, PreRegistration, Variant } from '../api/types'
 import { AnalystPanel } from '../components/AnalystPanel'
-import { SimulatedBadge, SimulatedBanner, StatusPill } from '../components/Badges'
+import { canWrite, readOnlyReason, SANDBOX_NOTE, useWriteMode } from '../access'
+import { SandboxBadge, SimulatedBadge, SimulatedBanner, StatusPill } from '../components/Badges'
 import { ErrorBox } from '../components/ErrorBox'
 import { ExperimentTabs } from '../components/ExperimentTabs'
 import { Field, ScaledInput } from '../components/Field'
 import { Details, Nudge, Term } from '../components/Help'
 import { AlertIcon, CheckIcon, EditIcon, LockIcon, PlusIcon } from '../components/icons'
-import { PageHeader, useAdminToken } from '../components/Layout'
+import { PageHeader } from '../components/Layout'
 import { Loading } from '../components/Loading'
 import { NUDGE } from '../copy/nudges'
 import { fmtDate, fmtInt, fmtPct, fmtSigned, metricName } from '../format'
@@ -716,7 +717,9 @@ function GuidedStudio({ exp, initialStep = 0, onSaved }: { exp: Experiment | nul
   const [step, setStep] = useState(creating ? 0 : Math.min(initialStep, 3))
   const [errors, setErrors] = useState<unknown>(null)
   const [busy, setBusy] = useState(false)
-  const token = useAdminToken()
+  const mode = useWriteMode()
+  const writable = canWrite(mode, exp)
+  const sandbox = creating ? mode === 'sandbox' : !!exp.is_sandbox
   const navigate = useNavigate()
   const confirm = useConfirm()
   const badSteps = errorSteps(errors)
@@ -761,14 +764,16 @@ function GuidedStudio({ exp, initialStep = 0, onSaved }: { exp: Experiment | nul
           <h1>{creating ? 'New experiment' : exp.name}</h1>
           <div className="meta">
             {!creating && <StatusPill status={exp.status} />}
-            {form.isSimulated && <SimulatedBadge />}
+            {sandbox && <SandboxBadge />}
+            {(form.isSimulated || sandbox) && <SimulatedBadge />}
             <span>Write the plan before any data exists. You can edit it until you lock it.</span>
           </div>
         </div>
       </div>
       {!creating && <ExperimentTabs expKey={exp.key} status={exp.status} />}
       {form.isSimulated && <SimulatedBanner />}
-      {!token && <div className="note-box" style={{ marginBottom: 16 }}>Read-only: set the admin token in Settings (top right) to save, lock or amend.</div>}
+      {creating && mode === 'sandbox' && <div className="note-box sandbox-note" data-sandbox-note style={{ marginBottom: 16 }}>{SANDBOX_NOTE}</div>}
+      {!writable && <div className="note-box" style={{ marginBottom: 16 }}>{readOnlyReason(mode)}</div>}
       <Stepper step={step} setStep={setStep} maxStep={creating ? 2 : 3} errors={badSteps} />
       <div className={step === 0 ? 'studio-one' : 'grid-studio'}>
         <section className="card step-card" aria-label={STEPS[step]}>
@@ -802,7 +807,7 @@ function GuidedStudio({ exp, initialStep = 0, onSaved }: { exp: Experiment | nul
         <div className="stack" style={{ marginTop: 16 }}>
           <AnalystPanel expKey={exp.key} job="critique" simulated={exp.is_simulated} canRun
             dailyUnits={Number.isFinite(daily) ? daily : null} />
-          <OfflineEvals exp={exp} writable={!!token} />
+          <OfflineEvals exp={exp} writable={writable} />
         </div>
       )}
       {confirm.node}
@@ -883,7 +888,8 @@ function PlanPage({ exp, reload }: { exp: Experiment; reload: () => void }): Rea
   const [reason, setReason] = useState('')
   const [errors, setErrors] = useState<unknown>(null)
   const [notice, setNotice] = useState('')
-  const token = useAdminToken()
+  const mode = useWriteMode()
+  const writable = canWrite(mode, exp)
   const confirm = useConfirm()
   const started = exp.status === 'running' || exp.status === 'stopped' || exp.status === 'concluded'
 
@@ -900,18 +906,19 @@ function PlanPage({ exp, reload }: { exp: Experiment; reload: () => void }): Rea
           <h1>{exp.name}</h1>
           <div className="meta">
             <StatusPill status={exp.status} />
+            {exp.is_sandbox && <SandboxBadge />}
             {exp.is_simulated && <SimulatedBadge />}
             {exp.preregistration.amendments.length > 0 && <span className="badge outline">Amended</span>}
           </div>
         </div>
         <div className="row">
-          {token && !amending && (exp.status === 'locked' || exp.status === 'running') && (
+          {writable && !amending && (exp.status === 'locked' || exp.status === 'running') && (
             <button type="button" className="btn" onClick={() => { setFormState(formFrom(exp, exp.preregistration.document)); setAmending(true) }}>Amend plan</button>
           )}
-          {token && exp.status === 'running' && (
+          {writable && exp.status === 'running' && (
             <button type="button" className="btn danger" onClick={() => confirm.ask('Stop the experiment?', 'Stopping is final; no new events are accepted.', 'Stop', () => run(api.stop(exp.key), 'Experiment stopped.'))}>Stop</button>
           )}
-          {token && exp.status === 'locked' && (
+          {writable && exp.status === 'locked' && (
             <button type="button" className="btn primary"
               onClick={() => confirm.ask('Start the experiment?', "Users start being assigned and events are accepted. You can't add offline scores after this.", 'Start experiment', () => run(api.start(exp.key), 'Experiment started.'))}>
               Start experiment
@@ -922,7 +929,7 @@ function PlanPage({ exp, reload }: { exp: Experiment; reload: () => void }): Rea
       </div>
       <ExperimentTabs expKey={exp.key} status={exp.status} />
       {exp.is_simulated && <SimulatedBanner />}
-      {!token && <div className="note-box" style={{ marginBottom: 16 }}>Read-only: set the admin token in Settings (top right) to start, stop or amend.</div>}
+      {!writable && <div className="note-box" style={{ marginBottom: 16 }}>{readOnlyReason(mode)}</div>}
       <div className="stack" style={{ marginBottom: errors != null || notice ? 16 : 0 }}>
         <ErrorBox error={errors} />
         {notice && errors == null && <div className="note-box" role="status">{notice}</div>}
@@ -963,7 +970,7 @@ function PlanPage({ exp, reload }: { exp: Experiment; reload: () => void }): Rea
       </div>
       <div className="stack" style={{ marginTop: 16 }}>
         <AnalystPanel expKey={exp.key} job="critique" simulated={exp.is_simulated} canRun={!started} />
-        <OfflineEvals exp={exp} writable={!!token} />
+        <OfflineEvals exp={exp} writable={writable} />
       </div>
       {confirm.node}
     </>

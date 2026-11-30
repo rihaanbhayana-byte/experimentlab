@@ -6,6 +6,7 @@ import {
   Activity,
   ArrowRight,
   BookOpen,
+  Box,
   Check,
   CheckCheck,
   ChevronRight,
@@ -67,6 +68,7 @@ export const RepeatIcon = wrap(Repeat)
 export const RocketIcon = wrap(Rocket)
 export const LockIcon = wrap(Lock)
 export const FlaskIcon = wrap(FlaskConical)
+export const BoxIcon = wrap(Box)
 export const SunIcon = wrap(Sun)
 export const MoonIcon = wrap(Moon)
 export const MonitorIcon = wrap(Monitor)
