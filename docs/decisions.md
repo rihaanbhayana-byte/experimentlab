@@ -821,3 +821,10 @@ Record of significant technical and product decisions. Add new entries at the bo
   - **Dashboard: a 2-minute wake-up grace.** Requests keep the 70 s timeout until the API first answers and for 2 minutes after (`WAKE_GRACE_MS`), showing "Waking up the server…" rather than an error. Test: a 15 s first `/overview` right after `/health` shows the waking state and then the page, with no timeout error.
   - **The peeking warning is a real modal** (`components/Modal.tsx`, the WAI-ARIA dialog pattern on a native `<dialog>` with `showModal()`): `role="dialog"`, `aria-modal="true"`, labelled and described, focus on "Keep watching", Tab and Shift+Tab trapped, Esc or a backdrop click closes it without deciding, focus returns to "Ship it", and a clearly dimmed backdrop.
 - **Alternatives:** blocking startup until every summary is computed (each wake-up would take about 15 s longer); a timer-based cache (could show stale numbers).
+
+## D-064: Allow framing only by the portfolio site
+- **Date:** 2026-12-01
+- **Phase:** 6 (deploy; user request: show ExperimentLab in the portfolio's demo viewer)
+- **Status:** accepted
+- **Decision:** `web/vercel.json` replaces `X-Frame-Options: DENY` with `Content-Security-Policy: frame-ancestors 'self' https://romankb.com https://www.romankb.com http://localhost:*`, the same rule IntentIQ uses. The portfolio at romankb.com opens the live demo in its in-page viewer (an iframe); every other site still can't embed it.
+- **Consequences:** inside the viewer the app keeps its own origin, so CORS and the API are unchanged. Browsers that partition third-party storage give the framed app its own sandbox id, which is fine: a sandbox is per browser and expires in 24 hours.
