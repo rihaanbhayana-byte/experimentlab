@@ -2,7 +2,7 @@
 import { act, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import { api, REQUEST_TIMEOUT_MS, requestTimeout, WAKE_TIMEOUT_MS } from '../api/client'
+import { api, REQUEST_TIMEOUT_MS, requestTimeout, WAKE_GRACE_MS, WAKE_TIMEOUT_MS } from '../api/client'
 import { classify, isLocalApi, REQUIRED_API_REVISION } from '../api/compat'
 import { mockApi, renderAt } from '../test/render'
 import { startCommand } from './ApiStatus'
@@ -126,12 +126,49 @@ describe('timeouts and loading', () => {
     }
   })
 
-  it('once the API has answered, requests go back to the 10 s timeout', async () => {
-    expect(requestTimeout()).toBe(WAKE_TIMEOUT_MS)
-    mockApi({ 'GET /health': { status: 'ok' } })
-    await api.health()
-    expect(requestTimeout()).toBe(REQUEST_TIMEOUT_MS)
-    expect(requestTimeout(90_000)).toBe(90_000) // the AI's own longer timeout is kept
+  it('keeps the wake-up timeout for 2 minutes after the API first answers, then 10 s', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      expect(requestTimeout()).toBe(WAKE_TIMEOUT_MS)
+      mockApi({ 'GET /health': { status: 'ok' } })
+      await api.health()
+      expect(requestTimeout()).toBe(WAKE_TIMEOUT_MS) // just woke: still warming up
+      vi.setSystemTime(Date.now() + WAKE_GRACE_MS + 1)
+      expect(requestTimeout()).toBe(REQUEST_TIMEOUT_MS)
+      expect(requestTimeout(90_000)).toBe(90_000) // the AI's own longer timeout is kept
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('a slow first /overview right after /health answered shows "Waking up the server…", not an error', async () => {
+    vi.useFakeTimers()
+    try {
+      const SLOW_MS = 15_000 // what Render's 0.1 CPU took before D-063
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+        const path = new URL(String(input)).pathname
+        const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 })
+        if (path === '/health') return json({ status: 'ok', version: '0.6.0', api_revision: 4, database: 'ok', ai: { configured: false, providers: [] } })
+        if (path === '/overview') {
+          return new Promise<Response>((resolve, reject) => {
+            const t = setTimeout(() => resolve(json({ counts: { total: 0, running: 0, ready: 0, investigate: 0, recommended_launch: 0 }, attention: [], has_simulated: false })), SLOW_MS)
+            init?.signal?.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')) })
+          })
+        }
+        return json([])
+      })
+      await api.health() // the API has woken and answered
+      renderAt('/app')
+      await act(async () => { await vi.advanceTimersByTimeAsync(4100) })
+      expect(screen.getAllByText(/Waking up the server/).length).toBeGreaterThan(0)
+      await act(async () => { await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS) }) // past the old 10 s limit
+      expect(screen.queryAllByRole('alert').filter((a) => a.dataset.error === 'timeout')).toHaveLength(0)
+      await act(async () => { await vi.advanceTimersByTimeAsync(SLOW_MS) })
+      expect(screen.getByText(/No experiments yet/)).toBeInTheDocument() // the overview loaded
+      expect(screen.queryAllByRole('alert').filter((a) => a.dataset.error === 'timeout')).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('shows skeletons only after 250 ms', () => {

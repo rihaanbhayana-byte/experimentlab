@@ -909,3 +909,9 @@ dialog.guide { max-width: 480px; }
 .theme-pop .menu-item { grid-template-columns: auto 1fr auto; }
 .theme-pop .menu-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .menu-check { color: var(--accent); }
+/* Real modals (components/Modal.tsx): a clearly dimmed page behind, content fills the box
+   so a click on the box's edge never counts as a backdrop click. */
+dialog.modal { padding: 0; }
+dialog.modal::backdrop { background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(1px); }
+:root[data-theme='dark'] dialog.modal::backdrop { background: rgba(0, 0, 0, 0.65); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) dialog.modal::backdrop { background: rgba(0, 0, 0, 0.65); } }

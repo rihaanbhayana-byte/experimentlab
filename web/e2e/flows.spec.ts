@@ -694,3 +694,37 @@ test('bug 2 (cont.): breadcrumbs only truncate when space runs out', async ({ pa
     expect(await a.evaluate((e) => e.scrollWidth <= e.clientWidth), `"${await a.getAttribute('title')}" fits at 1280px`).toBe(true)
   }
 })
+
+test('the peeking warning is a real modal: dimmed backdrop, page behind inert, focus trapped, Esc closes', async ({ page }) => {
+  await page.goto('/app/playground')
+  await page.locator('[data-scenario="early-winner"]').getByRole('button', { name: 'Start' }).click()
+  for (const d of ['1', '2']) {
+    await page.getByRole('button', { name: 'Next day' }).click()
+    await expect(page.locator('[data-day]')).toHaveAttribute('data-day', d)
+  }
+  const ship = page.getByRole('button', { name: 'Ship it', exact: true })
+  const next = await page.getByRole('button', { name: 'Next day' }).boundingBox()
+  await ship.click()
+  const dialog = page.getByRole('dialog', { name: /you're peeking/ })
+  await expect(dialog).toHaveAttribute('aria-modal', 'true')
+  await expect(dialog.getByRole('button', { name: 'Keep watching' })).toBeFocused()
+  // The backdrop dims the page, and the page behind can't be reached by pointer.
+  const backdrop = await page.locator('dialog.modal').evaluate((d) => getComputedStyle(d, '::backdrop').backgroundColor)
+  expect(backdrop).toMatch(/^rgba\(.+, 0\.\d+\)$/)
+  const hit = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('dialog') != null, { x: next!.x + 5, y: next!.y + 5 })
+  expect(hit).toBe(true)
+  // Focus never leaves the dialog.
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press(i % 3 === 2 ? 'Shift+Tab' : 'Tab')
+    expect(await page.evaluate(() => document.activeElement?.closest('dialog') != null), `after key ${i}`).toBe(true)
+  }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await expect(ship).toBeFocused()
+  // A click on the dimmed backdrop also closes it, without deciding.
+  await ship.click()
+  await expect(dialog).toBeVisible()
+  await page.mouse.click(5, 5)
+  await expect(dialog).toBeHidden()
+  await expect(page).not.toHaveURL(/reveal/)
+})

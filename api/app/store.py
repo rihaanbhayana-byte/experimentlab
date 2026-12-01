@@ -696,3 +696,30 @@ def live_playground_answers_today(conn: Connection) -> int:
         " and created_at >= date_trunc('day', now() at time zone 'utc') at time zone 'utc'"
     ).fetchone()
     return int(row[0]) if row else 0
+
+
+# --- Saved list summaries (migration 008, D-063) ------------------------------------------
+
+
+def save_summary(
+    conn: Connection, key: str, fingerprint: str, revision: str,
+    summary: dict[str, Any], data_start: datetime | None,
+) -> None:  # fmt: skip
+    conn.execute(
+        "insert into summary_cache (key, fingerprint, revision, summary, data_start)"
+        " values (%s, %s, %s, %s, %s) on conflict (key) do update set"
+        " fingerprint = excluded.fingerprint, revision = excluded.revision,"
+        " summary = excluded.summary, data_start = excluded.data_start, updated_at = now()",
+        (key, fingerprint, revision, Jsonb(summary), data_start),
+    )
+
+
+def saved_summaries(
+    conn: Connection, revision: str
+) -> list[tuple[str, str, dict[str, Any], datetime | None]]:
+    """(key, fingerprint, summary, data_start) saved by this code revision."""
+    rows = conn.execute(
+        "select key, fingerprint, summary, data_start from summary_cache where revision = %s",
+        (revision,),
+    ).fetchall()
+    return [(r[0], r[1], dict(r[2]), r[3]) for r in rows]

@@ -1,7 +1,7 @@
 // Playground run (docs/design.md §8.4, D-058): play simulated days forward and decide. Each
 // day's results come from GET /playground/runs/{id}/days/{day}, computed by the same stats
 // engine and aggregation as real experiments; this page only displays them.
-import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useState, type ReactElement } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { MetricResult, PlaygroundAnswer, PlaygroundDay, PlaygroundDecision, PlaygroundRun as Run } from '../api/types'
@@ -13,6 +13,7 @@ import { Term } from '../components/Help'
 import { AlertIcon, LockIcon, PauseIcon, PlayIcon, RepeatIcon, RocketIcon, SparkleIcon, StepIcon, XIcon } from '../components/icons'
 import { PageHeader } from '../components/Layout'
 import { Loading } from '../components/Loading'
+import { Modal } from '../components/Modal'
 import { DECISION_HELP, DECISION_LABEL, PLAYGROUND, SOURCE_LABEL, SOURCE_NOTE, TRICKS } from '../copy/playground'
 import { fmtDiff, fmtInt, fmtInterval, fmtPct, fmtTick, fmtValue, metricName, pEq, shortHash } from '../format'
 import { paths } from '../routes'
@@ -84,16 +85,14 @@ function Player({ run }: { run: Run }): ReactElement {
   }, [playing, fetching, day, speed, s.max_day, load, tempted])
 
   const [deciding, setDeciding] = useState<PlaygroundDecision | null>(null)
-  const dialog = useRef<HTMLDialogElement>(null)
   const ask = (d: PlaygroundDecision) => {
     setPlaying(false)
     setDeciding(d)
-    requestAnimationFrame(() => dialog.current?.showModal())
   }
   const [decideError, setDecideError] = useState<unknown>(null)
   const commit = () => {
     if (!deciding) return
-    dialog.current?.close()
+    setDeciding(null)
     setDecideError(null)
     api.decide(run.id, deciding, day).then(
       () => navigate(paths.playgroundReveal(run.id)),
@@ -192,9 +191,10 @@ function Player({ run }: { run: Run }): ReactElement {
 
       <Explain runId={run.id} day={current ? day : null} />
 
-      <dialog ref={dialog} aria-labelledby="pg-decide-title" className="pg-dialog">
-        {deciding && current && <DecideBody d={current} decision={deciding} onCancel={() => dialog.current?.close()} onCommit={commit} />}
-      </dialog>
+      <Modal open={deciding != null && current != null} onClose={() => setDeciding(null)}
+        labelledBy="pg-decide-title" describedBy="pg-decide-desc" className="pg-dialog">
+        {deciding && current && <DecideBody d={current} decision={deciding} onCancel={() => setDeciding(null)} onCommit={commit} />}
+      </Modal>
     </div>
   )
 }
@@ -210,7 +210,7 @@ function DecideBody({ d, decision, onCancel, onCommit }: {
       <div className="dialog-body">
         <h2 id="pg-decide-title" className="row">{early && <AlertIcon />}{title}</h2>
         {early ? (
-          <div data-peeking-warning>
+          <div data-peeking-warning id="pg-decide-desc">
             <p>
               You've looked at the results <strong>{sc.looks} times</strong> before the planned sample
               ({fmtInt(sc.n_units)} of {fmtInt(sc.planned_units)} visitors, day {sc.day} of {sc.planned_day}).
@@ -226,11 +226,11 @@ function DecideBody({ d, decision, onCancel, onCommit }: {
             <p className="small muted">Both computed by the stats engine: the risk by repeated-test integration, the peeking-safe value by the always-valid (mSPRT) sequential test over your daily looks.</p>
           </div>
         ) : (
-          <p className="muted">You've reached the planned sample. Your decision is final; then the hidden truth is revealed.</p>
+          <p className="muted" id="pg-decide-desc">You've reached the planned sample. Your decision is final; then the hidden truth is revealed.</p>
         )}
       </div>
       <div className="dialog-foot">
-        <button type="button" className="btn primary" onClick={onCancel} autoFocus>Keep watching</button>
+        <button type="button" className="btn primary" onClick={onCancel} data-autofocus>Keep watching</button>
         <button type="button" className={`btn ${early ? 'danger-outline' : ''}`} onClick={onCommit} data-commit>
           {early ? `${DECISION_LABEL[decision]} anyway` : `${DECISION_LABEL[decision]}: final`}
         </button>

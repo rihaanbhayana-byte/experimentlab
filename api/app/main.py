@@ -63,7 +63,7 @@ from app.schemas import (
     SandboxOut,
 )
 from app.settings import Settings
-from app.summary_cache import SummaryCache
+from app.summary_cache import Entry, SummaryCache, code_revision
 from assignment import Variant
 
 log = logging.getLogger(__name__)
@@ -401,6 +401,7 @@ def create_app(
         pool.open(wait=True)
         app.state.pool = pool
         _purge()
+        _load_saved_summaries()
         if settings.warm_summary_cache:
             # One thread, lists first: the Playground warms only after the list pages are
             # fast, so the two never compete for the (free-tier) CPU at startup.
@@ -417,7 +418,28 @@ def create_app(
 
     app = FastAPI(title="ExperimentLab API", version=API_VERSION, lifespan=lifespan, debug=False)
     app.state.settings = settings
-    app.state.summary_cache = SummaryCache()
+    revision = code_revision()
+
+    def _save_summary(key: str, entry: Entry) -> None:
+        with app.state.pool.connection(timeout=5) as c:
+            store.save_summary(c, key, entry.fingerprint, revision,
+                               entry.summary.model_dump(mode="json"), entry.data_start)  # fmt: skip
+
+    def _load_saved_summaries() -> None:
+        """Before serving (D-063): yesterday's summaries make the first list page after a
+        cold start instant. One query; unchanged experiments are then cache hits."""
+        try:
+            with app.state.pool.connection(timeout=10) as c:
+                rows = store.saved_summaries(c, revision)
+            n = app.state.summary_cache.load(
+                (key, Entry(fp, ExperimentSummary.model_validate(s), start))
+                for key, fp, s, start in rows
+            )
+            log.info("loaded %d saved summaries", n)
+        except Exception:  # an empty cache only means the first load computes
+            log.warning("loading saved summaries failed", exc_info=True)
+
+    app.state.summary_cache = SummaryCache(persist=_save_summary)
     app.state.duck = analytics.SharedPostgres(settings.database_url)
     app.state.sandbox_rate = SandboxRateLimit(
         settings.sandboxes_per_hour, settings.sandboxes_per_hour_total

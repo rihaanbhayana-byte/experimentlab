@@ -120,17 +120,22 @@ export const REQUEST_TIMEOUT_MS = 10_000
 /** Until then, the API may be asleep (a free host sleeps after 15 idle minutes and takes
  *  about a minute to wake), so requests wait up to this long instead (D-061). */
 export const WAKE_TIMEOUT_MS = 70_000
+/** And for this long after it first answers: a just-woken API answers /health at once but
+ *  can take ~15 s on its first data requests while it warms up (D-063). */
+export const WAKE_GRACE_MS = 120_000
 
-let apiAwake = false
+let awakeAt: number | null = null
 
-/** The timeout for a request: the wake-up allowance until the API has answered once. */
+/** The timeout for a request: the wake-up allowance until the API has answered, and for
+ *  WAKE_GRACE_MS after that; then `base`. */
 export function requestTimeout(base: number = REQUEST_TIMEOUT_MS): number {
-  return apiAwake ? base : Math.max(base, WAKE_TIMEOUT_MS)
+  const waking = awakeAt === null || Date.now() - awakeAt < WAKE_GRACE_MS
+  return waking ? Math.max(base, WAKE_TIMEOUT_MS) : base
 }
 
 /** For tests: forget that the API has answered. */
 export function resetApiAwake(): void {
-  apiAwake = false
+  awakeAt = null
 }
 
 /** Start waking the API without waiting (the landing page calls this on load, so the
@@ -214,7 +219,7 @@ async function send<T>(method: string, path: string, body: unknown, write: boole
     e.timeoutMs = limit
     throw e
   }
-  apiAwake = true // any answer, even an error status, means the server is up
+  awakeAt ??= Date.now() // any answer, even an error status, means the server is up
   let text: string
   try {
     text = await res.text()
