@@ -7,7 +7,7 @@
 ## Shape
 
 ```
- visitor ──► https://experimentlab.pages.dev   (Cloudflare Pages: the built dashboard, static, global CDN)
+ visitor ──► https://<project>.vercel.app   (Vercel Hobby, D-062; was Cloudflare Pages: the built dashboard, static, global CDN)
                  │  fetch (CORS: only this origin)
                  ▼
              https://experimentlab-api.onrender.com   (Render free web service: FastAPI + DuckDB + stats)

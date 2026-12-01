@@ -802,3 +802,11 @@ Record of significant technical and product decisions. Add new entries at the bo
   - **Deploy files:** `render.yaml` (free plan, `rootDir: api`, uv build, no `--reload`, `/health` check, secrets as `sync: false`), `web/public/_redirects` (SPA routes on Pages), `make migrate-prod` / `make seed-prod` (`scripts/prod.py`: reads only `PROD_DATABASE_URL`, refuses local or non-TLS URLs, shows host/db only, asks first), `make e2e:prod` (`playwright.prod.config.ts` + `e2e/prod.spec.ts`: health, CORS, deep links, a visitor's full Playground run, phone layout; no admin token or AI quota). Dry-run against the local stack: 4/4.
   - **Recorded fallback answers:** recorded once (12 live calls), committed in `api/simulator/recorded_answers.json`.
 - **Consequences:** migrations run from your machine (`make migrate-prod`), since Render's free plan has no pre-deploy step. Any change to scenarios, generation or results needs `make precompute` (a test says so).
+
+## D-062: Dashboard on Vercel instead of Cloudflare Pages
+- **Date:** 2026-12-01
+- **Phase:** 6 (deploy; user decision: "not cloudflare i use vercel")
+- **Status:** accepted
+- **Decision:** the static dashboard deploys on **Vercel Hobby** (free, no card) from `web/` (`web/vercel.json`: Vite, `npm ci`, `dist`, an SPA rewrite to `/index.html`, immutable caching for hashed assets, basic security headers). `VITE_API_URL` is set in Vercel's project settings. The API stays on Render and the database on Neon. `EXPERIMENTLAB_DASHBOARD_ORIGIN` on Render becomes the Vercel production URL (`https://<project>.vercel.app`). `web/public/_redirects` stays (harmless) in case Pages is used later.
+- **Alternatives:** Cloudflare Pages (the original plan; equally free, the user prefers Vercel).
+- **Consequences:** CORS allows only the Vercel production URL, so Vercel preview deployments (other `*.vercel.app` addresses) can't call the API. That's intended, since there's no wildcard origin. Hobby is for non-commercial use, which fits a portfolio.
