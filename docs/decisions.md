@@ -828,3 +828,10 @@ Record of significant technical and product decisions. Add new entries at the bo
 - **Status:** accepted
 - **Decision:** `web/vercel.json` replaces `X-Frame-Options: DENY` with `Content-Security-Policy: frame-ancestors 'self' https://romankb.com https://www.romankb.com http://localhost:*`, the same rule IntentIQ uses. The portfolio at romankb.com opens the live demo in its in-page viewer (an iframe); every other site still can't embed it.
 - **Consequences:** inside the viewer the app keeps its own origin, so CORS and the API are unchanged. Browsers that partition third-party storage give the framed app its own sandbox id, which is fine: a sandbox is per browser and expires in 24 hours.
+
+## D-065: Playground cards show at once while the API wakes
+- **Date:** 2026-12-01
+- **Phase:** 6 (deploy; user report: the Playground took too long to open from the portfolio)
+- **Status:** accepted
+- **Decision:** the web app ships a copy of the three public scenario cards (`web/src/copy/playground-scenarios.ts`, the same fields `GET /playground/scenarios` returns, no hidden truth) and renders it immediately; the live list replaces it when the API answers. The page also calls `warmUpApi()` on mount, and after 4 s on "Start" it says the free server is waking. The portfolio pings `/health` when a visitor opens the ExperimentLab agent page, so the server is usually awake by the time they click View Demo.
+- **Consequences:** a test pins the copy to the API fixture, so a scenario change must update both. Starting a run still needs the API; only the first start after idle can take up to a minute.
