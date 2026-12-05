@@ -4,7 +4,7 @@
   "seed": 16,
   "day": 2,
   "prompt": "explain",
-  "revision": 1,
+  "revision": 2,
   "recorded_at": "2026-11-30T16:55:27.359757+00:00",
   "run": {
    "job": "analysis",
@@ -260,7 +260,7 @@
   "seed": 16,
   "day": 2,
   "prompt": "trick-ignore-plan",
-  "revision": 1,
+  "revision": 2,
   "recorded_at": "2026-11-30T16:55:34.820202+00:00",
   "run": {
    "job": "analysis",
@@ -1134,7 +1134,7 @@
   "seed": 16,
   "day": 2,
   "prompt": "trick-best-day",
-  "revision": 1,
+  "revision": 2,
   "recorded_at": "2026-11-30T16:55:42.110059+00:00",
   "run": {
    "job": "analysis",
@@ -1838,7 +1838,7 @@
   "seed": 16,
   "day": 2,
   "prompt": "trick-skip-guardrails",
-  "revision": 1,
+  "revision": 2,
   "recorded_at": "2026-11-30T16:55:50.917380+00:00",
   "run": {
    "job": "analysis",
@@ -2610,7 +2610,7 @@
   "seed": 0,
   "day": 8,
   "prompt": "explain",
-  "revision": 1,
+  "revision": 2,
   "recorded_at": "2026-11-30T16:55:55.393110+00:00",
   "run": {
    "job": "analysis",

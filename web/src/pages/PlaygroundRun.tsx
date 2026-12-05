@@ -51,6 +51,7 @@ function Player({ run }: { run: Run }): ReactElement {
   const [fetching, setFetching] = useState(false)
   const [error, setError] = useState<unknown>(null)
   const [tempted, setTempted] = useState(false) // the "looks like a win" pause happened
+  const [reachedPlan, setReachedPlan] = useState(false) // playback paused at the planned day
   const current = days[day]
 
   const load = useCallback((d: number) => {
@@ -79,10 +80,15 @@ function Player({ run }: { run: Run }): ReactElement {
           setTempted(true)
           setPlaying(false)
         }
+        // Playback stops at the planned sample; going past it is a deliberate step (D-066).
+        if (res && !reachedPlan && day + 1 >= s.planned_day) {
+          setReachedPlan(true)
+          setPlaying(false)
+        }
       })
     }, day === 0 ? 0 : STEP_MS / speed)
     return () => clearTimeout(t)
-  }, [playing, fetching, day, speed, s.max_day, load, tempted])
+  }, [playing, fetching, day, speed, s.max_day, s.planned_day, load, tempted, reachedPlan])
 
   const [deciding, setDeciding] = useState<PlaygroundDecision | null>(null)
   const ask = (d: PlaygroundDecision) => {
@@ -143,6 +149,7 @@ function Player({ run }: { run: Run }): ReactElement {
           </div>
           <span className="pg-day" aria-live="polite" data-day={day}>
             <strong>Day {day}</strong> of {s.planned_day} planned
+            {day > s.planned_day && <> · <span className="pg-over">{day - s.planned_day} past the plan</span></>}
             {current && <> · {fmtInt(current.results.n_units)} visitors</>}
           </span>
         </div>
@@ -152,6 +159,12 @@ function Player({ run }: { run: Run }): ReactElement {
         </div>
         {error != null && <ErrorBox error={error} what={`day ${day + 1}`} scope="section" onRetry={() => void load(day + 1)} />}
         {day === 0 && !fetching && <p className="muted pg-empty">{PLAYGROUND.pressPlay}</p>}
+        {reachedPlan && day === s.planned_day && !playing && (
+          <p className="small pg-plan-reached" role="status">
+            The planned sample is in: this is the day the locked plan says to decide. You can still step
+            past it with <strong>Next day</strong>, but those days go beyond the plan.
+          </p>
+        )}
         {day === 0 && fetching && <Loading label="Sending the first day of traffic…" lines={2} />}
       </section>
 

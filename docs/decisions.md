@@ -835,3 +835,15 @@ Record of significant technical and product decisions. Add new entries at the bo
 - **Status:** accepted
 - **Decision:** the web app ships a copy of the three public scenario cards (`web/src/copy/playground-scenarios.ts`, the same fields `GET /playground/scenarios` returns, no hidden truth) and renders it immediately; the live list replaces it when the API answers. The page also calls `warmUpApi()` on mount, and after 4 s on "Start" it says the free server is waking. The portfolio pings `/health` when a visitor opens the ExperimentLab agent page, so the server is usually awake by the time they click View Demo.
 - **Consequences:** a test pins the copy to the API fixture, so a scenario change must update both. Starting a run still needs the API; only the first start after idle can take up to a minute.
+
+## D-066: Reviewer answers say "day 1" and formatted numbers; one retry; playback stops at the plan
+- **Date:** 2026-12-04
+- **Phase:** 6 (deploy; user report from a live test of the Playground)
+- **Status:** accepted
+- **Problem:** a live reviewer answer quoted a raw float ("+0.0430096771773649") and "day 0", although the UI counts days from 1. `get_trust_checks` returned `daily_effects` with 0-based cohort days and no display strings, so the model copied them. Separately, the first live request sometimes fell back to a recorded answer because both providers hit a brief rate limit, and autoplay ran past the planned day up to `max_day`.
+- **Decision:**
+  - `daily_effects` in the tool output now carry `exposure_day` (1-based) and `display` strings for the effect and its CI, plus a note to quote the display strings. The stats engine is unchanged. `ANSWER_REVISION` is 2, so cached answers from the old tool shape are not served again. The 5 shipped recordings were checked (no "day 0", no unformatted floats) and relabelled revision 2.
+  - When the **last** provider fails with a transient error (rate limit with Retry-After ≤ 6 s, 5xx, timeout, network), the runner waits and retries it once before raising `AnalystUnavailableError`. Earlier providers still fall back immediately.
+  - Playback pauses when it reaches the planned day and says so; "Next day" still steps past it, and the day label shows "N past the plan".
+- **Alternatives:** stripping raw numbers from tool outputs entirely (the provenance check needs them); retrying every provider (slower first answer, more quota).
+- **Consequences:** a fully exhausted free tier still shows the recorded answer, with its note.

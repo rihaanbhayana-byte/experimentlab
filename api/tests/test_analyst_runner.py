@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 
+import analyst.runner as runner_mod
 from analyst import AnalystUnavailableError, run_job
 from analyst.runner import MAX_TOOL_ROUNDS
 from analyst.tools import ToolContext
@@ -24,6 +25,14 @@ from tests.analyst_helpers import (
     providers,
     tools,
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_retry_wait(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    """The last provider's one transient retry (D-066) sleeps; record waits instead."""
+    waits: list[float] = []
+    monkeypatch.setattr(runner_mod, "_sleep", waits.append)
+    return waits
 
 
 def test_good_answer_passes_first_time() -> None:
@@ -320,8 +329,10 @@ def test_all_providers_failing_raises_unavailable() -> None:
     ctx, _ = context()
     with pytest.raises(AnalystUnavailableError) as e:
         run_job("analysis", ctx, providers(error("rate_limited", "groq"),
+                                           error("server_error", "gemini", 500),
                                            error("server_error", "gemini", 500)))  # fmt: skip
-    assert e.value.failures == ["groq: rate_limited (HTTP 429)", "gemini: server_error (HTTP 500)"]
+    assert e.value.failures == ["groq: rate_limited (HTTP 429)", "gemini: server_error (HTTP 500)",
+                                "gemini: server_error (HTTP 500)"]  # fmt: skip
     with pytest.raises(AnalystUnavailableError):
         run_job("analysis", ctx, [])
 
@@ -329,10 +340,26 @@ def test_all_providers_failing_raises_unavailable() -> None:
 def test_regeneration_with_no_provider_left_flags_the_first_answer() -> None:
     ctx, _ = context()
     p = providers(tools(*GOOD_TOOLS), answer(good_analysis(diff="+5.20 pp")),
-                  error("rate_limited", "groq"), error("rate_limited", "gemini"))  # fmt: skip
+                  error("rate_limited", "groq"), error("rate_limited", "gemini"),
+                  error("rate_limited", "gemini"))  # fmt: skip
     run = run_job("analysis", ctx, p)
     assert run.flagged and run.attempts == 1 and run.output is not None
     assert run.failures[-1] == "Regeneration failed: no provider could answer."
+
+
+def test_last_provider_gets_one_retry_on_a_transient_error(_no_retry_wait: list[float]) -> None:
+    """Groq fails, Gemini blips once, then answers: no recorded fallback for the visitor."""
+    ctx, _ = context()
+    p = providers(
+        error("rate_limited", "groq", 429),
+        error("server_error", "gemini", 503),
+        tools(*GOOD_TOOLS, provider="gemini"),
+        answer(good_analysis(), provider="gemini"),
+    )
+    run = run_job("analysis", ctx, p)
+    assert not run.flagged, run.failures
+    assert run.provider == "gemini"
+    assert len(_no_retry_wait) == 1 and _no_retry_wait[0] <= runner_mod.RETRY_WAIT_MAX
 
 
 # --- critique ----------------------------------------------------------------------------

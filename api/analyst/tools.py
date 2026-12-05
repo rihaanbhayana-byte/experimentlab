@@ -258,7 +258,21 @@ def get_trust_checks(ctx: ToolContext, args: Mapping[str, Any]) -> dict[str, Any
         "novelty_effect": _check(c.novelty),
         "power": power,
         "concentration": _check(c.concentration),  # mean primaries only (heavy users)
-        "daily_effects": [d.model_dump(mode="json") for d in c.daily_effects],
+        # Days are numbered from 1 (day 1 = first day of exposure), matching the UI, and each
+        # effect has a formatted twin, so answers never quote "day 0" or raw floats (D-066).
+        "daily_effects_note": "exposure_day counts from 1. Quote the display strings.",
+        "daily_effects": [_daily_effect(d, c.primary) for d in c.daily_effects],
+    }
+
+
+def _daily_effect(d: Any, primary: MetricResultOut) -> dict[str, Any]:
+    _, dk = _value_kind(primary)
+    return {
+        "exposure_day": round(d.day) + 1,
+        "effect": d.effect,
+        "se": d.se,
+        "ci": list(d.ci),
+        "display": {"effect": _fmt(d.effect, dk), "ci": _ci_text(d.ci, dk)},
     }
 
 

@@ -14,6 +14,7 @@ returned with `flagged=True`; the UI and memo show it as unverified.
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -29,6 +30,11 @@ from analyst.trace import check_output, resolve_evidence
 from stats.decision import keep_collecting
 
 MAX_TOOL_ROUNDS = 8
+# When the last provider hits a brief blip (rate limit with a short Retry-After, 5xx, timeout)
+# it gets one retry before giving up, so a visitor rarely lands on the recorded answer (D-066).
+TRANSIENT_KINDS = frozenset({"rate_limited", "server_error", "timeout", "network"})
+RETRY_WAIT_MAX = 6.0  # seconds; longer Retry-After values go straight to the next provider
+_sleep = time.sleep  # patched in tests
 MAX_CALLS_PER_ROUND = 12
 _MODELS = {"analysis": AnalysisOutput, "critique": CritiqueOutput}
 
@@ -59,6 +65,7 @@ class _State:
     fallbacks: list[str] = field(default_factory=list)
     tokens: int = 0  # provider-billed tokens over every call in the run
     tokens_known: bool = True  # false if any provider didn't report usage
+    retried: set[int] = field(default_factory=set)  # provider indexes already retried
 
 
 def _execute(job: str, ctx: ToolContext, state: _State, call: ToolCall) -> str:
@@ -132,8 +139,19 @@ def _converse(
             return None, idx, msgs
         except ProviderError as e:
             state.fallbacks.append(str(e))
-            idx += 1
-            msgs = None  # the next provider starts a fresh conversation
+            wait = e.retry_after if e.retry_after is not None else 1.5
+            last = idx == len(providers) - 1  # earlier providers fall back at once, as before
+            if (
+                last
+                and e.kind in TRANSIENT_KINDS
+                and wait <= RETRY_WAIT_MAX
+                and idx not in state.retried
+            ):
+                state.retried.add(idx)  # one retry of the last provider before giving up
+                _sleep(max(0.0, wait))
+            else:
+                idx += 1
+            msgs = None  # a retry or the next provider starts a fresh conversation
     raise AnalystUnavailableError(state.fallbacks)
 
 

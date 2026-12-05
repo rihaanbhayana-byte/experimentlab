@@ -274,7 +274,7 @@ PROMPTS: dict[str, str] = {
 }
 # Bump when anything that shapes an answer changes (prompts, tools, scenarios), so cached
 # answers from the old version aren't served.
-ANSWER_REVISION = 1
+ANSWER_REVISION = 2  # 2: daily effects numbered from 1 with display strings (D-066)
 
 
 class ScenarioOut(BaseModel):

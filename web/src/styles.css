@@ -840,6 +840,8 @@ dialog.guide { max-width: 480px; }
 .pg-progress i { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink-2); }
 @media (prefers-reduced-motion: reduce) { .pg-progress span { transition: none; } }
 .pg-empty { margin: 0; }
+.pg-plan-reached { margin: 10px 0 0; }
+.pg-over { color: var(--warn, #b45309); font-weight: 600; }
 .pg-tempt { border-color: var(--warn-line); background: var(--warn-bg); color: var(--ink); }
 .pg-results { display: grid; gap: var(--space-3); }
 .pg-verdict { gap: var(--space-2); flex-wrap: wrap; font-weight: 500; }
